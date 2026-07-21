@@ -1,0 +1,7 @@
+--- Exam topics (testing)
+- see notes in test
+
+--- TDD
+- red → green → refactor
+- pros/cons
+- antipatterns (code without tests, non-isolated tests, performance via TDD)

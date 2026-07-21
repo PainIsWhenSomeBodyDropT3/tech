@@ -1,0 +1,47 @@
+--- Exam topics (message brokers)
+- see notes in mb
+
+--- Delivery semantics
+- at most once, at least once, exactly once
+- deduplication, producer idempotency
+
+--- Kafka (general)
+- brokers, controller, KRaft / ZooKeeper
+- Kafka Connect, Kafka Streams
+- page cache, retention, pros/cons
+- routing vs Rabbit
+
+--- Kafka: topic, partition
+- compact vs log, replica
+- leader/follower partition, order within partition
+- choosing partition count (idea)
+
+--- Kafka: message, producer, consumer
+- key/value, serialization
+- acks 0 / 1 / all
+- consumer group, offset, rebalance
+- read_committed / read_uncommitted
+
+--- Kafka: batch, schema
+- batch, compression, entire batch fails
+- Schema Registry, Avro/Protobuf/JSON
+
+--- RabbitMQ
+- classic vs quorum queue, mirroring
+- exchange: direct, fanout, topic, headers
+- binding, queue types (durable, priority, DLQ)
+- push consumer, auto-ack vs manual-ack
+- pros/cons, transactions vs ack
+
+--- NATS
+- standalone / cluster / super cluster
+- JetStream vs core NATS
+- subject, wildcards * and >
+- at most once without JetStream; at least once with JetStream
+- push vs pull, consumer group, ack
+- stream, retention, Raft
+
+--- GCP Pub/Sub
+- topic, message, subscriber
+- pull vs push
+- pros/cons

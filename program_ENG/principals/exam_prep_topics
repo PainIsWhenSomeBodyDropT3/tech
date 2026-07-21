@@ -1,0 +1,11 @@
+--- Exam topics (principles)
+- see notes in principals
+
+--- DI, IoC, IoC container
+- dependency injection
+- inversion of control, framework vs library
+- container, DI automation
+
+--- Imperative vs declarative
+- language examples
+- “how” vs “what”

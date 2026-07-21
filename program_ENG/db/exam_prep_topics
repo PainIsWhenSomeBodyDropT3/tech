@@ -1,0 +1,96 @@
+--- Exam topics (databases)
+- see notes in db by block name
+
+--- ACID, isolation
+- ACID
+- anomalies (dirty read, lost update, non-repeatable read, phantoms)
+- Read uncommitted — Serializable
+- for update, outbox/saga (in distributed context)
+
+--- BASE
+- BA, Soft state, Eventual consistency
+
+--- DML / DDL
+
+--- OLTP / OLAP
+- differences, pros/cons
+
+--- SQL vs NoSQL
+- ACID vs BASE, joins, scaling
+- key-value, document, column, graph
+
+--- Replication
+- Master-Master, Master-Slave
+- Chain, Star, Full mesh
+- sync / async / semi-sync
+- write conflicts, brain split
+
+--- Sharding vs partitioning
+- range, GEO, hash, round robin
+- join across shards, consistency
+
+--- Analytics
+- Data Lake, Data Warehouse, Data mart, Lakehouse
+- ETL, data quality and lag
+
+--- Locks
+- optimistic vs pessimistic
+
+--- PostgreSQL: MVCC
+- snapshots, xmin/xmax, row versions
+
+--- PostgreSQL: WAL
+- why, link to durability
+- streaming, archive, logical replication
+
+--- PostgreSQL: VACUUM
+- regular vs full, Visibility Map, autovacuum
+
+--- PostgreSQL: indexes
+- clustered / non-clustered
+- B-tree, Hash, Bitmap, GIN, GIST, GEO
+
+--- PostgreSQL: optimizer
+- Parsing → Rewrite → Optimization → Execution
+- statistics, ANALYZE
+- Seq / Index / Index Only / Bitmap scan
+- Nested Loop, Hash, Merge join
+- EXPLAIN, EXPLAIN ANALYZE, hints
+
+--- PostgreSQL: replication (tools)
+- WAL modes, Patroni, BDR
+
+--- PostgreSQL: sharding (tools)
+- partitions + FDW, Citus, Postgres-XL
+
+--- PostgreSQL: SQL
+- JOINs
+- PK, FK
+- view, materialized view
+- CTE (materialized / not), recursion, sharding
+- window functions (OVER, PARTITION BY)
+- subqueries, correlated
+- cursor (types)
+- triggers
+- functions, stored procedures
+- temp table
+- 1NF–3NF, denormalization
+
+--- Cassandra
+- wide column, CQL, LWT, consistency ONE/QUORUM
+- commit log → memtable → SSTable
+- compaction, SSTable immutability
+- row cache, key cache
+
+--- Redis
+- RAM, structures (string, list, set, sorted set, hash, streams)
+- multi, pub/sub
+
+--- Elasticsearch
+- index, primary/replica shard, node, document
+- mappings, reindex
+
+--- ClickHouse
+- column DB, OLAP, limitations (transactions, FK)
+- engines: MergeTree, Log, Memory, External
+- part, merge, basics of compression

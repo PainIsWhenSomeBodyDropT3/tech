@@ -1,0 +1,72 @@
+--- Exam topics (architecture)
+- see notes in arch by block name
+
+--- CAP / PACELC
+- CAP: C, A, P
+- CA, CP, AP
+- PACELC, Else: L vs C
+- CP/AP and transition to EC/EL without network partition
+
+--- CQRS, Event Sourcing
+- CQRS: why, writer/read, subscriptions, downsides
+- Event Sourcing: event log, snapshot, broker, typical problems
+
+--- DDD
+- Bounded context
+- Ubiquitous Language
+- Aggregates, Entity, Value Object
+- Context map, Partnership, Shared Kernel
+- Aggregation managers
+
+--- Monolith / microservices
+- pros/cons of monolith and microservices
+- decomposition: business capabilities, DDD
+- design microservices checklist (requirements, DB, API, DB schema, stack)
+
+--- RPC, brokers
+- sync vs async
+- REST, gRPC, GraphQL — when appropriate
+- broker: selection criteria
+
+--- Schemas: Protobuf, Avro, JSON
+- differences, backward compatibility
+
+--- Raft
+- Leader, Follower, Candidate
+- elections, voting
+- split brain
+
+--- Transactions in microservices
+- single DB / ACID problem
+- 2PC
+- SAGA, compensations
+- orchestration vs choreography
+
+--- Patterns
+- Rate limiter
+- Circuit breaker
+- Sidecar
+- Orchestration vs Choreography (processes)
+
+--- Load balancer
+- Round Robin, Random
+- Least Connections, Least Response Time
+- Resource based
+- IP Hash
+
+--- Deploy
+- Blue/Green
+- Canary (rolling), A/B
+- Recreate
+- One service — multiple deployments
+
+--- Metrics
+- what to collect (CPU, RAM, I/O, network, errors, latency)
+- exporters
+
+--- Agile
+- Kanban — when and why
+- Scrum: roles, daily, sprint, retro, board
+
+--- Library vs framework
+- Inversion of Control

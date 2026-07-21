@@ -1,0 +1,51 @@
+--- Exam topics (web)
+- see notes in web
+
+--- HTTP
+- versions 1.0 / 1.1 / 2 / 3 (TCP vs QUIC, multiplexing, HOL)
+- methods GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS, TRACE
+- codes 1xx–5xx
+- main request/response headers
+
+--- REST
+- constraints (client-server, cache, uniform interface, layered system, code on demand)
+- RESTful vs REST-like
+
+--- Method idempotency
+
+--- JWT
+- header, payload, signature
+- pros/cons, TTL
+
+--- Session
+- state on server, sticky sessions
+
+--- CORS
+- preflight OPTIONS, Allow-* headers
+- CSRF: essence, protection (Origin, SameSite)
+
+--- GraphQL
+- query, mutation, subscription
+- SDL: scalar, object, interface, union, enum, input
+- pros/cons, N+1
+
+--- CDN
+- pull vs push, cache, invalidation, DDoS
+
+--- WebSocket
+- Upgrade 101, TCP, frames, FIN
+
+--- WebRTC
+- media, SRTP, scaling
+
+--- OAuth 2.0
+- Resource Owner, Client, Authorization Server, Resource Server
+- grant: authorization code, implicit, client credentials
+- access vs refresh token
+- OAuth vs authentication; OpenID Connect, id token
+
+--- Delivering updates to the client
+- polling
+- long polling
+- SSE (EventSource, one-way)
+- chunked streaming

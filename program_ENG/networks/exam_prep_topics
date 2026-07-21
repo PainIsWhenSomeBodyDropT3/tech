@@ -1,0 +1,39 @@
+--- Exam topics (networks)
+- see notes in networks
+
+--- ISO/OSI
+- layers and responsibilities (application → physical)
+
+--- Physical layer
+- media, protocol examples (Ethernet, Wi‑Fi, Bluetooth…)
+
+--- Data link
+- frames, errors, MAC vs LLC
+- point-to-point vs point-to-multipoint, collisions
+
+--- Network
+- routing, fragmentation, QoS
+- IPv4 vs IPv6 (brief)
+- ICMP, ARP, DHCP, NAT
+
+--- Transport
+- layer responsibilities
+- UDP vs TCP (header fields — per notes)
+
+--- Application
+- HTTP(S), FTP, SMTP, SSH, DNS…
+
+--- TCP vs UDP (summary)
+- connection, delivery, ordering, use cases
+
+--- TCP handshake
+- SYN, SYN-ACK, ACK
+
+--- “Connection” in networking
+- fixed path, connection ID (idea)
+
+--- Encryption
+- symmetric vs asymmetric
+- block vs stream
+- hashes, digital signature, X.509
+- TLS/SSL stages (init, auth, keys, finish)

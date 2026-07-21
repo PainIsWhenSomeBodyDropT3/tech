@@ -1,0 +1,103 @@
+--- Exam topics (Go)
+- see notes in go by block name
+
+--- Runtime, scheduler
+- GMP: G, M, P, GOMAXPROCS
+- local and global queues, work stealing
+- NetPoller: park/unpark on network and non-blocking calls
+- blocking syscall: new M
+
+--- Goroutine vs OS thread
+
+--- GC
+- triggers: GOGC, GOMEMLIMIT
+- mark, sweep, STW (idea)
+
+--- Compiler
+- escape analysis, heap vs stack
+- inlining: when yes/no
+- flags -gcflags -m, -l
+
+--- Slice
+- internal structure: len, cap, pointer
+- nil / zero value, make, append and cap growth
+- passing to a function, copy, full slice expression [i:j:k]
+- races on concurrent writes
+
+--- Map
+- buckets, overflow, evacuation, load factor
+- which types cannot be keys
+- concurrent access, pointer to element
+- nil map
+
+--- String
+- bytes, UTF-8, immutability
+- len vs rune count
+
+--- Struct
+- comparison, casting
+- struct{} — why
+
+--- Interface
+- empty any vs interface with methods
+- itable, *data
+- nil interface vs nil concrete value
+
+--- OOP in Go
+- encapsulation (export)
+- embedding instead of inheritance
+- interfaces and implicit implementation
+- New* instead of constructors
+
+--- Errors
+- error interface
+- errors.Is, errors.As
+- errgroup (idea)
+
+--- defer, panic, recover
+- LIFO order, calls in defer
+- panic in goroutine
+
+--- Channels
+- hchan, buffered / unbuffered
+- close, ok, select
+- nil channel — blocks
+- sync via sendq/recvq
+
+--- sync
+- Mutex, RWMutex
+- WaitGroup
+- Cond
+- sync.Pool
+- Mutex vs RWMutex
+- map+RWMutex vs sync.Map — when to use which
+
+--- Concurrency patterns
+- worker pool, fan-in/fan-out, pipeline
+- (ordone, tee, bridge, queue — if asked “advanced”)
+
+--- Generics
+- type parameter syntax, constraints, ~
+- comparable, Ordered
+- limitations: methods, any, operators
+- dictionaries + GCShape vs stenciling (idea)
+
+--- reflect, unsafe
+- reflect.Type/Value, %T
+- unsafe.Pointer — why
+
+--- testing
+- T, B, M
+- table-driven, suite
+- t.Parallel, integration tests
+
+--- go.mod, go.sum
+- require, replace, exclude
+- sum integrity
+
+--- pprof
+- CPU, heap, mutex, sampling
+
+--- trace
+- scheduler, GC, goroutines vs pprof
+- span, nesting, distributed trace, context propagation

@@ -1,0 +1,97 @@
+--- Exam topics (DevOps)
+- see notes in devops by block name
+
+--- Docker
+- image, container, registry, daemon, client
+- layers, Dockerfile, Union FS
+- volumes: bind, named, tmpfs
+- network: bridge, host, overlay, none
+
+--- Container vs VM
+
+--- Kubernetes: architecture
+- control plane: API server, scheduler, controller manager, cloud controller
+- etcd (Raft), worker: kubelet, kube-proxy, runtime
+- Pod as the minimal unit
+
+--- Pod
+- liveness, readiness, startup probes
+- minReadySeconds, progressDeadlineSeconds
+
+--- ReplicaSet, Deployment
+- rolling vs recreate
+- revisionHistoryLimit
+
+--- Service
+- ClusterIP, NodePort, LoadBalancer, ExternalName
+- Headless + StatefulSet
+
+--- Ingress, Ingress Controller
+
+--- StatefulSet
+- stable names, ordering, update strategies
+- persistentVolumeClaim retention, master-slave + headless
+
+--- DaemonSet
+
+--- Job, CronJob
+- backoffLimit, activeDeadlineSeconds, ttlSecondsAfterFinished
+
+--- HPA
+- CPU/RAM/custom, Prometheus
+
+--- ConfigMap, Secret
+- base64, Vault / external secrets
+
+--- PV, PVC, StorageClass
+
+--- Network Policy
+- ingress/egress, CNI (Calico, Weave)
+
+--- ResourceQuota, LimitRange
+
+--- Taints, tolerations, affinity, nodeSelector
+
+--- Operator
+- CRD, controller / reconciler
+- provisioning, upgrade, backup/restore, scaling, health
+
+--- gRPC and load balancing in K8s
+- headless Service, DNS of all pods, HTTP/2 multiplexing
+
+--- Terraform
+- IaC, HCL, provider, resource
+- init, validate, plan, apply, destroy, import, refresh, show
+- state: drift, remote backend, lock, backup, workspace
+- variables, tfvars, outputs, versions (providers)
+- modules: root / child, output limitations
+- local-exec, remote-exec
+
+--- Nginx
+- upstream: weight, backup
+- balancing: round robin, least conn, hash, IP
+- max_fails / fail_timeout
+- HTTP proxy_pass vs stream (TCP/UDP)
+
+--- Serverless (idea)
+- cold start, vendor lock-in
+
+--- AWS Lambda
+- FaaS, events, limits, warm start / provisioned concurrency, cost
+
+--- AWS RDS
+- managed SQL, replica vs Multi-AZ
+- read replicas (async), Aurora — high level
+
+--- AWS ElastiCache
+- managed Redis / Memcached
+
+--- AWS Route 53
+- A, AAAA, CNAME, hosted zone
+- routing: simple, weighted, latency, geo
+
+--- AWS SQS
+- Standard vs FIFO (ordering, throughput, exactly-once)
+- retention, visibility timeout, DLQ
+- producer/consumer, batch, no consumer groups
+- message size, at-least-once for Standard

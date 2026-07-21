@@ -1,0 +1,39 @@
+--- Exam topics (OS)
+- see notes in os
+
+--- Process
+- address space: code, data, stack, heap
+- descriptors, state, priority
+
+--- Thread
+- kernel scheduling, stack, registers
+- shared process memory, syscall on switch
+
+--- Concurrency vs Parallelism
+
+--- Data races
+- mutex, atomic, Monitor, futex
+- TSL, EXCG, CAS (idea)
+
+--- CAS
+- compare-and-swap, retry, limitations
+
+--- Mutex vs Atomic
+- protection scope, locking, deadlock, spin vs sleep (idea)
+
+--- Deadlock vs Livelock
+
+--- Starvation
+
+--- Memory hierarchy
+- registers, cache, RAM, disk
+
+--- File systems
+- FAT, NTFS, ext4, exFAT — brief differences
+
+--- Data structures (general overview)
+- heap, array/list, linked list, binary trees (AVL, RB, B/B+)
+- hashmap, collisions, rehash
+
+--- POSIX
+- system calls, interrupts
