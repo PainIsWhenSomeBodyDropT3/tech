@@ -1,0 +1,3 @@
+--- Schema
+- for ensuring compatibility between producer and consumer, helps structure messages
+- json, avro, protobuf

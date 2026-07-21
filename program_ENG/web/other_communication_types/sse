@@ -1,0 +1,19 @@
+-- SSE (server sent events)
+- SSE — special case of streaming
+- when server sends events to client, but client cannot send them because it's unidirectional channel
+- client should create special object EventSource
+- after this browser establishes connection with server that will send events
+- event has special format
+data
+event
+id
+retry
+
+-- pros 
+- automatic reconnection
+- saving last event id to resume work
+
+-- cons 
+- unidirectional communication channel (only from server to client)
+- again problem with CDN and its caching, buffering
+

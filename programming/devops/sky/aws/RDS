@@ -1,0 +1,42 @@
+--- RDS (relational database storage)
+- типа MySQL, Oracle, PostgreSQL, Aurora
+- короче для sql
+
+-- плюсы
+- хорошо подходит для систем где неизвестна какую нагрузку ожидать
+- автомасштабирование
+- автоматические бэкапы
+- встроенный мониторинг
+- управление\создание read replicas
+- возможность создание stand by db или AZ(короче если бд падает, то всегда есть еще одна бд, которая полностью
+синхронизирована с основной, синхронизация - синхронная)
+- вертикальное и горизонтальное масштабирование
+
+-- минусы
+- дороже нежели чем развернуть свою бд на EC2
+- если нагрузка небольшая - то использование RDS - как overhead
+- нет доступа по ssh
+
+-- RDS read replicas 
+- как чисто реплики бд только для чтения
+- только асинхронная репликация
+- приложение, должно знать адрес read replica иначе все также будет читать с мастера
+- если read и master реплика в одном регионе - то синхронизация free, если в разных - то платишь деньги
+
+-- RDS AZ
+- не для scaling, а лишь для DR(disaster recovery)
+- как еще один инстанс бд на случай, если основной погибнет
+- синхронная репликация
+- одинаковое DNS имя, поэтому приложению не нужно переподключаться на stand by bd
+
+-- Aurora
+- not open sourced решение от AWS для sql бд
+- автоматический рост volume from 10 GB to 128 TB
+- совместима с PG и MySQL
+- 5x faster than MySQL, 3X faster than PG, but 20% дороже чем другие RDS
+- auto replication + self healing + auto expanding
+- master + up to 15 read replicas(support cross region)
+- для master свой endpoint для подключения
+- для read replicas свой endpoint для подключения + load balance между репликами
+- поддержка master-master
+- интеграция с AI(fraud detection,ads targeting,product recommendation)

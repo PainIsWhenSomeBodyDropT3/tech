@@ -1,0 +1,4 @@
+-- Producer strategy
+- if regular queue, then possible to send duplicates
+- if fifo queue, then duplicates will be filtered on sqs itself
+- i.e. in fact duplicates will always be sent, but whether they appear in queue depends on queue configuration

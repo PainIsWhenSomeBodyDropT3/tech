@@ -1,0 +1,8 @@
+-- Idempotency 
+- executing same HTTP-request multiple times in row leads to same result on server
+- generally all methods can change server state, but this is developer error
+- GET - idempotent
+- POST - not idempotent
+- PUT - idempotent
+- DELETE - idempotent
+- PATCH - can be both idempotent and not

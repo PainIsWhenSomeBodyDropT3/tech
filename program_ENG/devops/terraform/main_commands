@@ -1,0 +1,37 @@
+--- Main commands
+
+-- terraform init.
+- This step downloads necessary provider binary files and sets up local environment.
+Usually this is done once during setup or when updating provider versions.
+
+-- terraform validate 
+- for checking syntax correctness,
+
+-- terraform plan 
+- for creating execution plan that shows what changes will be made to achieve desired state.
+- This is kind of dry run, allowing to check what will happen before making real changes.
+- Compares current infrastructure state (recorded in state file) with desired state,
+defined in configuration files
+- can run in parallel
+
+-- terraform apply
+- for applying changes to infrastructure.
+- This command creates new resources or changes existing ones according to plan.
+
+-- terraform show
+- to list all information about resources managed by terraform
+
+-- terraform refresh or terraform apply -refresh-only or terraform plan -refresh-only
+- updates state file 
+
+-- terraform destroy
+- destroys all resources
+
+-- terraform import
+- if necessary to bring resources under terraform management
+
+-- terraform workspace
+- designed to manage multiple environments (dev qa prod) using same resources,
+but different set of input values (from .tfvars)
+- terraform workspace new dev && terraform apply -var-file=./environments/dev.tfvars -auto-approve
+- terraform workspace new prod && terraform apply -var-file=./environments/prod.tfvars -auto-approve

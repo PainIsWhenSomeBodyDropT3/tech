@@ -1,0 +1,14 @@
+-- Long polling
+- send request to server, but server responds only when there's updated data
+- as soon as client receives response, client immediately sends another request to server
+
+-- pros
+- always get updated data
+- less traffic
+
+-- cons
+- need mechanism for holding request on server
+- if many clients, then becomes resource-intensive
+
+-- usage
+- chats, notifications

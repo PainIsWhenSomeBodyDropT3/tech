@@ -1,0 +1,29 @@
+-- OLAP (online analytic processing) - this is about analytics
+
+-- examples
+- generally everything related to sales analytics, financing, various indicators
+
+-- pros
+- supports multidimensional data analysis
+- created to perform large data selections (because data is denormalized)
+
+-- cons
+- lots of space needed to store lots of data
+- update problems (because lots of data, data relevance appears slowly)
+- limited or completely absent transactions
+
+-- OLTP (online transaction processing) - this is about transactions
+
+-- examples 
+- banking systems
+- booking systems
+- personnel management systems
+
+-- pros
+- fast transaction processing
+- ensuring data integrity
+- data normalization
+
+-- cons
+- troubles providing analytics
+- need to deal with query optimization (constantly optimize them)

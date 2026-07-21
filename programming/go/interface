@@ -1,0 +1,19 @@
+--- interface
+- контракт скрытых действий
+
+-- internal empty interface struct
+- *type - указатель на тип данных
+- *data - указатель на сами данные
+
+-- internal interface struct
+- *itable -> {*type, *list_of_methods} - указатель на тип интерфейса и указатель на список методов
+- *data - указатель на данные
+
+-- type empty interface{} 
+- его могут реализовать все типы и даже базовые
+
+-- interface=*person
+- если *person = nil, то interface != nil тк *type=person
+
+- type assertion only in runtime, only for interface 
+- можем ассертить Interface с разными методами и компилятору норм, но в Runtime случится паника

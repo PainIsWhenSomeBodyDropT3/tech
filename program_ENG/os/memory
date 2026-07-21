@@ -1,0 +1,5 @@
+-- Memory by performance is divided into:
+- registers - 4 - 8 bytes
+- cache (L1,L2,L3) 1kb - 64kb 
+- RAM - 4gb - 32gb and more
+- hard disk - 500gb - 2tb and more 

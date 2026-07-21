@@ -1,0 +1,37 @@
+--- Main commands
+
+-- terraform init.
+- Этот шаг загружает необходимые бинарные файлы провайдеров и настраивает локальную среду.
+Обычно это делается один раз при настройке или при обновлении версий провайдеров.
+
+-- terraform validate 
+- для проверки синтаксической корректности,
+
+-- terraform plan 
+- для создания плана выполнения, который показывает, какие изменения будут внесены для достижения желаемого состояния.
+- Это своего рода сухой прогон, позволяющий проверить, что произойдет, прежде чем вносить реальные изменения.
+- Сравнивает текущее состояние инфраструктуры (записанное в файле состояния) с желаемым состоянием,
+определенным в конфигурационных файлах
+- can run in parallel
+
+-- terraform apply
+- для применения изменений к инфраструктуре.
+- Эта команда создает новые ресурсы или изменяет существующие в соответствии с планом.
+
+-- terraform show
+- to list all information about resouces managed by terraform
+
+-- terraform refresh or terraform apply -refresh-only or terraform plan -refresh-only
+- обновляет файл состояния 
+
+-- terraform destroy
+- уничтожает все ресурсы
+
+-- terraform import
+- если необходимо перевести ресурсы под управление тераформом
+
+-- terraform workspace
+- предназначены чтобы управлять несколькими средами(dev qa prod) используюя одинаковые ресурсы,
+но разный набор input values(из .tfvars)
+- terraform workspace new dev && terraform apply -var-file=./environments/dev.tfvars -auto-approve
+- terraform workspace new prod && terraform apply -var-file=./environments/prod.tfvars -auto-approve

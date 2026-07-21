@@ -1,0 +1,38 @@
+--- Choosing interaction mechanism between services
+--- synchronous
+- services communicate in real time, waiting for response
+- hard to scale such interaction
+
+-- Rest
+- using http
+- bad for internal network usage
+- suitable for communication with front end
+
+-- GRPC
+- uses http2
+- faster than Rest
+- strong typing
+- for communication inside network
+- complexity of front end integration
+
+-- GraphQL
+- using http
+- suitable for communication with front end
+- reducing data redundancy
+- flexibility in requests
+- bad for internal network usage
+
+--- asynchronous
+- message exchange without waiting for response
+- message broker appears that stores messages and delivers them
+- another component that needs to be deployed and maintained
+- can become bottle neck problem
+-- need to consider many factors when choosing broker
+- scalability
+- delivery guarantee
+- delivery order
+- concurrency handling
+- disk flush (reliability)
+- fault tolerance
+
+-- Message brokers - Kafka, RabbitMQ, NATS, GCP (see mb/names section)

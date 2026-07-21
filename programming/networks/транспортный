@@ -1,0 +1,27 @@
+--- Транспортный уровень
+- мост между программами в пространстве пользователя и сетевым уровнем - предоставляет simple interface
+для прикладных программ в замен на сложность сетевого уровня
+
+--- задачи 
+- сжатие пакетов
+- переиспользование заголовков
+- управление потоком данных
+- обнаружение ошибок
+- установка\разрыв соединений
+
+--- Протоколы 
+-- UDP 
+- no connection
+- no guarantee
+- no err check
+- fast & simple
+- structure - source port, dest port, length, checksum
+
+- TCP 
+- connection
+- guarantee
+- err check
+- восстановление соединений
+- контроль потока данных
+- structure  - source port, dest port, sequence number, ack number, header len in 32 bits,
+8 flags, window size(сколько данных готов принять клиент), checksum, urgent pointer, options

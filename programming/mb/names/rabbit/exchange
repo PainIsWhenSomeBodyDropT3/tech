@@ -1,0 +1,8 @@
+--- Exchange
+- точка входа для сообщений
+- определяет какие сообщения куда отправлять
+-- types 
+- direct - key based
+- header - по заголовкам
+- fanout - отправляет сообщения во все связанные Q (broadcast)
+- topic - regex based

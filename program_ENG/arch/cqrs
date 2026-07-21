@@ -1,0 +1,17 @@
+--- CQRS (Command Query Resource Segregation)
+- works well with event sourcing
+- solves the problem of querying resources from different services
+- this will be another additional service that needs to be administered
+- everywhere possible it's better to use API aggregation (simply poll the needed services),
+if inefficient due to latency - then write CQRS service
+
+-- Implementation
+- subscribe to events from services that inefficiently provide us requested resources
+- save these resources in CQRS service database
+- divide database into writer and slave readers (don't necessarily have to be same type as master) databases
+- writer receives data from other services whose events we are subscribed to
+- then writer synchronizes its records with slave (synchronously or asynchronously)
+- read db - can be scaled
+- complex to implement all this
+- replica lag
+- additional administration 

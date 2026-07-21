@@ -1,0 +1,40 @@
+--- Operator
+-- can write using
+- Operator framework (go library or helm or ansible)
+- kubebuilder
+
+--- what is needed
+-- Custom Resource Definition (CRD)
+- this is a mechanism that allows creating new types of resources in Kubernetes.
+- For example we can declare MySQLCluster or PostgresCluster or KafkaCluster as
+full-fledged resource (instead of manually writing several StatefulSets,
+ConfigMaps, PVC etc.).
+
+-- Controller (or Reconciler)
+- Any resource in Kubernetes is managed by some controller.
+For CRD – this will be a custom controller, written specifically for your application logic.
+- Controller "watches" CRD objects (through watch-events in Kubernetes API) and compares desired state 
+(described in CR manifest) with real state in cluster.
+- If controller sees that "real state does not match desired",
+it takes actions to bring system to needed state (creates/updates Pods, ConfigMaps, StatefulSets etc.).
+
+--- Main operator patterns
+-- Provisioning
+- Operator creates needed Kubernetes objects (Deployment, StatefulSet etc.),
+configuration files (ConfigMap/Secret) based on CR description.
+
+-- Upgrading
+- When image version or configuration changes, operator correctly performs rolling-update,
+considering possible dependencies or restart order (especially important for stateful applications).
+
+-- Backup and Restore
+- Often operators (especially for databases) have snapshot mechanisms,
+saving backups to external storage (S3 etc.).
+
+-- Scaling
+- If CR specifies increase/decrease in number of replicas,
+operator automatically scales cluster, considers sharding or replica configuration.
+
+-- Health monitoring
+- Operator can monitor application status (using probes, logs or metrics)
+and try to take self-healing actions.

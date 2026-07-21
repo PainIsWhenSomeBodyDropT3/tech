@@ -1,0 +1,8 @@
+--- Subject
+- for message routing
+- represents string like order.create or us.region.order.create or 1.2.3.4
+- for publish full subject is specified without any wildcards (need full subject)
+-- for subscribe possible to use
+- orders.* - we subscribe to orders.created, orders.update, but here won't work orders.created.new
+basically only one level
+- orders.> - replaces one or more levels orders.new, orders.new.item - all this is ok

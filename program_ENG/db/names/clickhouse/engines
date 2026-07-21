@@ -1,0 +1,13 @@
+--- Engines
+- ClickHouse database engines
+- determine how data is physically stored and processed
+
+--- Types
+-- MergeTree 
+- data is stored as parts with ability to merge data and indexing by sort key
+-- Log
+- data is written row by row to file without sorting and indexes
+-- Memory
+- stores data in RAM
+-- External
+- allows reading\writing data to external sources (kafka, S3, from url, HDFS)

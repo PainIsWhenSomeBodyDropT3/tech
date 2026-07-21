@@ -1,0 +1,28 @@
+--- Transport layer
+- bridge between programs in user space and network layer - provides simple interface
+for application programs in exchange for network layer complexity
+
+--- tasks 
+- packet compression
+- header reuse
+- data flow control
+- error detection
+- connection establishment\termination
+
+--- Protocols 
+-- UDP 
+- no connection
+- no guarantee
+- no err check
+- fast & simple
+- structure - source port, dest port, length, checksum
+
+-- TCP 
+- connection
+- guarantee
+- err check
+- connection recovery
+- data flow control
+- structure - source port, dest port, sequence number, ack number, header len in 32 bits,
+8 flags, window size (how much data client is ready to receive), checksum, urgent pointer, options
+

@@ -1,0 +1,35 @@
+--- Google Cloud Pub/Sub (Publish/Subscribe) 
+- Google-managed service for message exchange
+
+--- Topic
+- channel where messages are published
+
+--- Message
+- message that is published to Topic
+
+--- Subscriber
+-- subscriber that subscribes to Topic and receives messages
+
+-- Pull subscriber
+- subscriber requests messages itself
+- we control processing\receiving speed of messages
+- need additional logic to know when to poll Topic
+
+-- Push subscriber
+- subscriber receives messages from Topic
+- Google controls processing\receiving speed of messages
+- can be trouble if sub either dies or can't process messages fast enough (bottle neck trouble)
+
+-- pros
+- for development uses emulator
+- already has integration with other GOOGLE services
+- auto-scaling
+- delivery guarantee
+- reliability
+- global delivery - because Google is everywhere
+- asynchronous
+
+-- cons
+- no money no funny
+- need to comply with regulatory requirements (word "offensive terms" better not to use as topic name)
+- lack of fine-tuning (though who needs it)

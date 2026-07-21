@@ -1,0 +1,42 @@
+-- Transactions 
+- a set of operations that are executed either completely or not executed at all
+
+-- ACID
+- Atomicity - all or nothing
+- Consistency - after transaction completion, all data must comply with certain constraints and integrity rules
+- Isolation - parallel transactions do not affect each other (no anomalies)
+- Durability - data is preserved after commit
+
+-- types of anomalies 
+- dirty read - when uncommitted data is read
+- lost update - when one transaction overwrites data from another transaction
+- non-repeatable read - when 2 reads of the same data return different results
+- phantom read - when 2 reads of the same data return different number of results
+
+--- isolation levels: 
+-- Read uncommitted
+- does not eliminate any anomalies
+
+-- Read committed 
+- we see only committed changes 
+- eliminates dirty read
+
+-- Repeatable read 
+- uses snapshot mechanism (SI - snapshot isolation)
+- data read by transaction will not change until its completion 
+- eliminates dirty read and non-repeatable read
+- does not eliminate lost update
+
+-- Serializable 
+- eliminates all anomalies
+- transactions run in parallel - although it seems sequential
+- uses SSI (serializable snapshot isolation) - this means that the system can track situations
+when a conflict occurs in transactions and in such case the system restarts transaction execution and 
+that's why this level of protection is slow and resource-intensive
+
+-- techniques for preventing anomalies in transactions 
+- for update - locks rows, consumes a lot of resources, possible locks and long waits
+- set isolation level 
+- set prefix for fields
+- outbox pattern - when talking about distributed transactions
+- saga pattern - when talking about distributed transactions 

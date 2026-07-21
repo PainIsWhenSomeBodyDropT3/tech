@@ -1,0 +1,19 @@
+--- Terraform
+- IaC (infrastructure as code)
+- uses HCL (hashicorp config language - balance between human and machine readability), but also can use json and xml
+- HCL supports functions, variables, generally functional programming style
+- has its own terraform registry
+
+
+--- main.tf example
+provider "aws" { // could be gcp\azure an etc
+region = "us-west-2" // some region where resource would be created
+}
+
+resource "aws_instance" "helloworld" { // element "type" "name"
+ami = "ami-09dd2e08d601bff67" // amazon machine image to run ec2 instance
+instance_type = "t2.micro"
+  tags = {
+  Name = "HelloWorld"
+  }
+}

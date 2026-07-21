@@ -1,0 +1,68 @@
+--- HTTP
+- протокол прикладного уровня для клиент-сервер взаимодействия
+
+--- versions
+-- 1.0
+- текстовый формат
+- разрыв соединения после каждого запроса
+
+-- 1.1
+- текстовый формат
+- не разрывает соединение после каждого запроса, а переиспользуется его
+- поддержка кэширования
+- pipeline request (отправка нескольких запросов без ожидания ответа) 
+- проблема head of line blocking
+
+-- 2.0
+- бинарный формат
+- сжатие заголовков
+- multiplexing - отправка нескольких запросов в рамках одного соединения, работает через TCP
+- решена проблема head of line blocking через мультиплексирование
+- встроенное шифрования (только с https работает)
+
+-- 3.0
+- бинарный формат
+- сжатие заголовков
+- multiplexing - отправка нескольких запросов в рамках одного соединения, работает через QUIC
+- решена проблема head of line blocking через мультиплексирование
+- построен на протоколе QUIC(Quick UDP Internet Connections) - а в него уже по дефолту входит TLS
+- встроенное шифрование и все данные передаются только в зашифрованном виде
+- вместо tcp -> udp
+- используют в тиктоке, гугле
+
+--- Methods
+- GET 
+- POST 
+- PUT 
+- DELETE
+- PATCH(partial PUT)
+- HEAD(return only set of headers)
+- OPTIONS(инфа о доступных методах\ресурсах)
+- TRACE(для debug)
+
+--- HTTP response status codes
+- 1xx - информативный
+- 2xx - успешный
+- 3xx - перенаправление
+- 4xx - ошибка на клиенте
+- 5xx - ошибка на сервере
+
+--- Headers 
+
+-- For request
+- accept
+- accept-encoding
+- accept-language
+- cache-control
+- cookie
+- host
+- if-modified-since
+
+-- For response
+- allow(с cors связан)
+- cache-control
+- connection
+- content-encoding
+- content-language
+- content-length
+- content-type

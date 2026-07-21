@@ -1,0 +1,15 @@
+--- MVCC (Multi-Version Concurrency Control) 
+-- In classical (old) systems to ensure consistency they often used strict locks: 
+one transaction blocks row (or even page / table) while changing or reading it,
+and other transactions wait in queue. This severely limits parallelism.
+
+-- MVCC solves this problem as follows
+- Each transaction sees data "snapshot" – that is those row versions that were "current" at the moment of beginning
+(or corresponding moment) of transaction.
+- When transaction changes something, it doesn't overwrite old row version.
+Instead DBMS creates new row version with indication of which transaction and when it was created.
+"Old" row version still remains in table (until it becomes unnecessary for other transactions).
+Thus, reads (SELECT) can go in parallel with writes (UPDATE/DELETE/INSERT), taking those versions
+that were "visible" to them according to MVCC rule.
+- xmin – identifier of transaction that created this row version.
+- xmax – identifier of transaction that "deleted" (or updated) this row version.

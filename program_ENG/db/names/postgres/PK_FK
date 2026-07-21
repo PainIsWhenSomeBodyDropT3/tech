@@ -1,0 +1,9 @@
+-- PK - primary key
+- unique identifier
+- immediately considered as index
+- possible to create table without PK, but cannot have multiple PK
+
+-- FK - foreign key
+- for cascading deletion
+- for establishing relationship between two tables
+- relationship means data integrity constraint guaranteed by reference to another table

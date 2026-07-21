@@ -1,0 +1,5 @@
+-- deployment 
+- pod lifecycle management
+- through it you can also set number of pod replicas, i.e. basically replica set is created with it
+- pods can be updated as Rolling Update or Recreate
+- revisionHistoryLimit - to not store large history of past updates 

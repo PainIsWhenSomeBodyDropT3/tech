@@ -1,0 +1,18 @@
+--- type of provisioner
+-- local-exec
+- Invokes an arbitrary process on the machine running Terraform (not on the resource).
+```
+  provisioner "local-exec" {
+  command = "echo hello"
+  }
+```
+-- remote-exec 
+Invokes a script on a remote resource after it is created. This can be used to run configuration management tools,
+bootstrap scripts, etc.
+```
+  provisioner "remote-exec" {
+  inline = [
+  "puppet apply",
+  ]
+```
+}

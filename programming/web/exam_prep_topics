@@ -1,0 +1,51 @@
+--- Темы к экзамену (web)
+- смотри конспекты в web
+
+--- HTTP
+- версии 1.0 / 1.1 / 2 / 3 (TCP vs QUIC, мультиплексирование, HOL)
+- методы GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS, TRACE
+- коды 1xx–5xx
+- основные заголовки запроса/ответа
+
+--- REST
+- ограничения (client-server, cache, uniform interface, layered system, code on demand)
+- RESTful vs REST-like
+
+--- Идемпотентность методов
+
+--- JWT
+- header, payload, signature
+- плюсы/минусы, TTL
+
+--- Session
+- state на сервере, sticky sessions
+
+--- CORS
+- preflight OPTIONS, заголовки Allow-*
+- CSRF: суть, защита (Origin, SameSite)
+
+--- GraphQL
+- query, mutation, subscription
+- SDL: scalar, object, interface, union, enum, input
+- плюсы/минусы, N+1
+
+--- CDN
+- pull vs push, кэш, инвалидация, DDoS
+
+--- WebSocket
+- Upgrade 101, TCP, фреймы, FIN
+
+--- WebRTC
+- медиа, SRTP, масштабирование
+
+--- OAuth 2.0
+- Resource Owner, Client, Authorization Server, Resource Server
+- grant: authorization code, implicit, client credentials
+- access vs refresh token
+- OAuth vs аутентификация; OpenID Connect, id token
+
+--- Доставка обновлений клиенту
+- polling
+- long polling
+- SSE (EventSource, односторонность)
+- chunked streaming

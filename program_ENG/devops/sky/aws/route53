@@ -1,0 +1,16 @@
+--- Route 53
+- thing that manages domain names
+
+-- Domain record contains
+- domain name
+- ip address
+- ttl
+- record type A(ipv4) or AAAA(ipv6)
+- CNAME - maps one name to another
+- Zone - server that stores information about top-level domains and how to reach them
+
+-- Routing policy
+- simple
+- weight - possible to use as load balance
+- latency - depending on selected region
+- geo

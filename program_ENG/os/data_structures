@@ -1,0 +1,32 @@
+--- Data structures
+-- Heap 
+- under the hood dynamic array
+- finding minimum and maximum value O(1)
+- insertion, deletion, search - log(N)
+
+-- ArrayList 
+- in modern terms can say it's just array
+- fixed size
+- elements in memory go sequentially
+- search by index O(1)
+- cannot add (more than size)\delete element
+
+-- LinkedList 
+- dynamic size
+- elements in memory go randomly (because pointers are used)
+- insertion, deletion, search - O(N)
+ 
+-- Binary tree 
+- types = AVL, red-black - balanced; B/B+ = not balanced
+
+--- HashMap
+- key-value storage
+- search O(1)
+- keys are always unique
+- dynamic
+- elements are not ordered
+-- Collision resolution methods
+- based on chains - each element stores pointer to linked list with key-value
+- open addressing - all elements stored in hash table array, calculated hash - this is index in this array,
+if hashes match then transition to next cell is executed
+- rehashing - when table load factor is reached -> new bigger table is created + everything is rehashed with new algorithm

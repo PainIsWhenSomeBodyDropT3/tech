@@ -1,0 +1,8 @@
+--- services
+- traffic routing to pods
+-- types 
+- ClusterIP - only for internal network
+- NodePort - for external network access
+- LoadBalancer - if there's provider like (AWS, GCP, AZURE) then it makes sense to use it
+- ExternalName - service gets external name
+- Headless + stateful set - if we want to address specific pod directly 

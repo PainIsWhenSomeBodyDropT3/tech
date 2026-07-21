@@ -1,0 +1,12 @@
+--- Application layer
+
+--- Tasks
+- providing data for applications
+- ensuring compatibility between applications
+- ensuring security 
+- data exchange between applications
+- generally - its task is to emulate that previous network layers don't exist at all
+
+--- Protocols
+- HTTP(s), FTP, SMTP, SSH, TELNET, DNS
+

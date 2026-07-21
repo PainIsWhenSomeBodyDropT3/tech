@@ -1,0 +1,35 @@
+--- WAL - write ahead log
+- writing all changes to log, and only then to tables
+- i.e. if at the moment of insert\update\delete data is written to log, but database breaks after writing
+to log, then on restart database can restore data from log
+- this is point D in ACID
+
+---- WAL replication
+--- Streaming (basically asynchronous\synchronous master-slave)
+- like in real time
+- changed data blocks are transferred to slave, not SQL operations
+- can be both synchronous and asynchronous
+- if master dies, then slave will replace it
+-- master settings
+- wal_level=replica
+- max_wal_senders - number of replicas
+- create role for replica and in pg_hba.conf - allow connections for replicas
+-- slave settings
+- wal-method=stream
+- master_host - master address
+
+--- Archival
+- if network slows down and doesn't allow using streaming
+- same essence as streaming, only transfers are rarer and larger amount of data
+
+--- Logical
+- when need to replicate separate tables not entire database
+- here not blocks are transferred but SQL queries
+-- on master
+- wal_level=logical
+- CREATE PUBLICATION [publication_name] FOR TABLE mytable;
+-- on slave
+- CREATE SUBSCRIPTION [name] CONNECTION [address] PUBLICATION [publication_name];
+-- possible to integrate with kafka and other systems
+- if about kafka, then here need to configure logical replication + Debezium + Kafka Connect
+

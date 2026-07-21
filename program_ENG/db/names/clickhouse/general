@@ -1,0 +1,7 @@
+-- ClickHouse 
+- column database
+- BASE
+- only for analytics OLAP
+- uses SQL (but no full transactions, no FK, no Constraint)
+- can store both structured and unstructured data (json, array, map)
+- direct integration with grafana

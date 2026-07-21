@@ -1,0 +1,17 @@
+--- Queue
+- stores messages
+--- types
+-- classic 
+- where cluster is small (write and read from master-queue)
+
+-- quorum 
+- for large clusters (write and read from master-queue) for master selection - raft algorithm
+- no priority support
+- maximum fault tolerance because log is stored
+
+-- these are so-called extensions that come with type
+- standard - FIFO
+- priority - priorities
+- timebased - TTL
+- durable - stores messages to disk
+- dead - stores unprocessed messages

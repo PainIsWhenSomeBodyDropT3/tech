@@ -1,0 +1,15 @@
+--- REST 
+- architectural style for designing network applications with a set of constraints, 
+that make system scalable, flexible and resistant to changes
+-- REST constraints 
+- client-server - client and server must be independent from each other
+- server-side caching 
+- uniform interface for HTTP interaction
+- Layered system - presence of intermediate layers (load balancer, proxy, gateway) that client doesn't know about
+- code on demand - server can send code to client for execution on client side
+
+-- RESTful 
+- application following REST principles
+
+-- RESTlike
+- application ALMOST following REST principles 

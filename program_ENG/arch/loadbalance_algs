@@ -1,0 +1,32 @@
+--- Load Balancer Algorithms
+-- Round Robin
+- simple
+- all services receive same number of requests
+- doesn't consider service load
+
+-- Least Connections 
+- effective for applications with long connection duration
+- distributes to services with fewer connections
+- doesn't consider service load
+
+-- Least Response Time (considers server response time)
+- sends request to server that responds fastest
+- doesn't consider service load
+- additional monitoring costs
+
+-- Resource Based 
+- good for even balancing
+- considers server load
+- high monitoring costs
+
+-- IP Hash 
+- uses client IP for server selection
+- for session maintenance
+- scaling problems with service (because it's not stateless)
+- doesn't consider service load
+
+-- Random
+- simplest
+- doesn't consider service load
+- if system is huge, then by probability theory - request distribution will be even
+- but random effect can lead to uneven distribution

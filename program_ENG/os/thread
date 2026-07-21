@@ -1,0 +1,11 @@
+-- Thread 
+- smallest execution unit that can be scheduled by OS kernel
+- fixed stack size
+- system call needed for context switching between threads
+- common address space available to them within one process
+
+-- Each thread has
+- registers
+- stack
+- state
+- priority 

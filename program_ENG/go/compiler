@@ -1,0 +1,16 @@
+-- compiler
+- knows what to place in heap and what in stack already at compilation stage
+- escape analysis helps
+- In runtime no additional "placement decisions" are made
+- go build -gcflags="-m -l" your_file.go
+- Flag -m ("print optimization decisions") outputs messages related to escape analysis.
+- Flag -l ("disable inlining") sometimes helps to see more "raw" outputs.
+
+--- inlining
+- compiler can "embed" (inline) called function code directly at call site,
+to avoid function call overhead (argument passing, address jump, stack management etc.)
+-- when not done
+- if large function
+- if there's defer panic recover
+- if many branches
+- when certain flags are set

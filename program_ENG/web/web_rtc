@@ -1,0 +1,9 @@
+-- WebRTC 
+- for transmitting data streams (audio and media) with minimal latency and synchronization
+- built-in work with audio and video formats (generally their synchronization, encoding, decoding and all this is not available
+in WebSockets)
+- SRTP - secure real-time transport protocol
+- persistent connection
+- for 1-on-1 calls good, listening to music, watching movies also excellent
+- bad for conferences
+- scales poorly 

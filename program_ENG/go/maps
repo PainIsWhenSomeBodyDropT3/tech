@@ -1,0 +1,51 @@
+--- MAP
+- Go hash table
+- elements are unordered
+- delete() - removes key from map
+- len() - returns number of keys in map
+- cap() - not applicable to map
+
+--- internal struct
+
+--- *header
+- count - number of keys
+- log2B - logarithm base 2 of number of buckets
+- salt - addition to hash function
+
+-- *newBucket - new buckets, filled during evacuation
+- same as bucket
+
+-- *bucket - current buckets
+- [8] topHash - array of HOB for key search in bucket (LOB used as bucket number where value should be written)
+- [8] keys - array of keys 
+- [8] values - array of values
+- *overflowBucket - pointer to next overflow bucket
+
+-- overflowBucket 
+- appears when collision occurs and bucket has no space left
+
+-- collision resolution
+- separate chaining method - through overflow buckets
+
+-- map key cannot be
+- map, func, slice and structures containing them
+
+-- what you cannot do with map
+- write concurrently - will panic
+- cannot take pointer to element - compiler won't allow
+- pointer type keys can be nil, but for most types (e.g. string) nil is not allowed
+- cannot rely on it being copied when assigned to another variable (copying only through copy or iteration)
+
+--- evacuation
+- process of increasing number of buckets and gradual transfer to newBucket
+- at load bucket factor = 6.5
+- transfer happens when accessing map
+-- if adding element during evacuation it will be written 
+- to new bucket if old bucket was already transferred
+- to old bucket if old bucket hasn't been transferred yet
+
+-- nil & default map
+- write to nil = panic
+- read from nil = default
+- write to default = normal
+- read from default = normal 

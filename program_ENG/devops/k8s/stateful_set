@@ -1,0 +1,9 @@
+-- stateful set 
+- for stateful applications 
+- always same names
+- always same startup order 
+- Rolling update, onDelete, parallel
+- persistentVCRetentionPolicy - defines what to do with data after deletion\scale
+-- if want to configure master slave 
+- service type = headless
+- and instead of deployment create statefulset and connect to service through selectors

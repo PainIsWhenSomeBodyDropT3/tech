@@ -1,0 +1,18 @@
+-- NoSQL
+- flexible data schema (structured, semi-structured, unstructured data)
+- various query languages
+- transaction limitations - often BASE properties
+- no relationships between tables (here relational relationship is meant, basically no joins)
+- scales horizontally better (due to no puzzle with transactions)
+
+-- types
+- key-value\in memory - (redis)
+- document (mongodb)
+- column (cassandra, clickhouse)
+- graph (neo4j)
+
+-- SQL
+- ACID properties
+- unified SQL query language
+- data structure and integrity
+- difficulties when working with unstructured data

@@ -1,0 +1,10 @@
+-- Metrics
+- useful information based on which it's possible to observe system behavior
+-- We collect
+- CPU
+- RAM
+- DISK I/O
+- Network
+- errors
+- Latency (response time; tracing)
+- using exporters - stats from databases, message brokers, google analytics

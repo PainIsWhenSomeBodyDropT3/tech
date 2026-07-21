@@ -1,0 +1,5 @@
+--- Batch
+- Sending up to 10 messages in one request (total size up to 256 KB).
+- Receiving up to 10 messages per one request.
+- Processing if one message in batch failed to process, behavior depends on settings:
+- Unsuccessful messages can be sent to Dead-Letter Queue (DLQ).

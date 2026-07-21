@@ -1,0 +1,18 @@
+--- Partition
+- for parallel processing
+- main element for storing\processing messages
+- guarantees message order (only within ONE partition)
+- has master and slave partition
+
+--- master partition
+- here producer writes and consumer reads
+- ideally one per broker
+- if 1 broker and 4 partitions, then all partitions are master
+
+--- slave partition
+- for creating replicas of master partition
+- for fault tolerance (will replace master if it fails)
+
+--- Types
+- fixed\dynamic size
+- time-based - exists for certain time 

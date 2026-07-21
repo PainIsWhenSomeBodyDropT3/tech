@@ -1,0 +1,7 @@
+-- POSIX 
+- minimum set of system calls that Unix OS should support
+- system call - mechanism for user application interaction with OS kernel
+for example request resource, create process, create thread, create file, read file
+- also for kernel interaction software and hardware interrupts are used
+- interrupts - action from program or hardware side that requires kernel attention
+

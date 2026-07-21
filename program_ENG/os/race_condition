@@ -1,0 +1,13 @@
+--- Race condition (data race; race condition; data racing)
+- when 2 or more threads work in parallel with one resource and result depends on thread execution order
+
+--- To prevent data race use:
+- mutex 
+- atomic
+- Monitor
+- Futex (linux)
+-- all these safe resource access mechanisms use
+- TSL (test set lock) - uses active waiting (spinlock); at hardware level
+- EXCG (exchange) - uses active waiting (spinlock); at hardware level
+- CAS (compare and swap) - lock-free, but there's chance to get error and then need to retry operation
+

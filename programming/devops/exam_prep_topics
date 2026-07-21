@@ -1,0 +1,97 @@
+--- Темы к экзамену (DevOps)
+- смотри конспекты в devops по названию блока
+
+--- Docker
+- image, container, registry, daemon, client
+- слои, Dockerfile, Union FS
+- volumes: bind, named, tmpfs
+- network: bridge, host, overlay, none
+
+--- Контейнер vs VM
+
+--- Kubernetes: архитектура
+- control plane: API server, scheduler, controller manager, cloud controller
+- etcd (Raft), worker: kubelet, kube-proxy, runtime
+- Pod как минимальная единица
+
+--- Pod
+- liveness, readiness, startup probes
+- minReadySeconds, progressDeadlineSeconds
+
+--- ReplicaSet, Deployment
+- rolling vs recreate
+- revisionHistoryLimit
+
+--- Service
+- ClusterIP, NodePort, LoadBalancer, ExternalName
+- Headless + StatefulSet
+
+--- Ingress, Ingress Controller
+
+--- StatefulSet
+- стабильные имена, порядок, стратегии обновления
+- persistentVolumeClaim retention, master-slave + headless
+
+--- DaemonSet
+
+--- Job, CronJob
+- backoffLimit, activeDeadlineSeconds, ttlSecondsAfterFinished
+
+--- HPA
+- CPU/RAM/custom, Prometheus
+
+--- ConfigMap, Secret
+- base64, Vault / внешние секреты
+
+--- PV, PVC, StorageClass
+
+--- Network Policy
+- ingress/egress, CNI (Calico, Weave)
+
+--- ResourceQuota, LimitRange
+
+--- Taints, tolerations, affinity, nodeSelector
+
+--- Operator
+- CRD, контроллер / reconciler
+- provisioning, upgrade, backup/restore, scaling, health
+
+--- gRPC и балансировка в K8s
+- headless Service, DNS всех подов, HTTP/2 multiplexing
+
+--- Terraform
+- IaC, HCL, provider, resource
+- init, validate, plan, apply, destroy, import, refresh, show
+- state: drift, remote backend, lock, backup, workspace
+- variables, tfvars, outputs, versions (providers)
+- modules: root / child, ограничения outputs
+- local-exec, remote-exec
+
+--- Nginx
+- upstream: weight, backup
+- балансировка: round robin, least conn, hash, IP
+- max_fails / fail_timeout
+- HTTP proxy_pass vs stream (TCP/UDP)
+
+--- Serverless (идея)
+- cold start, vendor lock-in
+
+--- AWS Lambda
+- FaaS, события, лимиты, warm start / provisioned concurrency, стоимость
+
+--- AWS RDS
+- managed SQL, replica vs Multi-AZ
+- read replicas (async), Aurora — в общих чертах
+
+--- AWS ElastiCache
+- managed Redis / Memcached
+
+--- AWS Route 53
+- A, AAAA, CNAME, hosted zone
+- routing: simple, weighted, latency, geo
+
+--- AWS SQS
+- Standard vs FIFO (ordering, throughput, exactly-once)
+- retention, visibility timeout, DLQ
+- producer/consumer, batch, нет consumer groups
+- размер сообщения, at-least-once у Standard

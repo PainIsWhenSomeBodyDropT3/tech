@@ -1,0 +1,8 @@
+--- Exchange
+- entry point for messages
+- determines which messages to send where
+-- types 
+- direct - key based
+- header - by headers
+- fanout - sends messages to all connected queues (broadcast)
+- topic - regex based

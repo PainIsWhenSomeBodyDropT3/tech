@@ -1,0 +1,6 @@
+-- Container vs Virtual machine
+- for process simulation; for OS simulation
+- consumes fewer resources; consumes more resources
+- uses host OS resources and system calls directly from kernel; requires hypervisor (type 1 or 2)
+- easily portable; hard to port
+- less secure (because they share common kernel); more secure

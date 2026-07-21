@@ -1,0 +1,11 @@
+--- Push consumer policy
+- broker decides when to send message
+- broker guarantees message delivery (duplicates possible, therefore need to handle duplicates on consumer side)
+
+--- Consumer strategy
+- auto-ack - automatic acknowledgment of received messages - i.e. as soon as message is delivered, broker considers
+that consumer successfully processed it, BUT if consumer for example failed to parse this message, then consider this message
+never existed, because it was already deleted from broker
+- manual-ack - confirm message receipt when necessary, BUT the trick is that message remains in broker
+and this same message can be read by another consumer - do we need this?
+- if ack wasn't received from consumer - then rabbit won't send more data to this queue and will wait for ack

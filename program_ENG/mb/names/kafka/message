@@ -1,0 +1,8 @@
+--- Message 
+- like row in database
+- consists of key;value;metadata;
+- for key and value possible to choose own serializer and deserializer
+-- types
+- structured (json, avro, protobuf)
+- unstructured
+

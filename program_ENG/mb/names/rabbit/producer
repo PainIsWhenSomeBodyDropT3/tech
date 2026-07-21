@@ -1,0 +1,8 @@
+--- Producer strategies (all acknowledgment waits - asynchronous)
+-- possible to configure delivery confirmation return - then we'll be sure that
+message definitely got into queue (duplicates possible)
+- if classic queue - then confirmation comes from master queue
+- if quorum queue - then confirmation comes from whole quorum
+
+-- possible not to configure, in such case message won't be delivered, but will have
+highest performance

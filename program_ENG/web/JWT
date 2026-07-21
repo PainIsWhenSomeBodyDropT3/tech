@@ -1,0 +1,28 @@
+--- JWT
+- JSON Web Token
+- for user authentication
+- sometimes can be used instead of session
+
+--- Structure
+-- header
+- alg — signature formation algorithm
+- type - simply value = JWT
+
+-- payload
+- simply our data, any
+
+-- signature
+- signature that is formed based on header + payload + secret_key
+
+--- How JWT looks
+-- xxxxx.yyyyy.zzzzz
+- xxxxx — encoded header (in base64)
+- yyyyy — encoded payload (in base64)
+- zzzzz — signature header.alg(xxxxx + yyyyy + secret_key)
+
+-- pros
+- compact
+- extensible
+
+-- cons
+- need to write own implementation for token lifetime 

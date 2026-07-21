@@ -1,0 +1,103 @@
+--- Темы к экзамену (Go)
+- смотри конспекты в go по названию блока
+
+--- Runtime, scheduler
+- GMP: G, M, P, GOMAXPROCS
+- локальные и глобальные очереди, work stealing
+- NetPoller: паркинг/распарк при сетевых и неблокирующих вызовах
+- блокирующий syscall: новый M
+
+--- Goroutine vs OS thread
+
+--- GC
+- триггеры: GOGC, GOMEMLIMIT
+- mark, sweep, STW (идея)
+
+--- Compiler
+- escape analysis, heap vs stack
+- inlining: когда да/нет
+- флаги -gcflags -m, -l
+
+--- Slice
+- внутренняя структура len, cap, указатель
+- nil / zero value, make, append и рост cap
+- передача в функцию, copy, full slice expression [i:j:k]
+- гонки при конкурентной записи
+
+--- Map
+- бакеты, overflow, эвакуация, load factor
+- какие типы нельзя в ключе
+- конкурентный доступ, указатель на элемент
+- nil map
+
+--- String
+- байты, UTF-8, неизменяемость
+- len vs rune count
+
+--- Struct
+- сравнение, кастинг
+- struct{} — зачем
+
+--- Interface
+- пустой any vs интерфейс с методами
+- itable, *data
+- nil interface vs nil concrete value
+
+--- ООП в Go
+- инкапсуляция (экспорт)
+- embedding вместо наследования
+- интерфейсы и неявная реализация
+- New* вместо конструкторов
+
+--- Errors
+- интерфейс error
+- errors.Is, errors.As
+- errgroup (идея)
+
+--- defer, panic, recover
+- порядок LIFO, вызовы в defer
+- panic в goroutine
+
+--- Каналы
+- hchan, буферизованный / небуферизованный
+- close, ok, select
+- nil-канал — блокировка
+- синхронизация через sendq/recvq
+
+--- sync
+- Mutex, RWMutex
+- WaitGroup
+- Cond
+- sync.Pool
+- Mutex vs RWMutex
+- map+RWMutex vs sync.Map — когда что
+
+--- Паттерны concurrency
+- worker pool, fan-in/fan-out, pipeline
+- (ordone, tee, bridge, queue — если спросят «расширенно»)
+
+--- Generics
+- синтаксис type parameter, constraints, ~
+- comparable, Ordered
+- ограничения: методы, any, операторы
+- dictionaries + GCShape vs stenciling (идея)
+
+--- reflect, unsafe
+- reflect.Type/Value, %T
+- unsafe.Pointer — зачем
+
+--- testing
+- T, B, M
+- table-driven, suite
+- t.Parallel, интеграционные тесты
+
+--- go.mod, go.sum
+- require, replace, exclude
+- целостность sum
+
+--- pprof
+- CPU, heap, mutex, sampling
+
+--- trace
+- scheduler, GC, горутины vs pprof
+- span, вложенность, distributed trace, context propagation

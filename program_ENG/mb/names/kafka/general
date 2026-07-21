@@ -1,0 +1,51 @@
+--- Kafka
+- gigachad among brokers, can be complex to feed
+
+--- Kafka connect 
+- for integration with external data sources (databases, clouds, etc)
+- auto-scaling
+
+--- Kafka client
+- this is producer and consumer (basically direct interaction with kafka)
+
+--- Kafka cluster
+- consists of brokers
+- must have controller
+- kraft or zookeeper - solutions
+
+--- Kafka streams
+- for real-time data processing (transformation, aggregation, filtering etc)
+- consumer and producer DO NOT WRITE AND READ FROM RAM - in RAM only processing, reading and writing goes to partitions
+- works through RAM, i.e. takes data from partition, processes it in RAM and writes back to partition
+
+--- Tips for tuning
+-- how to properly choose number of partitions
+- Load: Volume and speed of incoming messages.
+- Scalability: Need to increase throughput.
+- Fault tolerance: Number of replicas to ensure high availability.
+- Consumer reading speed: Consumer ability to process messages.
+- Memory volume: Memory available for data storage and buffers.
+-- Tune computer parameters
+- Reduce page swapping: Set page swapping level to minimum (e.g., 1%).
+- Rare dirty page flushes: Reduce frequency of dirty page flushes to disk for performance improvement.
+- Increase number of handlers: To improve connection handling and increase throughput.
+- Increase socket buffer size: To improve network throughput and reduce latency.
+
+--- kafka pros
+- scalability
+- fault tolerance
+- exactly once semantic + delivery guarantee without duplicates
+- message validation schema support
+- normal transaction support thanks to Transaction Coordinator - all messages within one transaction don't require confirmation
+after getting to broker (in rabbit need confirmation after each message and therefore transactions there are performance pain)
+- doesn't store data in RAM (flushes to disk), but uses page cache for fast reading of records (that were recently read)
+
+--- kafka cons
+- consumes a lot of resources
+- not suitable for systems requiring strict message order (this can be achieved in kafka using one partition per topic and 1 consumer
+but it's clearly not worth it)
+- if transmitted message takes more than 1mb, it will cause very large delays due to serialization\deserialization
+and also page cache problems (because frequent loading\unloading of other data pages will occur and this will increase latency)
+- since kafka doesn't automatically clean its partition (with log topic), need to do unloading or partition cleanup, need to
+configure retention policy
+- doesn't support flexible routing (like in rabbit) 

@@ -1,0 +1,6 @@
+-- Session 
+- server-side resource, due to this servers are not stateless
+- used to reduce amount of data sent from client to server
+- better to use sticky session (binding to specific service) if application scales,
+but there may be problem that load on services is now poorly distributed =)
+- as option, necessary info can be stored in jwt-token - as session alternative 

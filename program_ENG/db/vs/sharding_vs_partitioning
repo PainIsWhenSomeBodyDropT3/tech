@@ -1,0 +1,2 @@
+-- Partitioning differs from sharding only in that it divides resources within one machine,
+while sharding divides resources across multiple machines

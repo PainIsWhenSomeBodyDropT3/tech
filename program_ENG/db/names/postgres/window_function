@@ -1,0 +1,29 @@
+-- windows functions 
+- main trick is that they preserve execution result as row set
+- unlike functions (aggregate functions), window functions don't collapse data
+- OVER - for defining data window over which function will be executed
+
+-- Window parameters
+- PARTITION BY: Divides data set into groups (partitions), similar to GROUP BY.
+- ORDER BY: Defines row order inside each partition.
+- ROWS or RANGE: Defines physical or logical window of rows around current row.
+
+-- SUM(), AVG(), COUNT() as window functions: Calculate aggregate values without collapsing rows
+- example with simple SUM 
+SELECT
+    department,
+    SUM(salary) AS total_salary
+FROM
+    employees
+GROUP BY
+    department;
+- here to show additional info about employee - it needs to be added to GROUP BY
+- example with window function
+SELECT
+    employee_id,
+    employee_name,
+    department,
+    salary,
+    SUM(salary) OVER (PARTITION BY department) AS total_department_salary
+FROM
+    employees;

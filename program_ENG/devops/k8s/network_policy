@@ -1,0 +1,5 @@
+- Network policy 
+- allows setting rules for controlling incoming (ingress) and outgoing (egress) network traffic between pods,
+as well as between pods and external resources.
+- helps increase application security by restricting unwanted access
+- for operation needs third-party plugin (Calico, Weave Net)

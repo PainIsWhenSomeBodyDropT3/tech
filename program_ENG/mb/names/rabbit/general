@@ -1,0 +1,22 @@
+--- RabbitMQ
+- reliable message broker, consumes reasonable resources
+
+--- Rabbit cluster
+-- mirrored queues (for small and simple clusters) and quorum queues (for large and complex clusters (dynamic))
+- high availability, fault tolerance, reliability
+
+--- RabbitMQ pros
+- scalability
+- fault tolerance
+- flexible message routing (ability to send message to multiple queues)
+- can store messages both in RAM and on disk (durable queue + uses page cache like kafka)
+- has message delivery guarantee for consumer, but duplicates possible
+- transaction support, but they're more minus than plus due to performance - because need synchronous confirmation of each step -
+therefore better to just replace with acknowledgment mechanism (but here no atomicity guarantee for data block)
+
+--- RabbitMQ cons
+- not suitable for systems where strict message order is needed (this can be achieved in rabbit using one queue and 1 consumer
+but it's clearly not worth it)
+- no schema validation for messages
+- no exactly once semantics (need to do deduplication on consumer side + possibly add transactions to queue)
+

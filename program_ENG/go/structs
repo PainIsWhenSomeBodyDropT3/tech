@@ -1,0 +1,17 @@
+-- struct
+- to compare structures need all fields, types, names - to be the same
+- also need to cast structures to same type if we want to compare through ==
+- if we compare with shadow structure then casting is not needed
+
+-- empty structure struct{}{}
+- takes no space
+- no memory allocated for it
+- used for signals instead of bool
+- compiler, if sees struct{}{}, then compiler reduces number of machine code commands,
+especially memory allocation commands
+- compiler just takes type info and metadata about struct{}{} and places them in corresponding program segments
+
+var p struct{}
+var p1 struct{}
+p1 = struct{}{}
+fmt.Println(p == struct{}{}) 

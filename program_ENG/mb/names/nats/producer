@@ -1,0 +1,10 @@
+--- If jetstream exists
+
+-- Producer strategy
+- wait for ack packet from NATS (at least once semantic)
+- don't wait for ack packet from NATS (at most once semantic)
+
+--- If no jetstream
+
+-- Producer strategy
+- don't wait for ack packet from NATS (at most once semantic)

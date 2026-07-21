@@ -1,0 +1,4 @@
+-- Resource quotas 
+- sets limits on all resources in namespace
+- this way possible to configure dev qa and prod environments
+- works together with limit ranges

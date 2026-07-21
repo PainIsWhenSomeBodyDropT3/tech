@@ -1,0 +1,8 @@
+--- Topic
+- like database for Messages
+- possible to configure topic sizes and total size of all topics
+-- Types
+- compacted (store only last message)
+- log (store all messages in order of arrival)
+- replica-topic (store copies of messages)
+

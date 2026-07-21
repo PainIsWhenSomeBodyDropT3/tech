@@ -1,0 +1,37 @@
+--- Pessimistic locking vs optimistic locking
+
+--- Optimistic locking 
+-- operation
+- Data reading: Client reads data along with version number or timestamp.
+- Data modification: Client makes changes in memory but doesn't write changes to table
+- Data writing: When saving changes system checks if data hasn't changed since reading by COMPARING VERSIONS.
+- If versions match: Changes are applied, version is updated.
+- If versions don't match: Operation is rejected, retry required. 
+
+-- pros
+- for systems where more reading
+- excellent performance because no read blocking
+- no deadlock
+
+-- cons
+- if many writes, there will be more conflicts, which hits performance
+
+-- usage
+- systems where minimal delays are important and data stability is not priority
+
+--- Pessimistic locking
+-- operation
+- Data reading with lock: Client reads data and simultaneously locks it for other clients.
+- Data modification: Client makes changes.
+- Data writing: Client saves changes, releasing lock.
+
+-- pros
+- no conflicts 
+- maintains data integrity at lock moment
+
+-- cons
+- deadlock possible and some mechanism needed to solve this
+- delays hit performance and latency
+
+-- usage
+- systems where data consistency is important - basically transactions, money, banks

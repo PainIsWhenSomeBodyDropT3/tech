@@ -1,0 +1,7 @@
+-- TCP connection establishment (three-way handshake)
+- client sends server a segment with SYN (synchronize) flag set,
+initiating connection establishment request.
+- server responds with segment with SYN and ACK (acknowledgment) flags,
+confirming receipt of request and readiness to establish connection.
+- client sends acknowledgment segment with ACK flag set,
+completing connection establishment process. 

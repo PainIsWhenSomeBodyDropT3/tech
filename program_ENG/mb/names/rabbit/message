@@ -1,0 +1,12 @@
+--- Message
+- body - body where any info is stored, body validation is done on consumer side
+-- properties
+- any additional data that is important for processing this message by rabbit
+- message.id
+- content type (json, avro, protobuf)
+- delivery mode (durable, not durable)
+- priority
+- expiration
+- exchange type
+- timestamp
+- headers - any additional info that is important for consumer

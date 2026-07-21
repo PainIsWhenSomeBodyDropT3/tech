@@ -1,0 +1,76 @@
+--- QUERY optimizer
+- executed for every database request, of course possible to cache through Prepared Statements
+
+--- STAGES
+-- Parsing
+- request is broken down into syntax tree which is checked for validity
+
+-- Query rewriting
+- query rewriting if there are views (their unfolding and embedding into query occurs)
+
+-- Optimization
+- several execution plans are created and the one estimated to be most effective is selected
+
+-- Execution
+- execution
+
+--- How query cost is calculated
+-- components included in cost
+- CPU
+- DISK I/O
+- RAM
+- Data volume
+- Selection 
+
+-- Statistics 
+- to build correct plans, optimizer needs to know table statistics
+- statistics is stored in pg_statistic table
+- Analyze - command that updates table statistics
+
+-- Selection of table join method
+- Nested Loop join (check below)
+- Hash Join (check below)
+- Merge Join (check below)
+
+-- Selection of scan type 
+- Seq Scan (sequential scanning when no suitable index or large number of rows returned)
+- Index Scan (index search and subsequent table access - if few rows returned)
+- Index Only Scan (index search and return only index - only if this is covering index)
+- Bitmap Index Scan (first go through B-tree index and collect all that fits condition, then access
+needed table blocks thus reducing DISK I/O - if medium number of rows returned)
+
+-- Index selection
+- checking presence of where condition
+- checking presence of comparison operators
+- checking usage of multi-column index
+
+-- Cost calculation
+- optimizer goes through N optimization plans (join method selection, scan type, index selection)
+and selects the one with lowest cost
+
+-- Query plan settings
+- possible to configure everything related to join method, scan type, index selection
+- can be configured at session or transaction level
+- and possible to configure through hints (for pg this is pg_hint_plan plugin, gives possibility to tell optimizer which plan settings to use)
+
+-- Nested Loop join
+- selected by query optimizer in relational databases
+- good when need to make small selection
+- will work much better in combination with index for inner table
+
+-- HASH join 
+- selected by query optimizer in relational databases
+- for unsorted data or when sorting data is unprofitable
+- good for = operations, but not for others
+- has troubles with duplicates
+- consumes a lot of RAM
+
+-- Merge join
+- selected by query optimizer in relational databases
+- also selected if there are duplicates, hash join doesn't handle this well
+- good if data is already sorted or sorting will be cheap
+- uses indexes (if available on current fields) for traversal
+- suitable for (>, <, BETWEEN). 
+
+-- EXPLAIN shows query plan and its forecasts without executing query itself.
+-- EXPLAIN ANALYZE actually executes query and shows both plan and real statistics on time and row count.

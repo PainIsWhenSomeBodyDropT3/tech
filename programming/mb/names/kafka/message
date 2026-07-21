@@ -1,0 +1,8 @@
+--- Message 
+- like row in db
+- состоит из key;value;metadata;
+- для key and value можно выбарать свой сериализатор и десериализатор
+-- виды
+- струкрурированные(json,avro,brotobuf)
+- не структурированные
+

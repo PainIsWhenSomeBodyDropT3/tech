@@ -1,0 +1,35 @@
+-- Sharding
+- database optimization by dividing table data into several independent shards (servers)
+
+--- types
+-- range 
+- divided based on some range (1-10, 11-20)
+- simplicity
+- possible uneven distribution
+- also problem if need to add new ranges\divide old ones and then reshard
+
+-- GEO 
+- based on geographical location
+- reduced access latency for users 
+- what to do if user moved to another region?
+- uneven load distribution
+
+-- Round robin
+- simple
+- even distribution (but problem arises if new shard is added - need to reshard)
+- range queries will cover several shards - which is clearly a minus
+
+-- Hash
+- even distribution
+- possible collisions
+- works poorly with range queries (can be fixed if using hash + date\user_id)
+
+-- pros
+- database offloading, overall optimization
+- improved availability - i.e. if shard dies, system still lives 
+
+-- cons (for sql)
+- join queries from multiple shards (solution - reconsider sharding key or architecture entirely, then use CTE 
+or table replication)
+- ensuring consistency (because transaction may affect several shards during execution and then each machine
+must confirm that data arrived) 

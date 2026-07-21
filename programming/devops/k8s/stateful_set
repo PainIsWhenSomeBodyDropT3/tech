@@ -1,0 +1,10 @@
+-- stateful set 
+- для stateful приложений 
+- всегда одинаковые имена
+- всегда один порядок запуска 
+- Rolling update, onDelete, parallel
+- persistentVCRetentionPolicy - определяет что делать с данными, после удаления\scale
+-- если хотим настроить master slave 
+- service type = headless
+- и вместо deployment создаем statefulset и соединяем c service через селекторы
+

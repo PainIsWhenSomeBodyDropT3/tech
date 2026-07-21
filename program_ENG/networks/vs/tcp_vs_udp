@@ -1,0 +1,10 @@
+-- TCP; UDP
+- connection establishment; no
+- no; fast & simple
+- delivery guarantee; no
+- error detection; no
+- critical if node failed; no
+- connection recovery; route reconstruction
+- each packet goes by one path; dynamic routing
+- packet order preserved; packet order not guaranteed
+- calls, money transfers; streaming platforms, online games 

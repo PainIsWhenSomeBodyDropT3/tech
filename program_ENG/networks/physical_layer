@@ -1,0 +1,5 @@
+-- Physical layer
+- task is to transmit\receive 0 1
+- possible to transmit via copper wire, fiber optic, satellite, laser, radio waves
+- protocols: SONET (global network), ADSL (local network), Ethernet (cable), Bluetooth (waves), WiFi (waves)
+

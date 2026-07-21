@@ -1,0 +1,7 @@
+--- Message - what will be sent to NATS
+- subject - where message will be sent
+- payload - what will be sent (any data format)
+- reply - where response will be sent after message processing
+-- headers - additional data that can be used during message processing
+- message_id
+- timestamp

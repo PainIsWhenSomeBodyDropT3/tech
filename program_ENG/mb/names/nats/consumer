@@ -1,0 +1,34 @@
+--- If jetstream exists
+
+-- Push consumer
+- server decides when to send message 
+- after message delivery to client, message is deleted from Stream
+
+-- Pull consumer
+- consumer decides when and how many messages it's ready to process
+- after processing, MUST send ack packet, otherwise message will be resent
+
+-- Consumer strategy
+- always send ack packets to notify about message delivery
+
+-- Consumer group
+- group of consumers that process messages from Stream
+- in group either all pull or all push consumers
+- each message is processed by only one consumer from group
+- if consumer didn't send ack packet, message will be sent to another consumer from group
+- automatic load balancing
+
+--- If no jetstream 
+
+-- Push consumer only
+- server decides when to send message and message is no longer stored in NATS
+
+-- Consumer strategy
+- never sends ack packets, because NATS doesn't care if message was delivered or not
+
+-- Consumer group (queue group)
+- group of consumers that process messages directly from NATS
+- only push consumers can be in group
+- automatic load balancing
+- each message is processed by only one consumer from group
+- if no consumers in group, message will be lost

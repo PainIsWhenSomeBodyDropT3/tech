@@ -1,0 +1,7 @@
+-- Transactions 
+- a set of operations that are executed either completely or not executed at all
+
+-- BASE
+- Basically Available - system is always available
+- Soft state - data in system is distributed asynchronously so there's no guarantee to read current data
+- Eventual Consistency - system will become consistent at some point in time if there are no new operations (create,update,delete) 

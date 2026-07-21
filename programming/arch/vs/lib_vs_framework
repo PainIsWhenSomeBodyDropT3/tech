@@ -1,0 +1,3 @@
+--- Библиотека vs Framework 
+-- IOC - inversion of control
+- код библиотеки используем мы; а framework использует наш код 

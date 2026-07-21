@@ -1,0 +1,83 @@
+--- OAuth 2.0
+- authorization protocol that allows getting access to resource without need to reveal 
+user credentials
+- JWT can be used as token format in OAuth
+
+---- Main components
+-- Resource Owner 
+- one who owns resource (some microservice) 
+- third-party application
+
+-- Resource Server 
+- server that checks validity of token issued by Authorization Server 
+- third-party application
+
+-- Authorization Server 
+- server that issues tokens, most often is not part of third-party application system
+i.e. third-party applications use Authorization Server as external provider, but there are also 
+third-party applications that write their own Authorization Server
+- like Google and exactly on it we enter login and password if our tokens expired
+- stores database of users, roles, permissions
+
+-- Client 
+- application\user that wants to get access to resources
+- it goes to Authorization Server to get token
+
+--- grant types
+- defines how client will get access code to resources
+
+-- Authorization grant
+- for client server applications (because client_secret needs to be stored in secure place)
+- user goes to Authorization server, enters login password, allows access
+- after this, Authorization server generates auth code that can be exchanged for resource access token
+- auth token exchange is done by application itself and as result user has access and refresh token
+- for exchange need to send mandatory 
+client_id - id of our application, this way Authorization server understands that request comes from our application
+client_secret - secret of our application, this way Authorization server verifies that this is exactly our application
+auth token - previously obtained code for exchange to access and refresh token for user
+redirection_url - where to redirect user
+
+-- Implicit grant
+- for applications without server part, basically only when there's frontend
+- user goes to Authorization server, enters login password, allows access
+- after this, Authorization server generates only access token
+- to get access token need to send mandatory
+client_id - id of our application, this way Authorization server understands that request comes from our application
+redirection_url - where to redirect user
+- downside is need to frequently request tokens
+
+-- Client Credentials Grant
+- for applications that want to get access to their own resources
+- here there's no user as such but only for example microservices
+- to get access token need to send mandatory
+client_id - id of our application, this way Authorization server understands that request comes from our application
+client_secret - secret of our application, this way Authorization server verifies that this is exactly our application
+
+--- pros
+- well documented
+- user doesn't give login and password to third-party applications, but uses token instead
+- flexible resource access configuration
+
+--- cons
+- this is authorization protocol, not authentication, i.e. we don't know who got token - OpenId solves this problem
+- no unified token format, therefore if using 3rd party providers, each
+can have their own token format
+
+--- Token types
+-- access token
+- lives short time, used for resource access - here listed resources that can be accessed
+and what operations with this resource are available to us
+
+-- refresh token
+- lives longer, used to get new access token
+
+--- OPEN id
+- adds identification setting to OAuth
+- allows also in response together with access and refresh token to get user info
+like their id, email, avatar
+-- id token 
+- for user identification
+- issuer - who issued tokens
+- auditor - for whom this token (for which application)
+- subject - unique user id
+- exp - lifetime

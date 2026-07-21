@@ -1,0 +1,37 @@
+--- Monolith vs Microservices 
+
+-- Monolith pros
+- simple while small
+- fast to deploy updates while small
+- easy to test
+- for applications that need to be released quickly
+- no ACID problems
+- easy to query multiple tables
+- easy to deploy
+- suitable for small team
+
+-- Monolith cons
+- single codebase
+- dependency on one technology stack
+- failure of one module leads to failure of entire application
+- complexity of implementing new functionality\testing\deploying updates when grows
+- not suitable for large teams
+
+-- Microservices pros
+- independent teams
+- fault tolerance
+- scaling of individual components
+- independence from technology stack
+- ease of adding new functionality
+- independence of component deployment
+
+-- Microservices cons
+- ACID complexities
+- additional administration
+- choice of interaction mechanism between services
+- problems with resource queries from different services
+- difficult to test e2e
+
+-- How to split monolith into microservices?
+- choosing splitting strategy based on business capabilities
+- based on domain model (DDD) 

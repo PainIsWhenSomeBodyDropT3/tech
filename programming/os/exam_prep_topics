@@ -1,0 +1,39 @@
+--- Темы к экзамену (ОС)
+- смотри конспекты в os
+
+--- Процесс
+- адресное пространство: код, данные, стек, куча
+- дескрипторы, состояние, приоритет
+
+--- Поток
+- планирование ядром, стек, регистры
+- общая память процесса, syscall при переключении
+
+--- Concurrency vs Parallelism
+
+--- Гонки (data race)
+- mutex, atomic, Monitor, futex
+- TSL, EXCG, CAS (идея)
+
+--- CAS
+- compare-and-swap, retry, ограничения
+
+--- Mutex vs Atomic
+- область защиты, блокировка, deadlock, spin vs sleep (идея)
+
+--- Deadlock vs Livelock
+
+--- Starvation
+
+--- Иерархия памяти
+- регистры, кэш, RAM, диск
+
+--- Файловые системы
+- FAT, NTFS, ext4, exFAT — отличия кратко
+
+--- Структуры данных (общий ориентир)
+- heap, array/list, linked list, бинарные деревья (AVL, RB, B/B+)
+- hashmap, коллизии, rehash
+
+--- POSIX
+- системные вызовы, прерывания

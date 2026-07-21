@@ -1,0 +1,70 @@
+--- Terraform modules
+- used for creating reusable resources
+- by structure, there is root module and then tree structure see terraform_module.png
+
+---- Nested sub module arch
+- used for large projects
+--- Root module
+-- variables.tf 
+- Input variables
+- just description of our variables + possible to set default value
+
+-- terraform.tfvars 
+- Input values 
+- define value of our input variable
+- if they are sensitive, then only through console
+
+-- providers.tf 
+- Provider declarations (aws, azure, gcp and etc)
+- just listing all providers we use
+
+-- main.tf 
+- Entry point for Terraform
+- here child modules will be connected + arguments sent to them
+```
+module "autoscaling" {
+source = "./modules/autoscaling"
+namespace = var.namespace
+}
+
+module "database" {
+source = "./modules/database"
+namespace = var.namespace
+}
+``` 
+
+-- outputs.tf 
+- Output values
+- used for outputting to user + works as return in functions, only for modules
+- value passing possible only 1 hierarchy up i.e. root -> parent_module -> child_module, 
+we cannot get child output in root
+
+-- versions.tf 
+- Provider version locking
+- here are provider versions
+```
+terraform {
+  required_version = ">= 0.15"
+  required_providers {
+    aws = {
+    source = "hashicorp/aws"
+    version = "~> 3.28"
+    }
+    random = {
+    source = "hashicorp/random"
+    version = "~> 3.0"
+    }
+    cloudinit = {
+    source = "hashicorp/cloudinit"
+    version = "~> 2.1"
+    }
+  }
+}
+```
+
+--- Sub modules
+-- variables.tf
+-- main.tf
+- here other sub modules can be connected
+- resources can already be created
+-- outputs.tf

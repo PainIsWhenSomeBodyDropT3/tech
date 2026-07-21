@@ -1,0 +1,13 @@
+-- error 
+- this is interface with one method Error() string
+
+-- errgroups 
+- allows tracking errors in group of goroutines and if error occurred, immediately terminate all goroutines
+
+-- error is 
+- checks if error (or wrapped error) is specific error
+- simply check in if whether compared error was in error chain if errors.Is(err, sql.ErrNoRows)
+
+-- errors as 
+- checks if error (or wrapped error) is instance of this error (i.e. can we cast it)
+- necessary if we want to access error information 

@@ -1,0 +1,10 @@
+-- Метрики
+- полезная инфа, опираясь на которую можно наблюдать за поведением системы
+-- Собираем
+- CPU
+- RAM
+- DISK I/O
+- Network
+- errors
+- Latency(response time; tracing)
+- используя exporters - стату с БД, mes brokers, google analytics

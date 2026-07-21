@@ -1,0 +1,11 @@
+-- Mutex vs Atomic
+- protects code block\multiple resources; protects one variable
+- blocks thread; doesn't block thread 
+- deadlock; no such thing
+- slower; faster
+
+--- mutex internal
+- there's queue where threads go when trying to take mutex
+- there's atomic that sets flag that mutex is busy\free
+- if mutex is taken, then thread can be placed in spinlock (infinite loop, good when short blocking)
+or transferred to waiting state freeing processor resources for further purposes

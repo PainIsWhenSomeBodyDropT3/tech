@@ -1,0 +1,70 @@
+--- Terraform modules
+- используются для создания переиспользуемых ресурсов
+- по структуре, есть root module и дальше пошла древовидная структура см terraform_module.png
+
+---- Nested sub module arch
+- used for large projects
+--- Root module
+-- variables.tf 
+- Input variables
+- просто описание наших переменные + можно задать дефолт значение
+
+-- terraform.tfvars 
+- Input values 
+- определяем значение наших input variable
+- если они sensitive, тогда только через консоль
+
+-- providers.tf 
+- Provider declarations(aws, azure, gcp and etc)
+- просто перечисление всех провайдеров которые мы используем
+
+-- main.tf 
+- Entry point for Terraform
+- тут будут подключатся дочерние модули + засылатся в них аргументы
+```
+module "autoscaling" {
+source = "./modules/autoscaling"
+namespace = var.namespace
+}
+
+module "database" {
+source = "./modules/database"
+namespace = var.namespace
+}
+``` 
+
+-- outputs.tf 
+- Output values
+- используются для вывода пользователю + работает как return в функциях, только для модулей
+- передача значений возможно только на 1 иерархию вверх т.е. root -> parent_module -> child_module, 
+мы не можем получить child output в root
+
+-- versions.tf 
+- Provider version locking
+- тут находятся версии провайдеров
+```
+terraform {
+  required_version = ">= 0.15"
+  required_providers {
+    aws = {
+    source = "hashicorp/aws"
+    version = "~> 3.28"
+    }
+    random = {
+    source = "hashicorp/random"
+    version = "~> 3.0"
+    }
+    cloudinit = {
+    source = "hashicorp/cloudinit"
+    version = "~> 2.1"
+    }
+  }
+}
+```
+
+--- Sub modules
+-- variables.tf
+-- main.tf
+- здесь могут подключатся другие саб модули
+- могут уже создаватся ресурсы
+-- outputs.tf

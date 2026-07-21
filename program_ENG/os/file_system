@@ -1,0 +1,24 @@
+--- File systems
+- set of rules for structuring\storing data
+
+-- Fat 
+- linked list
+- simple
+- bad for large files
+- no recovery
+
+-- NTFS 
+- linked list
+- journaling
+- encryption
+- compression
+- windows only
+
+-- ext4 
+- linked list
+- journaling
+- recovery
+- linux only
+
+- exFat 
+- for windows and linux

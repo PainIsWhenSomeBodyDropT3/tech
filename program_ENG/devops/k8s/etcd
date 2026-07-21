@@ -1,0 +1,11 @@
+--- ETCD
+- distributed k8s database
+- current actual cluster state
+- used in Kubernetes for storing all cluster data, including configuration and state
+- distributed system, ensuring consistency through Raft algorithm
+- stores data in binary format, so communication only through API
+- recommended to deploy them separately on other machines where only
+etcd process will run
+- recommended to take 3, 5, 7 etcd for prod systems
+- for optimization possible to do disk defragmentation
+- also better to set up backup

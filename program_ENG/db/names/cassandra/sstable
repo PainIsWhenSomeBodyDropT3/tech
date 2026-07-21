@@ -1,0 +1,6 @@
+-- SSTable (Sorted String Table)
+- immutable file that stores data sorted by partition key
+- index.db - info for fast searches (like index)
+- data.db - data
+- filter.db - allows understanding if key exists in given SSTable
+

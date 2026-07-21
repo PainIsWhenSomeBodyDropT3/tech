@@ -1,0 +1,5 @@
+--- Message
+- Main message content (up to 256 KB).
+- Metadata: Additional attributes (key-value) for message description.
+- Message ID: Unique identifier assigned by SQS.
+- any data format (no validation schema)

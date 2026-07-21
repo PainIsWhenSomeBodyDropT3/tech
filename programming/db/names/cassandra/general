@@ -1,0 +1,20 @@
+-- Cassandra 
+- widecolumn db
+- OLTP
+- BASE
+- use CQL(Cassandra query lang) чем то схож с SQL
+- no Join, no Triggers, no FK
+- вместо транзакций LWT(light weight transactoin)
+- быстрые записи
+
+-- Быстрые записи тк
+- пишет быстро в commit log и паралельно с этим в memtable)
+- нет сложный индексов, которые нужно обновлять после операций CUD
+- настриваемая eventual constency(ONE, QUORUM)
+- неизменяемость SSTable(при записи всегда формируются новые SStable)
+- при записи создаются лишь новые версии строк, старые версии потом чистятся при compaction
+
+-- Этапы чтения
+- проверить значение в cache row, затем в cache key(что бы понять где ключ находится)
+- проверить memtable
+- узнаем по каким SStable нужно бегать чтобы достать данные

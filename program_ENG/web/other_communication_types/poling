@@ -1,0 +1,11 @@
+-- Polling
+- regular cyclic server polling through N time interval
+
+-- pros
+- simplicity
+
+-- cons
+- request data even if no updates
+
+-- usage
+- any test environment where need to test that something is updated

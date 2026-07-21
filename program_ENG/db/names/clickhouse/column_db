@@ -1,0 +1,7 @@
+-- Column database
+- columns and rows are transposed - i.e. physically in memory values of one column are located nearby
+- fast queries on SUM, AVG, COUNT - because they are all stored in one row
+- data compression capability
+- fast aggregation and filtering
+- very resource-intensive queries on multiple fields (like Select age,name,field1,field2 from some_table)
+

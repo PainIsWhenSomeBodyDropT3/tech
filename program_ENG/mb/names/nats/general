@@ -1,0 +1,24 @@
+--- NATS
+- light-weight message broker\queue
+
+-- Operation modes
+- standalone - deploy locally and test something
+- cluster - combines multiple servers, automatic load balance + fault tolerance
+- super cluster - like cluster but also in different regions
+
+-- JetStream - like plugin for NATS
+- adds Stream concept
+- at least once + disk persistence appears
+- possibility to create pull\push consumer appears
+
+-- pros
+- scalability
+- fault tolerance
+- ideally suited for distributed systems, for real-time message passing
+
+-- cons (not considering JetStream presence)
+- only at most once semantics (no delivery guarantee + if no subscriber - message disappears)
+- no delivery guarantee
+- no message storage in broker and delayed delivery (when message can hang in broker and wait until subscriber connects)
+- no message ordering
+- no transactions

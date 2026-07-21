@@ -1,0 +1,18 @@
+--- k8s arch
+-- master node 
+- kubectl(api server) - serves for interaction with the cluster
+- scheduler - responsible for distributing pods across nodes based on resources and load
+- controller manager - runs controllers that monitor cluster state
+and perform various tasks (for example, replication controller ensures that the number of pods in the cluster matches the specified number)
+- cloud controller manager - runs controllers that monitor cloud state (
+for example, aws cloud controller monitors instance state in aws)
+- etcd - distributed key-value store where cluster configuration is stored
+
+-- worker node 
+- kubelet - for interaction with master node, receiving commands from it
+- kube-proxy - for pod network interaction
+- container runtime - container execution environment (for example, docker)
+- pods - minimal deployment unit in k8s, inside which one or more containers can be run
+
+-- GC
+- just garbage collector

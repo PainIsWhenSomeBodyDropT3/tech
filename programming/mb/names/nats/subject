@@ -1,0 +1,8 @@
+--- Subject
+- для маршрутизации сообщнений
+- представляет собой строку типа order.create или us.nigger.order.create или 1.2.3.4
+- для publish указывается полный subject без каких либо wildcard(нужен полный subject)
+-- для subcribe можно использовать
+- orders.* - мы подписываемся на orders.created, orders.update, но тут неподойдет orders.created.new
+короч ток одни уровень
+- orders.> - заменяет один или более уровней orders.new, orders.new.nigga - все это норм

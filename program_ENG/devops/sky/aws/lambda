@@ -1,0 +1,23 @@
+--- Lambda
+- FaaS (function as service), which runs code in response to an event
+- more profitable for tasks with low or unpredictable traffic, short execution time and automatic scaling
+
+-- limitations
+- maximum execution 15 min
+- cold start problem
+- code size - up to 50 mb in zip
+
+-- cold start problem
+- when event arrives, lambda execution is triggered, i.e. container is raised
+- raising container - this is time (cold start)
+- lambda finished, but container stays alive for another 5-15min, so if new requests come, there's no need to
+raise container again
+- lambdas scale themselves and each new scaling - this is cold start problem
+- possible to configure that initially several lambdas were in hot start - but this costs money
+
+-- lambda cost depends on
+- execution time
+- memory
+- cpu
+- number of requests (how many times this lambda was called)
+- whether it interacts with other services (AWS for example)

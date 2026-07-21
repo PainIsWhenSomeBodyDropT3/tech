@@ -1,0 +1,23 @@
+--- Semantics
+-- at most once 
+- message will be sent 1 time, but can be lost
+- implementation simplicity 
+- low latency
+- no delivery guarantee
+- suitable for scenarios where message loss is not critical - logs, metrics, statistics
+
+-- at least once 
+- message will be sent multiple times on failures and won't be lost
+- delivery guarantee
+- risk of duplicates (will be multiple identical records in broker)
+- need deduplication on client side (temp table where message ids are stored)
+
+-- exactly once 
+- message is delivered 1 time without duplicates and losses
+- idempotency key on producer side (i.e. each message has its own key)
+- transaction.id on producer side (in config) - allows transaction controller on broker side
+to make decision about commit\abort for incoming data
+- high latency
+- excellent, but resource-intensive
+- complex synchronization mechanisms, acknowledgments (ack-packets) and state management
+- for financial transactions

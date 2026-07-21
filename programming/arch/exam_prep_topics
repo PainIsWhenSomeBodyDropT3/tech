@@ -1,0 +1,72 @@
+--- Темы к экзамену (архитектура)
+- смотри конспекты в arch по названию блока
+
+--- CAP / PACELC
+- CAP: C, A, P
+- CA, CP, AP
+- PACELC, Else: L vs C
+- CP/AP и переход к EC/EL без разделения сети
+
+--- CQRS, Event Sourcing
+- CQRS: зачем, writer/read, подписки, минусы
+- Event Sourcing: лог событий, snapshot, брокер, типовые проблемы
+
+--- DDD
+- Bounded context
+- Ubiquitous Language
+- Aggregates, Entity, Value Object
+- Context map, Partnership, Shared Kernel
+- Aggregation managers
+
+--- Монолит / микросервисы
+- плюсы/минусы монолита и микросервисов
+- декомпозиция: бизнес-возможности, DDD
+- чеклист design microservices (требования, БД, API, схема БД, стек)
+
+--- RPC, брокеры
+- синхрон vs асинхрон
+- REST, gRPC, GraphQL — где уместны
+- брокер: критерии выбора
+
+--- Схемы: Protobuf, Avro, JSON
+- отличия, обратная совместимость
+
+--- Raft
+- Leader, Follower, Candidate
+- выборы, голосование
+- split brain
+
+--- Транзакции в микросервисах
+- проблема единой БД / ACID
+- 2PC
+- SAGA, компенсации
+- оркестрация vs хореография
+
+--- Паттерны
+- Rate limiter
+- Circuit breaker
+- Sidecar
+- Orchestration vs Choreography (процессы)
+
+--- Load balancer
+- Round Robin, Random
+- Least Connections, Least Response Time
+- Resource based
+- IP Hash
+
+--- Деплой
+- Blue/Green
+- Canary (rolling), A/B
+- Recreate
+- One service — multiple deployments
+
+--- Метрики
+- что собирать (CPU, RAM, I/O, сеть, ошибки, latency)
+- exporters
+
+--- Agile
+- Kanban — когда и зачем
+- Scrum: роли, дейли, спринт, ретро, доска
+
+--- Библиотека vs фреймворк
+- Inversion of Control

@@ -1,0 +1,15 @@
+--- Redis 
+- key-value, noSQL 
+- stores data in RAM, but can also configure dump to disk
+- no indexes
+- no classical transactions (only simplified version using multi)
+- can be configured as pub/sub
+- can be used to manage distributed locks
+
+-- can store within itself
+- key - value
+- list
+- set
+- sorted set
+- hash
+- Streams 

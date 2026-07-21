@@ -1,0 +1,17 @@
+--- Triggers - set of actions (often SQL queries) on specific event
+
+-- types
+- Before, After for DML, DDL 
+
+-- level 
+- row - triggered when row changes
+- statement - triggered on query that can change many rows
+
+-- when to use (pros)
+- maintain audit logs
+- additional logic over data (cascade deletion, synchronization with other tables)
+
+-- cons
+- significantly slow down queries, especially terrible if these queries are frequent
+- additional logic that needs debugging if something goes wrong
+- additional load on database

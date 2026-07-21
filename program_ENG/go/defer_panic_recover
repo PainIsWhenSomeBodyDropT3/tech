@@ -1,0 +1,16 @@
+-- defer 
+- works with anonymous functions
+- allows executing deferred call after return
+- executes ALL deferred calls in LIFO order (stack) - last added executes first
+- defer r.FOO().BAR() - first FOO triggers, then after return BAR
+- if multiple defer - they execute in stack order
+
+-- recover 
+- written mostly in anonymous function and often together with defer
+- allows stopping panic and resuming program execution
+
+-- panic
+- we can call ourselves through panic(), or it can happen if we wrote incorrect code 
+- caught as defer + recover
+- if happens in goroutine - panic goes up the goroutine chain to main goroutine 
+and crashes program 

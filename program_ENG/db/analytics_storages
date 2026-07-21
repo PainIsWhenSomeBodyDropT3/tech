@@ -1,0 +1,28 @@
+--- Where to store large amounts of analytical data
+-- Data Lake 
+- stores all types of data, but unstructured
+- cheap because it's possible to use just HDDs
+- data quality is poor and therefore they are hard to search
+- good for archiving
+- AWS S3, Apache Hadoop
+
+-- Data Warehouse
+- stores structured data, schema is defined for this
+- data goes through Extract, Transform, Load stages to bring to unified structure
+- excellent data quality
+- hard to change data schema 
+- data lag due to ETL stages
+- AWS Redshift, Snowflake
+
+-- Data mart
+- subset of DW
+- takes less space and works with specific domain
+- problems - how to properly segment and maintain consistency (if needed)
+
+-- Data lake house 
+- combination of DL & DW
+- support for structured\unstructured formats
+- presence of flexible and static schema
+- I would say it's cheap, because poor quality data can be stored on HDDs
+- problem - how to work with different data simultaneously + it's complex
+- Databricks Lakehouse, Google BigLake

@@ -1,0 +1,5 @@
+-- Limit ranges 
+- allows setting resource usage limits min max (CPU, memory, RAM) 
+for specific pods, containers
+- here main thing is not to screw up, because troubles can arise with Resource Quotas and due to this
+pods may stop being created

@@ -1,0 +1,68 @@
+--- HTTP
+- application layer protocol for client-server interaction
+
+--- versions
+-- 1.0
+- text format
+- connection break after each request
+
+-- 1.1
+- text format
+- doesn't break connection after each request, but reuses it
+- caching support
+- pipeline request (sending multiple requests without waiting for response) 
+- head of line blocking problem
+
+-- 2.0
+- binary format
+- header compression
+- multiplexing - sending multiple requests within one connection, works through TCP
+- head of line blocking problem solved through multiplexing
+- built-in encryption (works only with https)
+
+-- 3.0
+- binary format
+- header compression
+- multiplexing - sending multiple requests within one connection, works through QUIC
+- head of line blocking problem solved through multiplexing
+- built on QUIC protocol (Quick UDP Internet Connections) - which already includes TLS by default
+- built-in encryption and all data transmitted only in encrypted form
+- instead of tcp -> udp
+- used in tiktok, google
+
+--- Methods
+- GET 
+- POST 
+- PUT 
+- DELETE
+- PATCH (partial PUT)
+- HEAD (return only set of headers)
+- OPTIONS (info about available methods\resources)
+- TRACE (for debug)
+
+--- HTTP response status codes
+- 1xx - informational
+- 2xx - successful
+- 3xx - redirection
+- 4xx - client error
+- 5xx - server error
+
+--- Headers 
+
+-- For request
+- accept
+- accept-encoding
+- accept-language
+- cache-control
+- cookie
+- host
+- if-modified-since
+
+-- For response
+- allow (related to cors)
+- cache-control
+- connection
+- content-encoding
+- content-language
+- content-length
+- content-type 

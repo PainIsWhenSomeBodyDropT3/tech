@@ -1,0 +1,5 @@
+--- Producer strategies (all acknowledgment waits - asynchronous)
+- acks=0: Send message without waiting for acknowledgment. This provides maximum speed, but without delivery guarantee.
+- acks=1: Send message and receive acknowledgment from partition leader. Provides balance between speed and reliability.
+- acks=all: Send message and receive acknowledgment from leader and all slaves. Guarantees highest delivery reliability.
+

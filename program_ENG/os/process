@@ -1,0 +1,11 @@
+--- Process
+- program during its execution 
+
+-- Process owns
+- address space
+- code segment - contains executable code (often in assembly language)
+- data segment - contains initialized\uninitialized global variables and constants
+- stack - contains return addresses, function arguments, local variables
+- heap - dynamically allocated memory
+- descriptors
+- state, priority, identifier, parent, execution time 

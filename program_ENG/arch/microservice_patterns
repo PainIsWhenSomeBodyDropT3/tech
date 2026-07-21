@@ -1,0 +1,23 @@
+--- Microservice patterns
+
+-- Rate Limiter 
+- needed for protection against overload and maintaining service performance.
+- sets number of requests per minute for example
+
+-- Circuit Breaker
+- if service doesn't respond, requests to it stop being sent
+- but healthchecks are sent, so that requests can resume later
+- problem is that unprocessed requests need to be stored somewhere
+
+-- Sidecar 
+- allows removing some logic from our service
+- like logging, metrics collection etc
+- all this is done in auxiliary container and thus we get rid of extra code in main service
+- but main service must interact with side car
+- usually two containers are deployed within one pod
+
+-- Orchestration
+- provides central control over business processes, simplifying management of complex operation sequences.
+
+-- Choreography
+- provides more free, "event-driven" coordination without single point of failure, but can be more complex to understand and debug. 

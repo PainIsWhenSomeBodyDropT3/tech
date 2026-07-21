@@ -1,0 +1,15 @@
+--- TEMP table
+- lives within current session\within current transaction
+- not visible in other connections
+- faster writing because possible to just store it in RAM if small
+- created indexes are also local
+- won't get into pg_dump
+
+-- usage
+- for intermediate calculations within one transaction
+- filtering
+
+-- cons
+- need to watch for name overlap, because there can be main table users and temp table users
+- can take significant memory if many users use temporary tables within their
+sessions

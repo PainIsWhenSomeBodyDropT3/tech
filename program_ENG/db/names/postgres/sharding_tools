@@ -1,0 +1,14 @@
+--- Sharding tools
+-- Partitioning (built into pg) + FDW (foreign data wrapper)
+- FDW - allows specifying external server for each partition where it's located
+- Create records on master about external servers through FDW where data will be stored
+- Then on master create foreign table (shard table) that is 100% structural
+copy of table on external server and specify on which server this table will be saved
+- Create partitioned table on master and connect partitions to foreign table
+
+- Citus – extension for PostgreSQL,
+allowing distribution of one logical database across multiple nodes (shards)
+with unified "coordinator".
+
+- Postgres-XL – this is PostgreSQL fork with distributed architecture (Coordinator, Datanode, GTM).
+Provides distributed transaction mechanism and sharding under the hood.

@@ -1,0 +1,53 @@
+-- Replication 
+- data distribution between nodes of one system to maintain consistency and fault tolerance 
+
+--- types
+-- Master-Master
+- splits write load 
+- each M can have several slaves
+- if M dies, it can be replaced by slave
+- can have data replica lag between M-M and also between M-S
+- supports synchronous, asynchronous, semi-asynchronous replication
+- need to resolve data conflicts when simultaneously writing to different masters
+conflict resolution - last write wins, merge, versioning
+
+-- Master-Slave 
+- read performance
+- no write conflicts
+- when M dies, S can become M
+- write bottleneck
+- supports synchronous, asynchronous, semi-asynchronous, readonly replication
+
+-- Chain (M-S subtype)
+- all links are arranged like a snake
+- large delays if need to wait until all nodes update
+- if node drops out, chain breaks
+- if M dies - next node becomes it, and old M becomes like S and moves to end of chain
+
+-- Star (M-S subtype)
+- when all links are connected to M
+- if M dies, write becomes unavailable, but read is normal - and need to choose new M
+
+-- Full mesh
+- very much traffic
+- each node is connected to another and sends updates
+- very many conflicts
+- all nodes are equal
+
+-- Synchronous replication types
+- leader + first slave - semi-asynchronous, chance to read outdated data
+- leader + all slaves - fully synchronous, more latency, data is current
+
+-- Asynchronous replication
+- much less latency than synchronous
+- but need to resolve conflicts (M-M)
+- replica lag
+
+-- pros
+- CAP theorem (CP, CA, AP)
+- fault tolerance (only not with CA)
+
+-- cons
+- brain-split problems
+- resource-intensive to restore replicas after failures
+- large network delays 

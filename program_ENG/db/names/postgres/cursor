@@ -1,0 +1,19 @@
+--- Cursor
+-- allows iterating through records and processing them sequentially
+
+-- types 
+- unidirectional - moves only in one direction (consumes few resources)
+- bidirectional - moves in both directions (flexible to navigate data)
+- static - takes data snapshot and if there were data changes, they won't be reflected in cursor
+- dynamic - takes data snapshot and always synchronizes with current data
+- read only
+- update only
+
+-- when to use (pros)
+- processing large data volumes without memory overload
+- data migration with structure or content changes
+- report generation
+
+-- cons
+- low performance because engine cannot optimize queries
+- long cursor holding can lead to table blocking and deadlocks

@@ -1,0 +1,15 @@
+-- git submodules
+- allow including independent repositories in main project, while each submodule remains independent repository
+- parent repository has reference to submodule commit
+- .gitmodules file (in the parent repo) lists all submodules along with their URLs and local paths.
+- each submodule has its own .git (therefore all operations are available for it like with regular git)
+
+-- pros
+- convenient reuse (though again easier to use some package manager like pip, npm, go mod)
+- precise understanding of submodule version, because there's reference to commit
+
+-- cons 
+- additional moment when copying parent module, because need git clone --recurse-submodules,
+or execute git submodule init && git submodule update
+- submodule is not tied to parent branch, i.e. if branch is changed on parent, then 
+there can be already different version of submodule

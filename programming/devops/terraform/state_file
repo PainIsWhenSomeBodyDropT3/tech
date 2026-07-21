@@ -1,0 +1,25 @@
+--- State file
+- хранит в себе текущее состояние ресурсов
+- если ресурс был изменен не тераформом(например размер s3 увеличили)
+, то при следующем apply, тераформ сделает detele + create для этого ресурса
+- если вносятся изменения в tf файл, то при apply команде тераформ ченкнет, что необходимо сделать 
+с ресурсами - смотреть .png file
+- нужно делать бекапы state file
+
+--- если удалили state file
+- восстановить из бекапа
+- сделать terrafrom import, если нет backup
+
+--- Best practice for state managment
+-- On S3
+- store this file remotly for ex. on s3
+- enable state loacking to prevent conflicts
+- aautobackups 
+- limit access control
+- separate different enviroments(dev qa prod) using terrafrom workspaces or using 1 state file - 1 env
+
+-- On teraform cloud
+- The remote state backend you get from Terraform Cloud does all the same things
+as an S3 remote backend: it stores state, locks and versions state files, encrypts state
+files at rest, and allows for fine-grained access control policies. But it also has a nice UI
+and enables VCS/API-driven workflow

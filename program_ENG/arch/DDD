@@ -1,0 +1,41 @@
+--- DDD
+— is an approach to designing and developing software,
+where the domain or subject area is put at the forefront
+
+-- Bounded context
+- the highest-level representation of our application
+- contains part of the domain area
+- most often 1 team handles 1 domain area (if the project is large)
+- if we take a sales platform as an example, there would be affiliate, finance, payment teams
+
+-- Ubiquitous Language
+- a dictionary of terms is created between teams and all participants that everyone will understand,
+so that there are no misunderstandings in the future
+- this is mandatory to document so that newcomers understand what is being discussed
+- affiliate, finance, payment teams - agree that VIP is a payment without commission, for example
+
+-- Aggregates
+- a cluster of interconnected entities and value objects
+- to put it simply, these are literally our entities with a set of fields, sometimes another entity
+can act as a field
+- in general, this is just a structure with fields through which we work with the database, for example
+
+-- Entity
+- I would say this is just an aggregate, but already with some lifetime,
+like this object in code that was created and has its own lifetime
+
+-- Object value
+- something immutable, like a constant or any other entity that remains unchanged
+- for example, a map that stores that access to the application is prohibited from such IPs
+
+--- Context map
+- shows how Bounded contexts are interconnected
+- good when systems grow, and you need to clearly understand
+how parts relate to each other, who depends on whom and where potential conflicts may be
+-- types
+- Partnership — equal interaction of two contexts jointly solving one task.
+- Shared Kernel — two contexts share a common "core" (module, library).
+
+-- Aggregation managers
+- a thing that manages several aggregates at once
+- used in saga orchestration 

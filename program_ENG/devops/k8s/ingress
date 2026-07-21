@@ -1,0 +1,4 @@
+-- Ingress 
+- describes rules for routing external HTTP/HTTPS traffic to services inside the cluster
+- Path-based and host-based routing: redirecting requests depending on URL or domain
+- TLS/SSL encryption

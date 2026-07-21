@@ -1,0 +1,19 @@
+--- interface
+- contract of hidden actions
+
+-- internal empty interface struct
+- *type - pointer to data type
+- *data - pointer to the data itself
+
+-- internal interface struct
+- *itable -> {*type, *list_of_methods} - pointer to interface type and pointer to list of methods
+- *data - pointer to data
+
+-- type empty interface{} 
+- can be implemented by all types and even basic ones
+
+-- interface=*person
+- if *person = nil, then interface != nil because *type=person
+
+- type assertion only in runtime, only for interface 
+- we can assert Interface with different methods and compiler is fine, but at Runtime panic will occur 

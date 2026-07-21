@@ -1,0 +1,35 @@
+--- chan
+- mechanism for safe data exchange in goroutines
+
+--- internal struct
+-- *hchan
+- elemSize, elemType - size and type of element in channel
+- *buf - pointer to array of elements in buffer
+- bufSize - buffer size
+- sendx, recvx indices for sending and receiving element
+- sendq, recvq - queue of blocked senders and receivers
+- closed - flag indicating whether channel is closed or not
+- mutex
+
+-- types
+- unbuffered - buffer equals 0 (buffered with size 0 is also unbuffered)
+- buffered - buffer greater than 0
+
+-- read\write from open\close chan buf\unbuf init\not init
+- see chans.png 
+
+-- if channel is closed
+- we can read from it and always get default value
+- through ok - can check that channel is closed
+
+-- select 
+- if several channels are ready simultaneously, it's randomly chosen which channel to use
+
+-- why no panic if we can write\read to uninitialized channel
+- because *hchan = nil, so when sending\receiving there's check for *hchan==nil 
+and if condition is met, then goroutine blocks forever
+
+-- with unbuffered channel, when sending\receiving value is performed,
+current goroutine blocks and is placed in sendq\recvq and waits until another 
+blocked goroutine appears in recvq\sendq (REVERSE ORDER) to pass\receive value from it (synchronize with it)
+- from this conclusion that goroutines write\read to each other's stack 

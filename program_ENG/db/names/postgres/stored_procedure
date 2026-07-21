@@ -1,0 +1,19 @@
+-- Stored procedure 
+- set of SQL commands within one scope (basically like func lox(){...})
+- Exec to call this thing
+
+-- usage
+- task automation
+- audit log
+- possible to integrate with other systems
+- cascade operations
+
+-- pros
+- already compiled therefore less resources spent on request parsing
+- possible to say they're used as data abstractions only on database side
+- possible to reuse by other applications
+
+-- cons
+- DBMS dependency
+- debugging complexity
+- complexity when extending\changing business logic

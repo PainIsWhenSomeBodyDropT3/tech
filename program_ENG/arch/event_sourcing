@@ -1,0 +1,22 @@
+--- Event-driven architecture development
+- works great with CQRS
+- mainly asynchronous interaction (i.e. can't do without broker), 
+- there is synchronous interaction - like getting some data
+- excellent for distributed, scalable systems
+- we store complete entity history
+- loose coupling of components
+- allows instant reaction to entity changes thanks to event subscription
+- problems with consistency and latency
+
+--- Implementation
+- when aggregate (entity) changes - producer publishes event to Message broker about this
+- consumer subscribed to this event can immediately react to change
+- entity is now stored in database as log (i.e. each entity has history of changes attached)
+- to get current entity from database - need to take all its history and apply this history
+-- immediate problem with 
+- aggregate history can be very large so snapshot mechanism is needed
+- aggregate update (will have to update all its events + they may be backward incompatible)
+- can cache too frequently requested aggregates
+- how to deal with conflicts when simultaneously changing one aggregate (can version + optimistic lock)
+- how to deal with missed events (need to synchronize with time)
+- how to deal with duplicates 

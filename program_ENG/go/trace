@@ -1,0 +1,29 @@
+--- trace (more detailed representation of pprof)
+- briefly, it will show scheduler work, GC, network and system calls
+- web interface is also available
+- possible to trace individual code sections or entire program
+- allows checking how goroutines switched, at what moment they worked
+- checks GC working time
+- allows identifying resource contention (will be reflected in trace data)
+
+-- span
+- this is basic element in distributed tracing, representing one operation or unit of work within request.
+- Each span has beginning and end, which allows measuring execution time, as well as metadata,
+such as operation name and status codes
+
+-- span nesting
+- this is hierarchical structure where one span can be parent for others.
+- For example, service call can be parent span, 
+and database requests — child spans, showing how operations are nested within each other.
+
+-- trace
+- this is collection of all spans related to one request,
+which shows complete request path through distributed system, including all services and operations.
+
+-- context propagation 
+- this is passing information, such as trace and span identifiers, between services.
+- This is necessary to connect spans from different services into single trace,
+allowing to see entire request path and analyze its performance and errors.
+- Without this each service would create separate traces, which wouldn't give complete picture.
+- For example, if web application calls authentication service, it passes context including trace ID and current span ID, so authentication service can create its span as child.
+Then, if authentication service calls database, it passes context further, ensuring trace continuity.

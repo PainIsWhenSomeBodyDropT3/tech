@@ -1,0 +1,30 @@
+--- Data link layer
+- task is to control data flow, form frames, error detection\correction
+
+--- Operation modes
+-- point-to-point
+- 1 sender, 1 receiver
+- protocol PPP - no connection, no delivery guarantee
+- our cable Ethernet
+
+-- point-to-multipoint
+- 1 sender, N receivers
+- most common mode
+- same WiFi, Bluetooth
+- has problems with collisions and multiple access - handled by MAC sublayer
+
+--- Data link layer sublayers
+-- MAC 
+- solves multiple access and collision problems
+
+-- LLC 
+- defines protocols for Network Layer
+- data flow control
+- error management
+
+-- Protocols
+- 802.3 - ethernet - no connection, no guarantee
+- 802.11 - wifi - no connection, guarantee
+- 802.16 (wimax)(now LTE) - connection, guarantee (depends)
+- 802.15 - bluetooth - no connection (depends), no guarantee (depends)
+

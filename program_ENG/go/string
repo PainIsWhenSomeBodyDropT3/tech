@@ -1,0 +1,18 @@
+--- string
+- set of sequential bytes, UTF-8 encoding
+- immutable for GO
+- visually mutable for developer
+- also mutable if applying Write Process Memory
+
+--- internal struct
+- *buf - pointer to first byte of data
+- len - string length
+
+--- how to calculate string length
+- len(str) - number of bytes
+- utf8.RuneCountInString(str) - number of characters
+- len([]rune(str)) - number of characters
+
+--- ascii vs utf-8
+- 128 characters (1 byte); 1-4 bytes
+- supports only its characters; supports most characters 

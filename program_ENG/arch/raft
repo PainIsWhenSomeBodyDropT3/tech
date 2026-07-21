@@ -1,0 +1,27 @@
+-- Raft
+- for ensuring distributed system consistency
+
+--- Components
+-- Leader 
+- only one at current moment
+- processes all writes and also distributes them to Followers
+
+-- Follower
+- follows leader and accepts commands from it
+
+-- Candidate
+- this is Follower who doesn't hear leader for certain time and starts election process
+
+--- Election process itself
+- don't hear leader, become candidate
+- each node can vote only once per round
+- candidate requests votes from other nodes (followers and leader)
+- there can be several candidates
+- candidate who gets more votes wins
+- if two or more candidates have same number of votes per round, new voting round begins
+
+-- Split brain 
+- problem for raft, because due to network failures it may happen that
+entire distributed system splits into 2 subnets and each subnet will have its own leader, until
+system returns to normal. And when system returns to normal, there will be conflicts of new leaders
+and only one will be chosen from them 

@@ -1,0 +1,2 @@
+-- replica set 
+- guarantees that specific number of pods always works

@@ -1,0 +1,8 @@
+--- variabls.tf (or any other name where all used variables will be listed)
+- store variables, their description and default value
+- so-called input variables
+
+--- terraform.tfvars (or any other name, but will need to explicitly specify it)
+- so-called input values (can be set manually in file, or possible not to create this file and specify them through console)
+- stores initialized variables
+- possible to store non-sensitive data

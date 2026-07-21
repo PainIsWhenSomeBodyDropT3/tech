@@ -1,0 +1,19 @@
+--- OOP in go
+-- Encapsulation
+- Access to fields and methods is controlled by visibility
+capital letter — public, lowercase — private.
+
+-- Composition instead of inheritance
+- Inheritance is replaced by embedding, when one structure includes another, inheriting its fields and methods.
+
+-- Polymorphism through interfaces
+- Interfaces define set of methods that type should implement.
+If type corresponds to interface, it automatically satisfies it — this is similar to duck typing.
+
+-- Constructors
+- No built-in constructors, but by tradition functions like NewType() are created for structure initialization.
+
+-- Why no inheritance
+- Confusing class hierarchies
+- Problems with method overriding
+- Structure rigidity: Changing base class can break entire hierarchy.

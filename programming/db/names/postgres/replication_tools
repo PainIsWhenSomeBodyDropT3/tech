@@ -1,0 +1,4 @@
+-- Replication tools
+- WAL (логическая или потоковая или архивная) Master-salve
+- Patroni - для Master - slave репликаций
+- BDR (Bi-Directional Replication) - Master - master

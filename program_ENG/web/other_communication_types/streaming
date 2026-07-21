@@ -1,0 +1,16 @@
+-- Streaming
+- when server sends data to client in chunks, i.e. unknown how much needs to be sent
+- Server sends header Transfer-Encoding: chunked
+- When server is ready to finish transmission, it sends zero-size chunk and closes connection
+
+-- pros
+- instead of multiple requests one long response is used
+- working with data of unknown size
+
+-- cons
+- CDN can cache or buffer requested response and as result it turns out
+that response will be delivered only when fully assembled. This also threatens
+timeout request problems
+
+-- usage
+- downloading images, files etc

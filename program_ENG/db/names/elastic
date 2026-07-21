@@ -1,0 +1,34 @@
+--- Elasticsearch
+- NoSQL
+- OLAP
+- BASE
+- all data in JSON
+- no joins, no transactions
+
+--- node 
+- another separate Elasticsearch process on different server (when talking about cluster)
+- used for storing shards (both primary and replica), but there's limitation
+that same node cannot have primary and replica shard that belong to same index
+- uses cache to avoid re-requesting data
+
+--- index 
+- group of shards that are somehow related
+
+--- shards 
+- group of documents
+- shards are distributed between nodes
+
+-- shard types
+- primary
+- replica
+
+--- Document
+- simply our data in JSON
+
+-- mappings 
+- schema definition that contains data types, fields
+- generated dynamically for every index for every field in index
+- if we want to change mapping - we need to reindex
+- to optimize search - remove dynamic mappings, remove some fields from mapping that are not used in search
+
+

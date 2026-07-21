@@ -1,0 +1,42 @@
+--- RDS (relational database storage)
+- like MySQL, Oracle, PostgreSQL, Aurora
+- basically for sql
+
+-- pros
+- well suited for systems where unknown what load to expect
+- autoscaling
+- automatic backups
+- built-in monitoring
+- managing\creating read replicas
+- possibility to create stand by db or AZ (basically if db falls, there's always another db that is fully
+synchronized with main, synchronization - synchronous)
+- vertical and horizontal scaling
+
+-- cons
+- more expensive than deploying your own db on EC2
+- if load is small - then using RDS - like overhead
+- no ssh access
+
+-- RDS read replicas 
+- like purely db replicas only for reading
+- only asynchronous replication
+- application must know read replica address otherwise it will still read from master
+- if read and master replica in same region - then synchronization free, if in different - then you pay money
+
+-- RDS AZ
+- not for scaling, but only for DR (disaster recovery)
+- like another db instance in case if main one dies
+- synchronous replication
+- same DNS name, so application doesn't need to reconnect to stand by db
+
+-- Aurora
+- not open sourced solution from AWS for sql db
+- automatic volume growth from 10 GB to 128 TB
+- compatible with PG and MySQL
+- 5x faster than MySQL, 3X faster than PG, but 20% more expensive than other RDS
+- auto replication + self healing + auto expanding
+- master + up to 15 read replicas (support cross region)
+- for master own endpoint for connection
+- for read replicas own endpoint for connection + load balance between replicas
+- master-master support
+- AI integration (fraud detection, ads targeting, product recommendation)

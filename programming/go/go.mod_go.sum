@@ -1,0 +1,11 @@
+-- go.mod есть 
+- версия go
+- require - нужный модуль
+- replace - заменить только название модуля
+- exclude - исключить модуль
+
+-- go.sum 
+(github.com/BurntSushi/freetype-go v0.0.0-20160129220410-b763ddbfe298/go.mod h1:D+QujdIlUNfa0igpNMk6UIvlb6C252URs4yupRUV4lQ=)
+- название модуля (github.com/BurntSushi/freetype-go)
+- версия + хэш модуля (v0.0.0-20160129220410-b763ddbfe298/go.mod)
+- проверка целостности(h1:D+QujdIlUNfa0igpNMk6UIvlb6C252URs4yupRUV4lQ=)

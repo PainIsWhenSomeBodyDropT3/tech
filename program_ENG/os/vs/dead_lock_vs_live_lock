@@ -1,0 +1,16 @@
+-- Deadlock
+- situation when threads cannot continue work because each waits for resource release by another thread
+- Example:
+Thread A captured resource R1 and wants to get access to resource R2.
+Thread B captured resource R2 and wants to get access to resource R1.
+Threads A and B cannot release already held resources until they get missing ones.
+As result both threads are in waiting state and work doesn't continue.
+
+-- Livelock
+- situation when threads constantly yield resource to each other and as result no work is executed
+- Example: 
+Two threads try to share resource between themselves to avoid mutual blocking.
+If thread A sees that thread B captured resource, it tries to "step aside" (release resource or wait) to avoid deadlock.
+Thread B, seeing that thread A "stepped aside", also "steps aside" — to give way to thread A.
+As result they both infinitely "yield to each other", none continues work.
+Work doesn't complete, although formally threads are active (not frozen like in deadlock).

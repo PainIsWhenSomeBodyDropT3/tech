@@ -1,0 +1,11 @@
+-- go.mod has 
+- go version
+- require - needed module
+- replace - replace only module name
+- exclude - exclude module
+
+-- go.sum 
+(github.com/BurntSushi/freetype-go v0.0.0-20160129220410-b763ddbfe298/go.mod h1:D+QujdIlUNfa0igpNMk6UIvlb6C252URs4yupRUV4lQ=)
+- module name (github.com/BurntSushi/freetype-go)
+- version + module hash (v0.0.0-20160129220410-b763ddbfe298/go.mod)
+- integrity check (h1:D+QujdIlUNfa0igpNMk6UIvlb6C252URs4yupRUV4lQ=)

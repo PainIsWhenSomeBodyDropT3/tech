@@ -1,0 +1,42 @@
+--- synchronization primitives from sync package
+-- chan
+-- atomics
+
+-- mutex
+- if need to protect shared resources from concurrent access, for example, when updating counter.
+- is reactive, because blocking happens on access attempt
+
+-- WaitGroup
+- waits until goroutines finish
+- Add, Done, Wait - methods
+- cannot be passed to function without *
+- panics if counter is negative
+
+-- cond 
+- cheaper than chan, but hard to understand code and handle 
+- uses signal(), broadcast() methods
+- built-in Lock and Unlock mechanisms, but for channels need to create mutexes separately
+- broadcast can be called as many times as needed, but channel broadcast can only be done through
+close(ch) and only once
+- if goroutines should wait for specific events, for example,
+in producer-consumer tasks where one goroutine waits while another adds data.
+- is proactive approach, because goroutines can wait for conditions in advance
+
+-- sync.Pool 
+- for reusing large objects (objects CAN be cleaned by GC between calls)
+- solves problem when multiple goroutines create for example buffers for reading
+and it would be nice to have place where these buffers can be stored\retrieved and reused
+otherwise if 1M goroutines are created, then 1M buffers will be created, but with sync.Pool - 
+for example 100 can be created and then constantly reused
+
+--- concurrency patterns
+- working pool (limit number of goroutines that perform same work)
+- fanin\fanout (1 goroutine -> 3 goroutines -> 1 goroutine)
+- pipeline (1 stage -> 2 stage ...)
+- stopping short (1 finish - all finished)
+- ordone (moving logic of catching all events to one function, and calling function use for range)
+- tee (data from 1 channel is transferred to N channels performing different work)
+- bridge (like fanin\out but sequence is preserved)
+- queue (buf chan)
+- healthcheck + recover
+

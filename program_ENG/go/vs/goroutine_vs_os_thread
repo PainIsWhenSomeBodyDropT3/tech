@@ -1,0 +1,5 @@
+-- os thread vs goroutine
+- slow; fast
+- const stack; dynamic stack
+- system call for context switch; no sys call
+- managed by os scheduler; go scheduler 

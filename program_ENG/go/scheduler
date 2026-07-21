@@ -1,0 +1,24 @@
+-- cooperative and preemptive tasks 
+- cooperative - yield themselves, was in early Go versions, goroutines yielded to each other
+therefore idle states could occur
+- preemptive - someone asks to yield - now go scheduler is responsible for this
+
+-- go scheduler (GS)
+- GMP model
+- G (goroutine), M (machine - OS thread on which G is executed), P (process - passes G for execution to M)
+- P - regulated by GOMAXPROCS parameter
+- relations P:M = 1:1, G:P = N:1
+- for every P local queue of G
+- global queue for G - from where G tasks are taken for P
+- work stealing - P can steal task (G) from another P if P is idle or if another P is heavily loaded 
+- M can switch between G
+
+--- NetPoller in GS
+- for handling network operations and non-blocking system calls
+-- if network call or non-blocking system call happens, then GS puts goroutine in parking state
+- parking - goroutine is removed from ready-to-execute queue and saves its state 
+- unparking - when netpoller notifies GS that data arrived, then GS puts G back to ready-to-execute queue 
+
+--- if blocking system call happens, then 
+- GS blocks G on this M (resulting in thread in pending state)
+- Go runtime creates new M and connects it with previous P (but without that G) 

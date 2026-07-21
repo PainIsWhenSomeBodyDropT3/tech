@@ -1,0 +1,20 @@
+-- Cassandra 
+- wide column database
+- OLTP
+- BASE
+- uses CQL (Cassandra query language) somewhat similar to SQL
+- no Join, no Triggers, no FK
+- instead of transactions LWT (light weight transaction)
+- fast writes
+
+-- Fast writes because
+- writes quickly to commit log and in parallel to memtable
+- no complex indexes that need to be updated after CUD operations
+- configurable eventual consistency (ONE, QUORUM)
+- SSTable immutability (during write new SSTables are always formed)
+- during write only new row versions are created, old versions are later cleaned during compaction
+
+-- Reading stages
+- check value in row cache, then in key cache (to understand where key is located)
+- check memtable
+- find out which SSTables need to be accessed to get data

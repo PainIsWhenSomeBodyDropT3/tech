@@ -1,0 +1,5 @@
+-- Starving
+- when thread doesn't get resource it should work with for long time due to
+low priority or being constantly skipped in execution queue
+- if speaking smart then thread for some reason doesn't get time quantum from processor 
+to execute for certain time

@@ -1,0 +1,8 @@
+--- Subquery
+- subquery that can return both scalar expression and resulting row set
+- used for filtering and calculations within current query
+
+-- Correlated subquery
+- subquery that depends on outer query columns
+- and therefore executed for each row of outer query -> super slow
+- possible to try replacing with join, CTE, window functions

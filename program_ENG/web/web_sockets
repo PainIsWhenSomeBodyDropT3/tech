@@ -1,0 +1,10 @@
+-- WebSockets 
+- protocol working over TCP
+- Initially client (most often browser) sends HTTP-request with headers Upgrade: websocket and Connection: Upgrade.
+Server, if knows how to work with WebSocket, responds with status 101 Switching Protocols
+- for data transmission with minimal latency
+- persistent connection (because works over TCP)
+- possible to transmit any data of any format
+- data is transmitted as frames, if needed, data is split into multiple frames
+and last frame is marked with flag FIN=1, number of frames can be learned from header
+- scales poorly

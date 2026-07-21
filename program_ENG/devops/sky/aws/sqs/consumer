@@ -1,0 +1,7 @@
+--- Consumer strategy
+- Pull
+-- Policy:
+- After processing consumer should explicitly delete message.
+- If message is not deleted before Visibility Timeout expires, it becomes visible again.
+-- Consumer groups:
+- Not supported. All consumers work independently, and one message can be processed by several, if not deleted on time.

@@ -1,0 +1,5 @@
+-- JOINS
+- inner join - only those that exist in both tables
+- left, right, full join - those that exist in left, right, both tables
+
+

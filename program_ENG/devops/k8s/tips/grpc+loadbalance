@@ -1,0 +1,8 @@
+-- gRPC + loadbalance
+- in k8s, service balances load between replicas (can choose balancing algorithm at k8s transport level)
+- gRPC client - it is given service dns name + port + round robin is specified
+- service should be headless (clusterIp:None) - because it's important that all pod IPs are obtained via dns record
+- important to remember that gRPC client establishes connection once for all requests and already within this
+connection sends requests (so-called multiplexing in http2), so it's important for us to get list
+of all pod IP addresses that are tied to this service, so that gRPC client establishes connection immediately
+to 3 pods

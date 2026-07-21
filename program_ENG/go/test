@@ -1,0 +1,19 @@
+-- testing
+- T (just test), B (benchmark), M (for resource initialization) - in go test files
+- table testing - where test cases are
+- suite testing - combining multiple related tests that require same setup or resources,
+can be done through M
+
+-- test parallelization
+- t.Parallel()
+- first all tests without Parallel run, then with Parallel within same package
+- better to avoid shared resources during parallel testing
+
+-- integration testing
+- using docker-client
+- using table copy (not great method, consumes many resources)
+
+-- Types
+- unit
+- integration
+- e2e (end to end)

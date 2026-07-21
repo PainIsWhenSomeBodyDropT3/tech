@@ -1,0 +1,29 @@
+-- windows functions 
+- основной прикол в том, что они сохраняют результат выполнения как набор строк
+- в отличие от functions (агрегатных функций), окон-функции не сворачивают данные
+- OVER - для определния окна данных над которыми будет выполняться функция
+
+-- Параметры окна
+- PARTITION BY: Разделяет набор данных на группы (разделы), аналогично GROUP BY.
+- ORDER BY: Определяет порядок строк внутри каждого раздела.
+- ROWS или RANGE: Определяет физическое или логическое окно строк вокруг текущей строки.
+
+-- SUM(), AVG(), COUNT() как окон-функции: Вычисляют агрегатные значения без сворачивания строк
+- пример с просто SUM 
+SELECT
+    department,
+    SUM(salary) AS total_salary
+FROM
+    employees
+GROUP BY
+    department;
+- тут что бы показать доп инфу об employ - ее нужно добавить в GROUP BY
+- пример с оконной функцией
+SELECT
+    employee_id,
+    employee_name,
+    department,
+    salary,
+    SUM(salary) OVER (PARTITION BY department) AS total_department_salary
+FROM
+    employees;

@@ -1,0 +1,4 @@
+-- Commit log
+- first location where data is written (Create, Update, Delete)
+- on restart, Cassandra reads data from here if it hasn't reached SSTable yet
+- only append operation when writing - fast

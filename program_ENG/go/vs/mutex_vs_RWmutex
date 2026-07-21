@@ -1,0 +1,8 @@
+-- Mutex vs RWmutex
+- acquired by one thread for read\write; same block for write, but during read block possible to read from multiple goroutines
+- all operations are equal; write has higher priority than read, therefore if there's write lock, then read waits
+(
+if thread calls Lock() for write, new RLock() calls will be blocked.
+Current active readers can finish their work (RLock will wait until Lock() is called), but new readers will wait.
+After writer captures and releases lock, waiting readers can continue work.
+)

@@ -1,0 +1,24 @@
+--- Vacuum
+- possible to consider this as garbage collector only for PG
+- truncate operation - directly deletes row and it cannot be rollback and means vacuum won't work with it
+- delete operation - marks row according to MVCC
+
+-- what problems it solves
+- with MVCC old row version that underwent update\delete operation is not deleted from heap table, but 
+only marked as outdated. And they need to be cleaned
+- again, if rows are outdated, there's concept called Visibility Map (VM). On VM marked which table pages
+contain only current data (type 1 marked), and which contain outdated (type 0 marked). And here 
+Vacuum after cleanup can update VM data setting them as 0 or 1
+
+--- Operation modes
+-- Regular Vacuum
+- select can still work in parallel, update\delete\insert - possibly will be blocked during cleanup
+- it goes through each page of table heap-file and determines if this row is still needed for any transaction
+- if not needed, marks this block as free and cleans index entries for this block
+- then updates VM state if only current data remains on current page
+- possible to just enable autovacuum
+
+-- Full vacuum
+- table is completely blocked and all transactions go sequentially
+- physically cleans space in heap-file, fragments it and rebuilds indexes
+- should be enabled rarely because it's expensive operation

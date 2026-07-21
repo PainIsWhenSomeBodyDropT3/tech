@@ -1,0 +1,8 @@
+-- HPA (horizontal pod autoscaling)
+- autoscaling of specific resource, based on specific metrics
+-- Metrics
+- CPU 
+- RAM 
+- Network
+- possible to collect metrics from Prometheus
+- possible to create custom metrics

@@ -1,0 +1,7 @@
+-- Clickhouse 
+- column db
+- BASE
+- только для аналитики OLAP
+- использует sql(но нет полноценных транзакций, нет FK, нет Constraint)
+- может хранить как структуризирвание так и не структурированные(json, array, map)
+- прямая integration with grafana

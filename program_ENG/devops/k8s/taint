@@ -1,0 +1,3 @@
+-- Taint & toleration 
+- sets rules - on which nodes possible to place pods
+- also possible to do through affinity or nodeSelector

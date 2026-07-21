@@ -1,0 +1,44 @@
+--- Docker architecture
+- image - image (set of File System layers that were formed using commands)
+- container - image lifecycle
+- registry - image storage
+- docker daemon - creation, management and monitoring of Docker containers
+- docker client - through it we interact (via CLI) with docker daemon
+
+--- image architecture 
+- FS - uses Union file system, where layers are overlaid on each other
+- layers - image consists of them, layers are combined after each executed command into one image
+- docker file - set of commands to create image
+- metadata - various tags, image name, size, etc.
+
+--- volumes
+-- host(bind volumes) - specify where it will be stored on host
+- can look through host what is stored
+- less secure
+- dependent on FS and may have portability issues because of this
+
+-- docker(named volumes) - stored in special docker directory on host
+- isolation from host FS
+- easy to manage via CLI
+- access only through docker
+
+-- temp - stored in RAM
+- fast access
+- can store small volume
+- data is not saved after container restart
+
+--- networks
+-- bridge(default)
+- containers are isolated from host
+- containers can communicate with each other only within one host
+
+-- host
+- access to container can be obtained through host
+- no network isolation
+- less secure
+
+-- overlay
+- containers can communicate with each other on different hosts
+
+-- none
+- no network access (well only if directly addressed) 

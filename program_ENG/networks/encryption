@@ -1,0 +1,76 @@
+--- Encryption
+- method of data hiding
+
+--- Symmetric (divided into block and stream)
+- des, aes, blowfish
+- 1 key is generated for encryption\decryption
+- high speed
+- problem with key exchange
+- hard to manage keys where many participants
+- data is divided into blocks of 128, 64 bits
+- each block is encrypted separately with one key
+- supports parallel processing
+- excellent for encrypting large volume of data
+
+--- Asymmetric
+- rsa, dsa, diffie hellman
+- 1 key is generated for encryption (public) and another for decryption (private)
+- solves key exchange problem - because public key can be distributed
+- need to use digital signature + certificates to verify data authenticity
+- low speed
+
+--- Block encryption
+- each block is encrypted based on previous block
+- due to this error in one bit leads to impossibility of message decryption
+- eliminates problem of symmetric encryption where entropy analysis is possible
+
+--- Stream encryption
+- rc4, SEAL
+- based on secret key stream keys are generated (at sender and receiver)
+- stream key is applied to each data byte
+- excellent for encrypting small but frequent real-time data stream
+- error in one byte leads to error only in that byte
+- cannot be processed in parallel
+- cannot reuse stream keys
+
+--- Hashing
+- md5, sha1, sha256, whirlpool
+
+--- Digital signature formation 
+- hash calculation from data
+- hash encryption with private key = get digital signature
+- sending data + digital signature
+
+--- Certificates
+- allow verifying authenticity of data sender
+
+-- X509 - certificate standard
+- id - serial number
+- algo - signature formation algorithm
+- issuer - one who signed certificate
+- subject - one who owns certificate
+- public key - owner's public key
+- signature - certificate signature (signed with issuer's private key)
+
+-- Private and public 
+- they are interconnected - i.e. if something is encrypted with public key, then this can only be decrypted with private key and vice versa
+
+--- TLS\SSL stages 
+-- init
+- client sends server list of supported encryption algorithms + random number
+- server chooses encryption algorithm + random number
+-- auth
+- server sends client certificate chain
+- server can request client certificate
+- client verifies server certificate
+-- init2
+- client creates premaster key and encrypts it with server's public key
+- client sends premaster key to server + if needed also sends certificate
+-- Generate
+- server and client create master key based on premaster key + previously chosen random numbers
+- based on master key symmetric key is created (for client and server) for encryption and
+key (for client and server) for authentication
+-- Finish
+- client sends server ENCRYPTED message (hash of all previous stages) about completion
+- server verifies and does the same
+

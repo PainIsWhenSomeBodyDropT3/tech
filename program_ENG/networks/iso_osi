@@ -1,0 +1,12 @@
+-- ISO\OSI
+- golden rule that any network system should follow (nobody follows
+because multiple levels are excessive)
+
+-- Levels
+- application - application layer
+- presentation - data transformation layer to format understandable by application
+- session - establishment\destruction of connection session between applications
+- transport - ensuring data delivery between endpoints IN NETWORK
+- network - finding delivery route
+- data link - ensuring data delivery between endpoints IN HARDWARE
+- physical - transmission\reception of 0 and 1 through cables, waves, lasers, satellites etc 

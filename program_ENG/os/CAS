@@ -1,0 +1,12 @@
+--- Compare-And-Swap (CAS)
+- atomic operation for implementing lock-free synchronization 
+allows guaranteeing that variable value will change only if it corresponds to expected value.
+-- Algorithm
+- thread reads current counter value and saves it in oldValue
+- calculates newValue = oldValue + 1.
+- calls CAS(counter, oldValue, newValue).
+- success: If counter hasn't changed since reading (counter == oldValue), CAS sets counter = newValue.
+- failure: If another thread changed counter, CAS doesn't update value, and thread retries.
+-- Disadvantages
+- works only with one variable
+- failures can happen often if many threads

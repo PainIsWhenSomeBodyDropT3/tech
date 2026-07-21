@@ -1,0 +1,9 @@
+-- pod 
+- minimal unit in k8s, consists of containers (usually 1) that work together
+- also kubernetes itself controls pod state - running its own container on it
+- minreadySeconds - this is time that pod should be in "Ready" state
+before it's considered available for traffic processing
+- progressDeadlineSeconds - this is maximum time during which Deployment should make progress when updating
+- liveness - determines if container is alive
+- readiness - determines if container is ready to accept traffic
+- startup probe - determines if process inside container is started 

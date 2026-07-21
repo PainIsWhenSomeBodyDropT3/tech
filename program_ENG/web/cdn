@@ -1,0 +1,24 @@
+--- CDN - content delivery network
+- set of servers located in different geographical points
+
+-- pros
+- caching
+- latency reduction
+- load distribution between CDN nodes (improves performance)
+- DDoS protection
+
+-- cons
+- cache invalidation
+- additional component in architecture
+
+--- CDN models
+
+-- pull 
+- for dynamic content
+- client requests resource from CDN
+- CDN redirects request to server
+- caches response
+
+-- push 
+- for static content
+- need to upload this static content to CDN in advance

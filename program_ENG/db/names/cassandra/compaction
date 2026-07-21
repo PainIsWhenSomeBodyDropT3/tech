@@ -1,0 +1,4 @@
+-- Compaction 
+- process of merging several SSTables into new SSTable (happens asynchronously)
+- to reduce number of SSTables and replace outdated rows
+- speeds up reading in the end

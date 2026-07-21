@@ -1,0 +1,89 @@
+-- Generic in go
+- under the hood no generic, all types are determined at compile time
+- method (not function) cannot have type param
+- anon function cannot be parameterized (no type param allowed)
+- Cannot cast type T to another type directly
+- Cannot use operations not supported by all possible types without corresponding constraints.
+For example, + operator won't work for any type T any. Need to specify T Numeric if want to add.
+
+-- constraints
+- defined as interface with methods or interface with types
+- cannot be variables and function arguments
+- can only be as type param
+
+-- tilda (~) or type approximation
+- means "all types whose underlying type corresponds to specified".
+That is ~int covers both int and all custom types declared as type MyInt int
+- accepts as constraint all subtypes of given type
+
+-- comparable types
+- denotes set of types supporting equality operators == and !=
+- Basic types: integers, floating point numbers, strings, boolean values.
+- Pointers, channels.
+- Structures and arrays whose all fields or elements are comparable.
+- slices, maps and functions are not comparable
+
+-- Ordered types
+type Ordered interface {
+    ~int | ~int8 | ~int16 | ~int32 | ~int64 |
+    ~uint | ~uint8 | ~uint16 | ~uint32 | ~uint64 | ~uintptr |
+    ~float32 | ~float64 |
+    ~string
+}
+- for operations <, <=, >, >=
+- all types satisfying Ordered are also comparable, but not vice versa
+
+-- Syntax
+- in []
+func PrintValue[T any](val T) {
+    fmt.Println(val)
+}
+- possible to make not only generic methods, but also structures
+type List[T any] struct {
+    data []T
+}
+
+func (l *List[T]) Push(value T) {
+    l.data = append(l.data, value)
+}
+
+- possible to specify generic type implicitly
+Min(10, 20) // T will be int
+Min(2.3, 4.6) // T will be float64
+- and possible explicitly 
+Min[int](10, 20)
+Min[float64](2.3, 4.6)
+
+--- internals
+- under the hood no generic, all types are determined at compile time
+- uses combination of Dictionaries + GCShape
+-- Dictionaries
+- used in GO
+- these are data structures created at compilation stage and passed at runtime
+- They contain metadata about specific types used in generic function, such as type descriptors, derived types, subdictionaries
+and interface tables (itabs) for interface conversions
+- allow one code version to work with different types, avoiding need to generate separate code for each type
+which reduces code volume, but can add runtime overhead.
+-- GCShape
+- used in GO
+- shape is determined based on type size, its alignment and which parts of type contain pointers
+- Types having same GCShape can share same generated code version
+- For example, all pointers (*int, *float64, *string) have one GCShape, 
+while int and float64 have different ones, due to differences in operations like bitwise shifts
+-- Stenciling
+- not used in GO
+- means generating specialized code for each set of types with which generic is used.
+- i.e. for int, string, rune 3 code instances will be generated for type processing
+
+
+
+
+
+
+
+
+
+
+
+
+

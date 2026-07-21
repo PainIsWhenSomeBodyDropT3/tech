@@ -1,0 +1,12 @@
+--- VIEWS
+- simplify complex queries (because query is already written and we can do select * from view)
+- limit data access (like interface)
+
+--- types
+-- standard view - default on query
+-- partition view - for query with joins or with union
+-- materialized view 
+- separate table is created where query result is stored
+- necessary when query is too resource-intensive but data for it updates rarely
+- it needs refresh to get current data
+

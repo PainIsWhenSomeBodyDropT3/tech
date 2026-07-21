@@ -1,0 +1,10 @@
+-- reflect 
+- to find out variable type 
+- package reflect
+- fmt.Printf + %T
+- switch type
+
+-- unsafe pointer
+- good to use when byte array comes and needs to be cast to structure
+- used in proto for casting, in map for pointer arithmetic 
+- in interface as pointer to data

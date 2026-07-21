@@ -1,0 +1,17 @@
+--- Stream (if jetstream is added)
+- set of messages under specific subject
+- allows storing messages on disk
+- at least once semantics appears (ack packets for delivery confirmation)
+- possible to create pull\push consumer
+
+-- there are master and slave streams
+- for master selection - raft algorithm
+- to master - read and write 
+- slave - only for synchronization
+
+-- possible to configure retention policy (so messages get deleted)
+- 10 gb
+- 7 days
+- 1k messages
+- after reaching limit - messages are deleted from the end
+

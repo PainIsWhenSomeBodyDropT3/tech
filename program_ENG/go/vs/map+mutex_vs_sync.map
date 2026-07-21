@@ -1,0 +1,10 @@
+-- MAP + RWmutex vs sync.Map
+- we handle mutex operations ourselves; under the hood operations are already configured for concurrent access
+- if small load; if heavy load on multi-core systems
+- nothing; contains two maps (read only (first data is searched here, no read locks here) 
+and dirty map (here has mutex for read and write, but gradually data moves to read only))
+
+-- sync.Map is preferable
+- When most operations are reading, and writes happen rarely.
+- When keys are added once and then frequently read, for example, in caches that only grow.
+- When multiple goroutines work with different key sets, which reduces lock contention.

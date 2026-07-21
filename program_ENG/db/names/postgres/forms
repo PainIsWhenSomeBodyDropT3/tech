@@ -1,0 +1,15 @@
+--- Database forms
+
+-- normalized - process of organizing database structures to reduce redundancy and ensure data integrity
+- 1NF - avoid data repetition in table and all values are scalar types
+- 2NF - 1NF + all non-key attributes depend on primary key
+- 3NF - 2NF + no transitive dependencies (when non-key attribute depends on another non-key attribute)
+
+- advantages - reduces table redundancy, increased data integrity (changed in one place), easier
+to maintain\modify database
+- disadvantages - query complexity, decreased performance (due to table joins)
+
+-- denormalized - deliberate addition of data redundancy to improve read performance
+- advantages - fast reading - suitable for OLAP
+- disadvantages - update problems, data duplication, harder to maintain integrity  
+

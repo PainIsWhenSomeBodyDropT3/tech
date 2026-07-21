@@ -1,0 +1,96 @@
+--- Темы к экзамену (базы данных)
+- смотри конспекты в db по названию блока
+
+--- ACID, изоляция
+- ACID
+- аномалии (грязное чтение, потерянное обновление, неповторяющееся, фантомы)
+- Read uncommitted — Serializable
+- for update, outbox/saga (в контексте распределёнки)
+
+--- BASE
+- BA, Soft state, Eventual consistency
+
+--- DML / DDL
+
+--- OLTP / OLAP
+- отличия, плюсы/минусы
+
+--- SQL vs NoSQL
+- ACID vs BASE, join-ы, масштабирование
+- key-value, document, column, graph
+
+--- Репликация
+- Master-Master, Master-Slave
+- Chain, Star, Full mesh
+- синхронная / асинхронная / полуасинхронная
+- конфликты записи, brain split
+
+--- Шардирование vs партиционирование
+- range, GEO, hash, round robin
+- join по нескольким шардам, консистентность
+
+--- Аналитика
+- Data Lake, Data Warehouse, Data mart, Lakehouse
+- ETL, качество и отставание данных
+
+--- Блокировки
+- оптимистичные vs пессимистичные
+
+--- PostgreSQL: MVCC
+- снимки, xmin/xmax, версии строк
+
+--- PostgreSQL: WAL
+- зачем, связь с durability
+- потоковая, архивная, логическая репликация
+
+--- PostgreSQL: VACUUM
+- обычный vs full, Visibility Map, autovacuum
+
+--- PostgreSQL: индексы
+- кластерный / некластерный
+- B-tree, Hash, Bitmap, GIN, GIST, GEO
+
+--- PostgreSQL: оптимизатор
+- Parsing → Rewrite → Optimization → Execution
+- статистика, ANALYZE
+- Seq / Index / Index Only / Bitmap scan
+- Nested Loop, Hash, Merge join
+- EXPLAIN, EXPLAIN ANALYZE, hints
+
+--- PostgreSQL: репликация (инструменты)
+- WAL-режимы, Patroni, BDR
+
+--- PostgreSQL: шардирование (инструменты)
+- партиции + FDW, Citus, Postgres-XL
+
+--- PostgreSQL: SQL
+- JOIN-ы
+- PK, FK
+- view, materialized view
+- CTE (materialized / not), рекурсия, шардирование
+- window functions (OVER, PARTITION BY)
+- подзапросы, коррелированные
+- cursor (типы)
+- triggers
+- functions, stored procedures
+- temp table
+- 1NF–3NF, денормализация
+
+--- Cassandra
+- wide column, CQL, LWT, consistency ONE/QUORUM
+- commit log → memtable → SSTable
+- compaction, SStable неизменяемость
+- row cache, key cache
+
+--- Redis
+- RAM, структуры (string, list, set, sorted set, hash, streams)
+- multi, pub/sub
+
+--- Elasticsearch
+- index, primary/replica shard, node, document
+- mappings, reindex
+
+--- ClickHouse
+- column DB, OLAP, ограничения (транзакции, FK)
+- движки: MergeTree, Log, Memory, External
+- part, merge, базово про сжатие

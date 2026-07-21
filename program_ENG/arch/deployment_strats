@@ -1,0 +1,25 @@
+--- Deployment Strategies
+-- Blue/Green
+- blue - current application version, green new version
+- as soon as green is deployed, all traffic goes from B -> G
+- if something goes wrong, can quickly rollback to B, because it's not deleted until G passes "all checks"
+- consumes 2x more resources because we maintain 2 application versions
+
+-- Canary
+- Rolling: New version is deployed gradually, progressively replacing old version on all servers.
+- it's also important to consider that backward compatibility between old and new versions is important here
+
+- A/B: Traffic is split between old and new versions (e.g., 90% to old, 10% to new) 
+to test new version on part of users.
+- important to consider that new and old versions will work with same database
+
+-- Recreate:
+- Complete shutdown of current version and deployment of new one. Simple, but leads to short downtime.
+- longer rollback than in Blue/Green case
+
+-- One Service - Multiple Deployments:
+- for one Service in k8s multiple k8s deployments are created
+- like a variation of A\B
+- can test many application versions at once, but complex routing appears
+- possibly due to different application versions, database work will be different, in short version
+conflict or inconsistency will arise 

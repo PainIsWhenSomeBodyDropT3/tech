@@ -1,0 +1,45 @@
+--- CAP theorem
+- C - consistency - everyone sees the same data
+- A - availability - always response to request
+- P - partition tolerance - system works even if some of its components fail
+
+-- CA
+- rarely applied
+- system always returns response to request
+- system always has consistent data
+- mainly single-database systems, where loss of connection to database = crash
+- any databases in quantity of one per entire application
+
+-- CP 
+- system with latency can provide responses
+- system is always consistent
+- resistant to partition (when network problem occurs between nodes maintains consistency
+of remaining nodes)
+- excellent for banks
+
+-- AP
+- resistant to partition (when network problem occurs between nodes maintains availability 
+of remaining nodes)
+- system always returns response (data may be outdated) to request
+- consistency comes over time
+- excellent for social networks
+
+--- PACELC(cap extended)
+- P - partition tolerance - system works even if some of its components fail
+- A - availability - always response to request
+- C - consistency - everyone sees the same data
+- E - else - otherwise
+- L - latency - choice in favor of lower latency
+- C - consistency - choice in favor of consistency
+
+-- If network partition occurs (P), 
+then system must choose between availability (A) and consistency (C).
+In other cases (Else) system must choose between latency (L) and consistency (C).
+
+-- CP 
+- system with latency can provide responses
+- if there's no network partition, becomes EC (choice towards consistency)
+
+-- AP
+- system always returns response (data may be outdated) to request
+- if there's no network partition, becomes EL (choice towards lower latency) 

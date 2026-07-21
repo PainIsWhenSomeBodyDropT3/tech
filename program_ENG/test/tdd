@@ -1,0 +1,17 @@
+-- TDD (test driven development)
+- code development through tests
+- focused on functional correctness
+- by phases "red" - write test, "green" - write code, refactoring
+
+-- pros
+- High code reliability
+- works well long-term because reduces number of defects in large application
+
+-- cons
+- time consuming
+- problems start if requirements change frequently
+
+-- antipatterns
+- write code first, then test
+- write tests that are not isolated from each other
+- using TDD for performance tests

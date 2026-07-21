@@ -1,0 +1,11 @@
+--- Если есть jetstream
+
+-- Producer strategy
+- дожидаться получения ack пакета от NATS(at least once semantic)
+- не дожидатся получения ack пакета от NATS(at most once semantic)
+
+
+--- Если нет jetstream
+
+-- Producer strategy
+- не дожидатся получения ack пакета от NATS(at most once semantic)

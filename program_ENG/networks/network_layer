@@ -1,0 +1,36 @@
+--- Network layer
+
+--- Tasks
+- congestion control
+- quality of service
+- fragmentation
+- error detection
+-- route building
+- find routers
+- assign weights to routes
+- build route to each (Dijkstra algorithm)
+- form routing table
+- routing tables - huge, therefore use hierarchical routing (cities, regions, countries)
+
+--- Protocols
+-- IPv4
+- no connection
+- no guarantee
+- max 64kb
+- after fragmentation - 1500 bytes
+- structure - version, header length in 32 bits, service class,
+total length, fragment number, 3 bits (empty, DF, MF), fragment offset from beginning, TTL,
+protocol type, checksum, sender IP, receiver IP, options
+- options - static\dynamic route, security, timestamps
+
+-- IPv6 
+- not compatible with IPv4
+- more addresses than v4
+- smaller header
+- no fragmentation (if doesn't fit MTU - packet rejection)
+- structure - version, service class, how to process packet, payload length, next header (
+options, and in last packet TCP or UDP), TTL, send IP address, receive IP address
+
+-- Other protocols
+- ICMP, ARP, DHCP, NAT
+

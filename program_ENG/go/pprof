@@ -1,0 +1,11 @@
+-- pprof (high-level trace representation)
+- for application profiling
+- shows memory, cpu, mutex usage
+- possible to compare profiling results
+- possible to test functions separately or full application
+- possible to integrate directly into code and view results through http
+
+-- Sampling in pprof 
+— this is process where Go program is periodically interrupted
+to record stack traces of all active goroutines.
+- This helps understand where program spends most time or resources, identifying bottlenecks.

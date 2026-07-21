@@ -1,0 +1,4 @@
+-- Ingress Controller 
+- works as reverse proxy
+- routing traffic based on Ingress resource rules
+- usually Nginx, HAProxy are used

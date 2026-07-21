@@ -1,0 +1,32 @@
+--- Transaction problem in microservices
+- lack of unified database
+- complexity of ensuring ACID due to inter-service interaction
+
+--- Solutions
+-- 2 phase commit
+- transactions wait for each other's execution - therefore executed very slowly
+- possible deadlocks
+- active waiting that consumes many resources
+- suitable if number of microservices is small, for example 2
+- applied when 100% atomicity is necessary
+
+--- SAGA
+- alternative to 2PC, consisting of sequence of local transactions,
+each having corresponding compensating transaction
+
+-- Orchestration
+- central service that knows how to interact with other services (call
+their methods and handle responses)
+- suitable for complex systems
+- easy to add new steps
+- responsibility for compensating transactions is here
+- single point of failure
+- how to scale it and how it handles scalable services
+- another additional component that needs to be maintained
+
+-- Choreography
+- each service knows which events it needs to subscribe to
+- no scaling problem with services
+- complexity of debugging interaction in large system
+- each service is responsible for implementing compensating transactions
+

@@ -1,0 +1,13 @@
+--- SQS simple queue service
+
+-- pros
+- autoscaling
+- integration with aws services
+- has exactly once delivery guarantee 
+- has message order guarantee
+- encryption support
+
+-- cons
+- max message size 256 kb
+- no message validation schema
+- no consumer group (so 1 message can be processed by multiple consumers, if not deleted after processing)

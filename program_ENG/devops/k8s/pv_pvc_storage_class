@@ -1,0 +1,12 @@
+-- PV 
+- persistent storage (SSD, HDD)
+- possible to create manually, or possible through Storage class
+- has field specifying volume
+
+-- PVC 
+- storage request
+- in request we specify required memory amount
+
+-- Storage class 
+- dynamic PV creation
+- request for PV still goes through PVC

@@ -1,0 +1,35 @@
+--- Agile -- Includes Scrum & Kanban
+
+--- Kanban
+- methodology aimed at maximum adaptability to product changes
+- for IT teams with high flexibility
+
+-- Needed when
+- need to quickly release product version
+- need to instantly adapt to new product changes
+- working product is more important than documentation
+- product requirements are undefined
+- direct interaction with customers to get product changes
+
+--- Scrum
+- methodology that focuses on processes, roles and teams
+- complex but effective methodology
+
+-- There are team roles like
+- Product Owner - the one who owns the product, usually forms business tasks
+- Team Lead - team leader who receives business tasks from PO or BA (business analyst)
+- Dev Team - development team that implements assigned tasks
+
+-- Events
+
+- Dailies - daily team gathering where news is shared
+- Sprint Review & Planning - review and planning of next tasks for 2 weeks
+- Sprint Retrospective - process improvement
+
+-- Board
+- Task board - progress visualization
+- Backlog, ToDo, Open, Fix, Review, Test, Done, Release - task stages
+- Most priority - those that are in Backlog
+- Sometimes inaccurate tasks appear on board like:
+(Do this, like there, in neighboring team and don't do like not needed - deadline was yesterday)
+Such tasks require additional clarification

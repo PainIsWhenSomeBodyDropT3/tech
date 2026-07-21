@@ -1,0 +1,25 @@
+--- State file
+- stores current resource state
+- if resource was changed not by terraform (for example s3 size increased)
+, then at next apply, terraform will do delete + create for this resource
+- if changes are made to tf file, then at apply command terraform will check what needs to be done 
+with resources - see .png file
+- need to make backups of state file
+
+--- if deleted state file
+- restore from backup
+- do terraform import, if no backup
+
+--- Best practice for state management
+-- On S3
+- store this file remotely for ex. on s3
+- enable state locking to prevent conflicts
+- autobackups 
+- limit access control
+- separate different environments (dev qa prod) using terraform workspaces or using 1 state file - 1 env
+
+-- On terraform cloud
+- The remote state backend you get from Terraform Cloud does all the same things
+as an S3 remote backend: it stores state, locks and versions state files, encrypts state
+files at rest, and allows for fine-grained access control policies. But it also has a nice UI
+and enables VCS/API-driven workflow

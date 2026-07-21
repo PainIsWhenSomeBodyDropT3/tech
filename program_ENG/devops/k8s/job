@@ -1,0 +1,12 @@
+--- Jobs
+- after completion is not deleted automatically and need to clean 
+- ttlSecondsAfterFinished for cleanup
+- backoffLimit - specific number of restarts
+- activeDeadlineSeconds - max working time
+
+-- regular Job
+- for performing some work
+- possible to do in parallel and also configure how many times it should execute
+
+-- Cron Job
+- exactly the same work, only with specific periodicity

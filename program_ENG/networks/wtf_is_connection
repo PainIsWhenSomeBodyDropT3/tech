@@ -1,0 +1,4 @@
+-- What does "with connection establishment" mean
+- this means that all our transmitted data over network will ALWAYS go through same
+route, from establishment moment to termination moment. Most often this can be found
+by searching for connectionId

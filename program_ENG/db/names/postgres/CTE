@@ -1,0 +1,21 @@
+--- CTE (common table expression)
+- temporary result set within SQL query
+- simplifies reading + possible to use multiple times within one query
+- possible to make recursive queries
+
+--- types
+-- materialized
+- first CTE is executed in query and CTE result is substituted into each call
+- this is good because we save on executing same query (because result is already calculated)
+- this is bad because result is already calculated and query optimizer cannot embed filters and selection inside already
+existing result
+
+-- NOT materialized
+- works as regular subquery
+- time cost for general query optimization
+- no problems with filters as in materialized - i.e. if there are, after embedding CTE into query, various joins, where - then
+query optimizer will smartly distribute what data is needed for selection
+
+--- How CTE helps with join problem in sharding
+- we can initially make materialized + selection from sharded table by certain criteria
+and as result we initially have filtered data that we can join

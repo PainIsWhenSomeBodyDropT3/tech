@@ -1,0 +1,28 @@
+--- Protocol Buffers 
+- works well for typed languages
+- very fast
+-- backward compatibility is broken if
+- replace field numbering
+- after field deletion, its number is reused for another field
+- change field type to incompatible with previous (int -> string)
+- if field is deleted - need to mark it as optional, otherwise there will be no backward compatibility
+- adding new field as required
+- replacing optional with repeated and vice versa (default type will be different)
+
+--- Avro 
+- works well for non-typed languages
+- fast
+- integration with Hadoop and Kafka
+- uses schema registry
+-- backward compatibility is broken if
+- change field type to incompatible with previous (int -> string)
+- delete field without default value
+
+--- Json - Joseph Stalin Father of Nations
+- no schema
+- no strong typing
+- human readable
+- slow
+- support for all languages
+-- backward compatibility is broken if
+- change field type to incompatible with previous (int -> string)

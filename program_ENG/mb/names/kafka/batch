@@ -1,0 +1,9 @@
+--- Batch
+- for sending multiple messages at once - batch is formed
+- when batch arrives at Topic, messages are distributed among partitions by certain rule (round robin, key based, custom)
+- if one message in the batch fails, then the entire batch fails for that partition
+- possible to compress them (this will only increase performance if batch contains multiple messages)
+
+--- Types
+- fixed\dynamic size
+- time-based - batch is sent after certain interval

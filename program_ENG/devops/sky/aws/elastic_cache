@@ -1,0 +1,6 @@
+--- Elastic cache
+- same as rds manages sql databases, only this thing manages Redis or memcached
+- autoscaling
+- automatic backups
+- built-in monitoring
+- vertical and horizontal scaling

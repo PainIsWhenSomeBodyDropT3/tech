@@ -1,0 +1,4 @@
+-- daemon set 
+- running pods on each node
+- more like an infrastructure component - i.e. for log collection, monitoring, prometheus itself
+creates its daemon sets for collecting stats

@@ -1,0 +1,43 @@
+-- Upstream 
+- распределяет запросы между серверами в группе, чтобы избежать перегрузки одного сервера
+- backup - используется, если другой сервер недоступен
+- weight - чем больше, тем больше пойдет запросов на этот сервер
+
+-- Loadbalance methods
+- Round robin
+- least connection
+- hash
+- IP
+
+-- Health check
+upstream backend {
+ server backend1.example.com:1234 max_fails=3 fail_timeout=3s;
+ server backend2.example.com:1234 max_fails=3 fail_timeout=3s;
+}
+
+-- HTTP load balance
+- location - показывает http endpoint
+upstream backend {
+ server 10.10.12.45:80 weight=1;
+ server app.example.com:80 weight=2;
+ server spare.example.com:80 backup;
+}
+server {
+ location / {
+ proxy_pass http://backend;
+ }
+}
+
+-- TCP\UDP loadbalance
+- listen - показывает какой порт слушать
+stream {
+ upstream mysql_read {
+ server read1.example.com:3306 weight=5;
+ server read2.example.com:3306;
+ server 10.10.12.34:3306 backup;
+}
+ server {
+ listen 3306;
+ proxy_pass mysql_read;
+ }
+}

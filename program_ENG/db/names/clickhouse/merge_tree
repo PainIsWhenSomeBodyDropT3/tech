@@ -1,0 +1,22 @@
+-- MergeTree
+- family of engines for data processing in ClickHouse
+
+-- allows processing very large data inserts
+- no redundant checks on indexes and constraints
+- no or almost no transactional model
+- large data portions are split into several threads where data compression occurs
+- each processed portion forms a part that database works with directly
+
+-- Part
+- with each insert new part directory with files is created
+- background process can merge several parts into one
+- parts themselves contain info on indexes, columns, rows, checksums
+
+--- compression algorithms
+-- dictionary
+- Source data: ["Paris", "London", "Paris", "Berlin", "London"]
+- Dictionary: {"Paris" = 0, "London" = 1, "Berlin" = 2}
+- Main sequence: [0, 1, 0, 2, 1]
+-- Run-length encoding
+- Source sequence: AAABBBAAA
+- Encoded (RLE): (A, 3), (B, 3), (A, 3)

@@ -1,0 +1,5 @@
+-- Serverless 
+- develop locally, deploy in cloud and don't worry about scaling, fault tolerance etc
+- cold start problem - when function hasn't been used for long time, can require more time to start,
+need support for warm functions (Using Provisioned Concurrency)
+- vendor lock-in problem

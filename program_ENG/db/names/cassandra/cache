@@ -1,0 +1,7 @@
+--- Caches
+-- Row Cache 
+- Stores completely read rows.
+- Allows avoiding re-reading from disk, but requires significantly more memory.
+-- Key Cache
+- Keeps frequently used keys and offsets of their location in SSTable in memory.
+- Helps faster finding needed data on disk.

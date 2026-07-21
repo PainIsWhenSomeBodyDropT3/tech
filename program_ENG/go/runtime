@@ -1,0 +1,7 @@
+-- runtime 
+- Go program execution environment
+- includes garbage collector, go scheduler
+- manages goroutine stack size
+- supports OS thread pool, dynamically creating new or reusing existing ones as needed
+
+-- stack is self cleaning after function completion

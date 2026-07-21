@@ -1,0 +1,30 @@
+--- DI
+- dependency injection
+- IoC implementation
+- principle in programming where
+objects belonging to class are passed to class from outside, not created inside it
+
+public class Service {
+    private Repository repository;
+
+    public Service(Repository repository) { // passed from outside
+        this.repository = repository;
+    }
+
+    public void performAction() {
+        repository.saveData();
+    }
+}
+
+--- IoC
+- inversion of control
+- principle in programming where program component control is transferred to 
+external component or framework
+- component lifecycle is now managed by external components or framework
+- DI - as implementation
+
+--- IoCC
+- inversion of control container
+- framework or external component that manages our passed components, their lifecycle
+- automates DI process
+- Java Spring - as IoCC example 

@@ -1,0 +1,22 @@
+-- Function
+- same as procedures, but can be used in SQL queries +
+they can also return values
+
+-- types
+- built-in - UPPER(), LOWER(), GETDATE(), SUM(), AVG(), COUNT(), MAX(), MIN(), ISNULL(), COALESCE(), CONVERT(), CAST()
+- user-defined - created by user
+- table-valued - return result table
+
+-- when to use
+- encapsulation of repeating logic
+- data formatting
+- restricting data access
+
+-- pros
+- improved readability
+- performance improvement due to pre-compilation
+
+-- cons
+- DBMS dependency
+- debugging complexity
+- complexity in extending\changing business logic

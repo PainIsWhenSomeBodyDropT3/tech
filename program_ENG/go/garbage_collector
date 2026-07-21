@@ -1,0 +1,14 @@
+--- Garbage collector
+- started at each stage of GS (go scheduler)
+- called when heap size exceeds initial heap size (controlled by GoGC, MEMLimit)
+
+-- GOGC 
+- manages garbage collector "sensitivity" to heap growth (percentage of memory growth at which GC starts).
+
+-- MemLimit (GOMEMLIMIT)
+- sets maximum memory volume that GC tries not to exceed, reducing GOGC proportion when necessary.
+
+-- algorithm
+- stop the world - stop program
+- mark - find, cache objects, mark as alive\dead
+- sweep - clean dead objects with program already running in parallel

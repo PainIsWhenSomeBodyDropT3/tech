@@ -1,0 +1,5 @@
+- DML (Data Manipulation Language) is used for working with data in tables 
+(insertion, update, deletion, data selection).
+
+- DDL (Data Definition Language) is used for creating and modifying database structure 
+(creating and modifying tables, indexes, schemas and other objects).

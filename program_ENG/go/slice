@@ -1,0 +1,40 @@
+--- slice 
+- dynamic array
+
+--- internal struct
+-- hslice (without pointer)
+- len - length
+- cap - capacity
+- *buf - pointer to first element of slice
+
+-- nil and default slice
+- write\read from nil = panic
+- write to default = panic, but through append = normal
+- read from default = normal (returns default value)
+
+-- make
+- takes length and capacity (optional)
+- length cannot be greater than capacity
+
+-- passing to function
+- len & cap are copied, but not buffer itself
+- we can modify buffer only within len bounds (deletion\addition of element won't be visible)
+
+-- append
+- adds element to end of slice
+- if during append len > cap, then cap increases:
+  * up to 1024 elements: cap *= 2
+  * after 1024 elements: cap *= 1.25
+- during growth new buffer is created (unrelated to old one)
+
+-- [x:y:z] - slice of slices =)
+- x - start index
+- y - end index
+- z - must be >= x+y and denotes cap
+
+-- len(), cap(), copy()
+- len - slice length
+- cap - slice capacity
+- copy - copies elements from one slice to another (and slices will be independent)
+
+-- if writing concurrently to slice, there will be data race, without panic 

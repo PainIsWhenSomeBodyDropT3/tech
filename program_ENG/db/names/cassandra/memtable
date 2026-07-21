@@ -1,0 +1,4 @@
+-- Memtable
+- stores recently written data, i.e. when writing to commit log, data is also written here
+- this is like a buffer over SSTable
+- once filled to certain size - flushed to disk as SSTable

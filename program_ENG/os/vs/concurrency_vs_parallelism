@@ -1,0 +1,4 @@
+-- Concurrency vs Parallelism
+- there's shared resource they work with; everyone works with their own thing
+- exists with one core; exists with many cores
+- threads; processes 
