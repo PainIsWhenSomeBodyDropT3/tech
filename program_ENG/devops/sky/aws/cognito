@@ -1,0 +1,61 @@
+--- AWS Cognito
+- managed authentication/authorization service for web and mobile
+- stores users, issues JWT (id/access/refresh tokens)
+- integration with API Gateway, ALB, Lambda, SAML/OIDC providers
+
+-- Why
+- don't write your own auth from scratch (signup, login, MFA, password reset)
+- federated login (Google, Facebook, corporate IdP)
+- scalable user pool without your own user DB
+
+-- Where used
+- SPA/mobile → Cognito User Pool → JWT → backend/API Gateway
+- B2B: SAML/OIDC federation via Identity Pool or User Pool
+- guest/unauthenticated access via Identity Pool (temporary AWS credentials)
+
+-- User Pool vs Identity Pool
+-- User Pool
+- user directory + auth flows (SRP, password, MFA)
+- issues JWT for the application
+
+-- Identity Pool (Federated Identities)
+- exchanges an external identity (Cognito User Pool, Google, etc.) for temporary AWS credentials
+- needed when the app needs direct access to S3/DynamoDB with IAM roles
+
+-- Auth forms
+- username/password (SRP — password doesn't travel in plaintext)
+- MFA: SMS, TOTP (authenticator app)
+- social / SAML / OIDC federation
+- passwordless (magic link / OTP — depends on configuration)
+- custom auth flows via Lambda triggers
+
+-- Lambda triggers (typical)
+- Pre sign-up, Post confirmation, Pre authentication, Custom message
+- let you customize registration, validation, emails
+
+-- Pros
+- managed, scales itself
+- ready-made SDKs (Amplify and others)
+- MFA, compliance hooks out of the box
+
+-- Cons
+- vendor lock-in AWS
+- custom auth flows via Lambda — awkward and hard to debug
+- limits and pricing on MAU
+- migrating users with password hashes — painful
+
+-- vs custom auth
+- see vs/cognito_vs_custom_auth
+- Cognito = identity/tokens; business profile usually in your own DB by `sub`
+
+-- Pitfalls
+- User Pool vs Identity Pool confusion — common exam mistake
+- JWT must be validated on the backend (issuer, audience, expiry), don't trust blindly
+- refresh token rotation and logout — plan ahead
+- email/SMS delivery depends on SES/SNS setup
+
+-- Setup (high level)
+- create User Pool → app client (no secret for SPA)
+- configure callback/logout URLs, OAuth scopes (openid, email, profile)
+- connect IdP (Google/SAML) for federation
+- API Gateway authorizer or ALB authenticate-cognito to protect the API

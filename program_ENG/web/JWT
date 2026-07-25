@@ -1,28 +1,48 @@
---- JWT
-- JSON Web Token
-- for user authentication
-- sometimes can be used instead of session
+--- JWT — JSON Web Token
+- compact token: header.payload.signature (usually JWS)
+- often for stateless auth: client carries claims, server verifies signature
 
---- Structure
--- header
-- alg — signature formation algorithm
-- type - simply value = JWT
+-- Why
+- API/mobile without a server session store (horizontal scale)
+- passing identity between services (sometimes short-lived internal JWT)
+- OAuth2 access token often in JWT form (not required)
 
--- payload
-- simply our data, any
+-- Structure
+-- Header
+- alg (HS256/RS256/ES256…), typ=JWT
+-- Payload (claims)
+- registered: sub, exp, iat, nbf, iss, aud
+- public/private: roles, tenant_id — any, but keep minimal
+-- Signature
+- MAC/signature over header+payload + secret/private key
+- base64url(header).base64url(payload).base64url(sig)
 
--- signature
-- signature that is formed based on header + payload + secret_key
+-- Verification
+- check alg (do not accept alg=none), signature, exp/nbf, iss/aud
+- HS* — shared secret; RS*/ES* — public key on resource servers
 
---- How JWT looks
--- xxxxx.yyyyy.zzzzz
-- xxxxx — encoded header (in base64)
-- yyyyy — encoded payload (in base64)
-- zzzzz — signature header.alg(xxxxx + yyyyy + secret_key)
+-- Pros
+- self-contained: fewer session lookups per request
+- convenient for microservices with JWKS
+- compact for HTTP header
 
--- pros
-- compact
-- extensible
+-- Cons
+- logout/revoke before exp is hard (need blacklist/version/short TTL)
+- large payload → bloated requests
+- secret/key leak — can forge tokens until rotation
+- claims are visible (base64 ≠ encryption; for secrets — JWE)
 
--- cons
-- need to write own implementation for token lifetime 
+-- Pitfalls
+- store JWT in localStorage → XSS steals the token
+- long TTL "for a month" without revoke
+- accept alg from header without whitelist
+- put PII/passwords in payload
+
+-- vs Session cookie
+- session: server holds state, revoke is easy, sticky/store needed
+- JWT: scale is easier, revoke is harder, size on the client
+
+-- Practice / setup
+- access: 5–15 min; refresh: httpOnly Secure SameSite cookie + rotation
+- RS256 + JWKS; key rotation
+- minimal claims; authorization still on the server

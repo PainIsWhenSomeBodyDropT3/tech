@@ -1,2 +1,22 @@
---- Binding
-- connection between Exchange and Queue
+--- RabbitMQ Binding
+- link Exchange → Queue (or Exchange → Exchange): routing rule
+- without binding, messages in exchange go nowhere (except default)
+
+-- Why binding
+- separates publish (exchange + routing key) from consume (queue)
+- one queue — several exchanges/keys; one exchange — many queues
+
+-- Components
+- source exchange; destination queue|exchange
+- routing/binding key (direct/topic) or headers match
+
+-- By exchange type
+-- direct — exact key match
+-- topic — * (one word), # (zero+ words)
+-- fanout — all bound queues; key ignored
+-- headers — x-match all/any by headers
+
+-- Setup
+- exchanges/queues/bindings in definitions/Terraform
+- naming: exchange.entity + queue.service.entity
+- alternate-exchange for unroutable; verify route before prod

@@ -1,14 +1,34 @@
--- Long polling
-- send request to server, but server responds only when there's updated data
-- as soon as client receives response, client immediately sends another request to server
+--- Long polling
+- client sends a request; server HOLDS it until an event or timeout
+- after the response the client immediately opens the next long poll
 
--- pros
-- always get updated data
-- less traffic
+-- How it looks
+- GET /events → server waits → event → 200 + payload
+- client reconnects immediately
+- idle timeout (e.g. 30–60s) → empty/304 → client again
 
--- cons
-- need mechanism for holding request on server
-- if many clients, then becomes resource-intensive
+-- Pros
+- almost realtime without WebSocket
+- less empty traffic than short polling
+- works where only "plain HTTP" is allowed
 
--- usage
-- chats, notifications
+-- Cons
+- server holds many open HTTP (memory, FD, threads/async)
+- need a wake mechanism: pubsub / in-memory waiters
+- LB idle timeouts must be > server hold
+- more complex than short poll; weaker than WS for bidirectionality
+
+-- When used
+- chats / notifications in legacy stacks
+- transitional step before WS/SSE
+- corporate proxies that break Upgrade
+
+-- Implementation (idea)
+- request id → channel/waiter map
+- publisher: find waiters → respond
+- horizontal scale: sticky or shared bus (Redis)
+
+-- vs Short poll / SSE / WS
+- short: simpler, worse latency/traffic
+- SSE: one-way stream, simpler reconnect via event-stream model
+- WS: duplex, framing, separate protocol

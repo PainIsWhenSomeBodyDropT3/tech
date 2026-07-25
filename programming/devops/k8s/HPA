@@ -1,8 +1,42 @@
--- HPA (horizontal pod autoscaling)
-- автомасштабирование определенного ресурса, на основе определенных метрик
--- Metrics
-- CPU 
-- RAM 
-- Network
-- можно метрики собирать с Prometheus
-- можно свои кастомные метрики делать
+--- HPA (Horizontal Pod Autoscaler)
+- автоматически меняет replicas Deployment/StatefulSet/ReplicaSet
+- цель: держать метрику около target (CPU, memory, custom)
+
+-- Зачем
+- scale out под нагрузкой, scale in в простое
+- экономия и защита от spike без ручного kubectl scale
+
+-- Метрики
+- Resource: CPU / memory (нужен metrics-server)
+- Custom / External: Prometheus Adapter, Keda, cloud metrics
+- несколько метрик → берётся max желаемых replicas среди них
+
+-- Алгоритм (упрощённо)
+- desired = ceil(currentReplicas * currentMetric / targetMetric)
+- minReplicas / maxReplicas — границы
+- stabilizationWindow — антифлаппинг при scale down
+
+-- Требования
+- у pod должны быть resources.requests (особенно CPU)
+- metrics-server установлен
+- нельзя одновременно жёстко конфликтовать с ручным scale без понимания
+
+-- HPA vs VPA vs Cluster Autoscaler
+- HPA — больше/меньше pod
+- VPA — больше/меньше CPU/RAM у pod (осторожно с HPA)
+- Cluster Autoscaler — больше/меньше nodes
+
+-- Плюсы
+- реакция на load без человека
+- стандартный API, работает с Deployment
+
+-- Минусы
+- CPU-only часто плохой proxy для реальной нагрузки (очередь, latency)
+- cold start новых pod (особенно JVM)
+- scale down слишком агрессивный → thrashing
+
+-- Настройка
+- metrics-server
+- HPA: min 2, max 20, targetCPUUtilization 60–70
+- behavior.scaleDown.stabilizationWindowSeconds: 300
+- для очередей — custom metric (depth) или KEDA

@@ -1,7 +1,29 @@
--- POSIX 
-- minimum set of system calls that Unix OS should support
-- system call - mechanism for user application interaction with OS kernel
-for example request resource, create process, create thread, create file, read file
-- also for kernel interaction software and hardware interrupts are used
-- interrupts - action from program or hardware side that requires kernel attention
+--- POSIX
+- Portable Operating System Interface — API standard for Unix-like OS
+- "minimum of system calls / libraries" so code is portable
+- Linux, macOS, *BSD — mostly POSIX-compatible (with caveats)
 
+-- Why
+- one codebase for fork/exec, pipes, signals, pthread — across different OS
+- contract: behavior described by the standard, not vendor docs
+
+-- System call
+- transition user space → kernel: create process, file, socket, mmap…
+- expensive vs a normal call (context switch / trap)
+
+-- Typical POSIX areas
+- process: fork, exec, wait, exit, getpid
+- files: open, read, write, close, lseek, stat
+- IPC: pipe, fifo, shm, sem, mq (partly optional)
+- threads: pthread_* (POSIX Threads)
+- signals: kill, sigaction, sigprocmask
+
+-- Interrupts vs syscalls
+-- Hardware interrupt
+- device signals CPU → kernel handler
+
+-- Software interrupt / trap
+- program itself calls the kernel (syscall)
+
+-- Signal
+- async notification to a process (SIGINT, SIGTERM, SIGCHLD…)

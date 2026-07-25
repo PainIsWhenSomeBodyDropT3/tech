@@ -1,24 +1,36 @@
--- кооперативные и вытесняющие задачи 
-- кооперативные - уступают сами было в ранних версиях гошки, goroutine сами уступали друг другу
-поэтому могли возникать простаивания
-- вытесняющие - кто-то просит уступить - теперь за это отвечает go scheduler
+--- Go scheduler (GMP)
+- планирует goroutines на OS-потоках; user-space scheduling
+- раньше кооперативнее; сейчас вытесняющий (preemption) — долгий цикл не держит P вечно
 
--- go scheduler(GS)
-- GMP - модель
-- G(goroutine),M(machine - поток OS на котором выполняется G),P(process - передает G на выполнение в M)
-- P - регулируется параметром GOMAXPROCS
-- связи P:M = 1:1, G:P = N:1
-- for every P local очередь из G
-- global очередь для G - отуда берутся задачи G for P
-- work stealing - P can steal task(G) from another P if P is idle or if сильно загружен другой P 
-- M может переключаться между G
+-- Кооперативное vs вытесняющее
+- кооперативное: G сама уступает (channel, syscall, runtime points) — риск starvation на tight loop
+- вытесняющее: runtime может прервать G (async preemption / signals) и отдать CPU другой
 
---- NetPoller in GS
-- для обработки сетевых операций и неблокирующие сис. вызовы
--- если происходит сетевой вызов или неблок сис. вызов, то GS помещает goroutine в состояние паркинга
-- паркинг - goroutine удаляется из очереди готовых к выполнению и сохраняет свое состояние 
-- unparking - когда netpoller уведомляет GS, о том что пришли данные, тогда GS вновь помещает G в очередь готовых к исполнению 
+-- GMP модель
+- G — goroutine (стек, состояние)
+- M — OS thread (machine), исполняет G
+- P — logical processor: владеет ресурсами планирования; GOMAXPROCS ≈ число P
+- P:M ≈ 1:1 в работе; G:P = N:1 (много G на один P)
 
---- если происходит блокирующий сис. вызов, то 
-- GS блокирует G на этом M(получится что поток в состоянии pending)
-- Go runtime создает новый M и соединяет его с прошлым P(но уже без той G) 
+-- Очереди
+- у каждого P — local run queue
+- global run queue — переполнение / balancers
+- work stealing: idle P крадёт G у другого P (обычно половину)
+- hand-off при блокировках
+
+-- Netpoller
+- сеть и некоторые неблок I/O через netpoller (epoll/kqueue/IOCP)
+- G паркуется: снимается с run queue, ждёт readiness
+- событие → unpark → G снова runnable
+- M не блокируется на каждом Read сокета
+
+-- Блокирующий syscall
+- M блокируется вместе с G
+- P отцепляется (handoff) и может взять другой M
+- runtime при необходимости создаёт/будит M, чтобы P не простаивал
+- после возврата — G снова планируется
+
+-- Практика
+- CPU-bound: ~GOMAXPROCS воркеров
+- I/O-bound: можно тысячи G
+- смотреть trace: runnable time vs block time

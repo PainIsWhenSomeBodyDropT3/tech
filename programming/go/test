@@ -1,19 +1,32 @@
--- testing
-- T(just test),B(bench mark),M(для инициализации ресурсов) - in go test files
-- table testing - там где cases
-- suite testing - объединение нескольких связанных тестов, которые требуют одной настройки или ресурсов,
-можно через M сделать
+--- Testing в Go
+- пакет testing; файлы *_test.go; команда go test
+- философия: простые table-driven тесты в stdlib-стиле, без обязательного тяжёлого фреймворка
 
--- test parallelization
-- t.Parallel()
-- сначала запускаются все тесты без Parallel, потом с Parallel в рамках одного пакета
-- лучше избегать общих ресурсов при параллельном тестировании
+-- Типы раннеров
+- *testing.T — unit/functional тесты (Error/Fatal/Run)
+- *testing.B — бенчмарки (ResetTimer, report allocs)
+- *testing.M — TestMain: setup/teardown на пакет (один раз)
+- *testing.F — fuzz (go 1.18+)
 
--- integration testing
-- using docker-client
-- использовании копии таблицы(не очень способ, кушает ресурсов много)
+-- Стили
+- table-driven: []struct{ in, want } + t.Run(name, …)
+- subtests: t.Run для изоляции и параллели
+- suite: связанные кейсы с общим setup через TestMain или helper'ы (testify/suite — опционально)
 
--- Types
-- unit
-- integration
-- e2e(end to end)
+-- Параллелизм
+- t.Parallel() — помечает subtest параллельным
+- сначала не-parallel, потом parallel в рамках пакета (упрощённо)
+- общая mutable fixture + Parallel = flaky hell
+- go test -parallel N; t.Parallel не равен параллели пакетов (-p)
+
+-- Уровни
+- unit: чистая логика, моки интерфейсов
+- integration: реальная БД/очередь (testcontainers, docker)
+- e2e: весь путь пользователя; дорого и хрупко
+- копия прод-таблицы для integration — обычно плохая идея (дорого, dirty)
+
+-- Практика
+- go test ./... -race -count=1
+- внешние зависимости — за интерфейсом; fake в unit
+- integration: testcontainers + t.Cleanup; теги build integration
+- бенчи: -benchmem, сравнивай allocs/op

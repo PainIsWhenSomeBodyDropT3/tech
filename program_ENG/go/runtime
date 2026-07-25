@@ -1,7 +1,30 @@
--- runtime 
-- Go program execution environment
-- includes garbage collector, go scheduler
-- manages goroutine stack size
-- supports OS thread pool, dynamically creating new or reusing existing ones as needed
+--- Go runtime
+- execution environment in the binary: GC, scheduler (GMP), netpoller, stacks, allocator
+- manages G stack (grow/shrink) and OS thread pool (M)
 
--- stack is self cleaning after function completion
+-- Components
+- scheduler — G onto M via P
+- GC — concurrent mark/sweep
+- netpoller — epoll/kqueue/IOCP, parking on I/O
+- allocator — mcache/mcentral/mheap
+- stacks — contiguous, copy on grow; self-clean after return
+
+-- Stack
+- G start ~2 KB (depends on version) vs OS thread MB
+- therefore millions of G are realistic, threads — not
+
+-- GMP
+- G — goroutine; M — OS thread; P — logical CPU (GOMAXPROCS)
+- local/global queues + work stealing
+
+-- Syscalls
+- blocking: G+M in kernel, P detaches → new M
+- network/non-block: G parks, M free (netpoller)
+
+-- runtime package
+- GOMAXPROCS, NumGoroutine, ReadMemStats
+- SetFinalizer (careful); Caller; KeepAlive
+
+-- Practice
+- GOMAXPROCS ≈ CPU; GOMEMLIMIT+GOGC in containers
+- incidents → pprof/trace; see scheduler + GC notes

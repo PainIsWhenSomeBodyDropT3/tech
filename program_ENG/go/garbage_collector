@@ -1,14 +1,28 @@
---- Garbage collector
-- started at each stage of GS (go scheduler)
-- called when heap size exceeds initial heap size (controlled by GoGC, MEMLimit)
+--- Garbage collector (Go)
+- concurrent mark-and-sweep (non-generational, non-compacting)
+- goal: low STW, acceptable throughput
+- trigger: heap growth (GOGC) and/or GOMEMLIMIT pressure
 
--- GOGC 
-- manages garbage collector "sensitivity" to heap growth (percentage of memory growth at which GC starts).
+-- When it runs
+- heap exceeds threshold from live set after previous GC (GOGC)
+- GOMEMLIMIT forces GC earlier near memory limit
+- runtime.GC() — force (expensive; tests/debug)
 
--- MemLimit (GOMEMLIMIT)
-- sets maximum memory volume that GC tries not to exceed, reducing GOGC proportion when necessary.
+-- GOGC
+- % growth of live heap → next GC; default 100 ≈ ~2× live
+- GOGC=off — only limit/manual GC (dangerous without GOMEMLIMIT)
 
--- algorithm
-- stop the world - stop program
-- mark - find, cache objects, mark as alive\dead
-- sweep - clean dead objects with program already running in parallel
+-- GOMEMLIMIT
+- soft limit: runtime tries not to exceed
+- lowers effective GOGC under memory pressure
+- must-have in k8s/docker against OOMKill
+
+-- Phases
+- Mark setup (short STW) — write barrier, roots
+- Mark (concurrent) — object graph + mutator assist
+- Mark termination (short STW) — new heap goal
+- Sweep (concurrent) — unmarked spans → allocator
+
+-- Practice
+- container: GOMEMLIMIT ≈ 80–90% limit
+- pprof heap + GC metrics on RSS growth

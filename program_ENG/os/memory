@@ -1,5 +1,33 @@
--- Memory by performance is divided into:
-- registers - 4 - 8 bytes
-- cache (L1,L2,L3) 1kb - 64kb 
-- RAM - 4gb - 32gb and more
-- hard disk - 500gb - 2tb and more 
+--- Memory hierarchy
+- memory is hierarchical by speed and cost: closer to CPU — faster and smaller
+- OS goal: keep hot data in fast levels, cold — on disk
+
+-- Levels (top to bottom)
+-- Registers
+- units of bytes, latency ~1 CPU cycle
+- hold operands of the current instruction
+
+-- Cache L1 / L2 / L3
+- L1: per-core, KB, fastest
+- L2: per-core, larger than L1
+- L3: shared across cores, MB
+- cache miss → access next level / RAM
+
+-- RAM (main memory)
+- GB, latency ~100ns
+- volatile — empty after reboot
+- virtual memory: process sees VA, OS+MMU → PA
+
+-- Secondary storage (SSD/HDD)
+- hundreds of GB–TB, latency ms (HDD) / μs (SSD)
+- persistent; page/swap when RAM is scarce
+
+-- Virtual memory basics
+- page / frame — unit of VA→PA mapping
+- page fault — page not in RAM → OS loads it
+- TLB — cache of VA→PA translations
+
+-- Flashcard
+- register → cache → RAM → disk
+- faster = more expensive = smaller
+- VA ≠ PA; MMU + page tables

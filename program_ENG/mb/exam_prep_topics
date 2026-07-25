@@ -1,5 +1,5 @@
 --- Exam topics (message brokers)
-- see notes in mb
+- see conspects in mb
 
 --- Delivery semantics
 - at most once, at least once, exactly once
@@ -11,10 +11,11 @@
 - page cache, retention, pros/cons
 - routing vs Rabbit
 
---- Kafka: topic, partition
+--- Kafka: topic, partition, replication
 - compact vs log, replica
-- leader/follower partition, order within partition
-- choosing partition count (idea)
+- leader/follower, ISR, RF
+- acks 0/1/all, min.insync.replicas
+- broker failure, under-replicated partitions
 
 --- Kafka: message, producer, consumer
 - key/value, serialization
@@ -23,8 +24,9 @@
 - read_committed / read_uncommitted
 
 --- Kafka: batch, schema
-- batch, compression, entire batch fails
-- Schema Registry, Avro/Protobuf/JSON
+- batch, compression, whole batch fail
+- Schema Registry, Avro vs JSON vs Protobuf
+- backward / forward / full compatibility
 
 --- RabbitMQ
 - classic vs quorum queue, mirroring

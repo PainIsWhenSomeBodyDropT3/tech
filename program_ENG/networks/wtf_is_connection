@@ -1,4 +1,27 @@
--- What does "with connection establishment" mean
-- this means that all our transmitted data over network will ALWAYS go through same
-route, from establishment moment to termination moment. Most often this can be found
-by searching for connectionId
+--- What "connection-oriented" means
+- connection-oriented: before data — a setup phase, at the end — teardown
+- state on both sides: sequence numbers, buffers, timers
+
+-- Myth vs reality of the route
+- "always the same packet path" — NOT a TCP guarantee
+- IP routing is dynamic: packets of one TCP flow may take different paths
+- connection = logical end-to-end state (4-tuple), not a fixed cable
+
+-- 4-tuple (usually)
+- src IP, src port, dst IP, dst port
+- (+ protocol) identifies a connection on the host
+- connectionId in app/proxy — convenient label on top
+
+-- Connection-oriented (TCP)
+- handshake → data with ACK/retransmit → FIN/RST
+- reliability, ordering, congestion control — on connection state
+
+-- Connectionless (UDP)
+- no setup; each datagram stands alone
+- a "session" if needed — at the application level
+
+-- Where else "connection" appears
+- HTTP/1.1 keep-alive — TCP connection reuse
+- TLS session ≠ TCP connection (may resume)
+- DB connection pool — app-level + TCP underneath
+- LB sticky session — affinity to a backend, not "one route on the internet"

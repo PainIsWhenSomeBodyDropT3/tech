@@ -1,1 +1,13 @@
- 
+--- Unit tests
+- tests of one piece of code (function, method, class) in isolation
+- dependencies (DB, network, other services) — mock/fake/stub
+
+-- Why
+- fast feedback during development
+- catch regressions in business logic / edge cases
+- cheap: seconds for hundreds of tests
+
+-- What we test
+- pure functions, domain logic, validators
+- error paths, boundary values
+- NOT: real DB, HTTP, filesystem (that's integration)

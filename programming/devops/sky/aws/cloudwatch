@@ -1,0 +1,71 @@
+--- AWS CloudWatch
+- мониторинг и observability-сервис AWS: метрики, логи, алерты, dashboards
+- собирает данные с AWS-сервисов и custom приложений
+
+-- Зачем
+- видеть health инфраструктуры и приложений
+- алертить до того как пользователи заметят
+- хранить и искать логи (CloudWatch Logs)
+- автоматические actions через alarms (SNS, Auto Scaling, Lambda)
+
+-- Компоненты
+-- Metrics
+- time-series данные (CPU, latency, custom counters)
+- namespace / metric name / dimensions (InstanceId, FunctionName, etc.)
+- стандартные метрики AWS + PutMetricData для custom
+- retention: 15 мес max для старых datapoints (агрегация по времени)
+
+-- Logs
+- log groups / log streams
+- ingestion из Lambda, ECS, EC2 (CloudWatch Agent), VPC Flow Logs, etc.
+- Logs Insights — SQL-like запросы по логам
+- subscription filters → Lambda/Kinesis/Firehose
+
+-- Alarms
+- порог по метрике (CPU > 80% N минут)
+- actions: SNS, Auto Scaling, EC2 recover, Systems Manager
+- composite alarms — комбинация нескольких
+
+-- Dashboards
+- визуализация метрик, widgets
+
+-- CloudWatch Agent
+- ставится на EC2/on-prem
+- собирает системные метрики (disk, mem) и файловые логи → отправляет в CW
+
+-- CloudWatch vs CloudTrail
+-- CloudWatch
+- operational monitoring: метрики, логи, алерты, performance
+- «что происходит с ресурсом прямо сейчас»
+
+-- CloudTrail
+- audit trail API-вызовов AWS (кто, когда, что сделал через AWS API)
+- compliance, security forensics
+- «кто создал/удалил инстанс, изменил IAM policy»
+
+-- Альтернативы / дополнения
+- см. vs/cloudwatch_vs_prometheus_grafana_elk
+- Datadog, New Relic
+- X-Ray — distributed tracing (отдельный сервис, часто вместе с CW)
+
+-- Плюсы
+- нативная интеграция с AWS без доп. агента для многих сервисов
+- alarms + auto actions из коробки
+- Logs Insights удобен для ad-hoc поиска
+
+-- Минусы
+- дорого на больших объёмах логов и custom metrics
+- retention и cardinality limits
+- dashboards/alerts менее мощные чем Grafana для сложных кейсов
+
+-- Подводные камни
+- default metrics с задержкой (EC2 basic — 5 min без detailed monitoring)
+- log ingestion cost взлетает если логировать всё подряд
+- alarm на average может скрывать spikes — смотреть p99 отдельно
+
+-- Настройка (типичный flow)
+- включить detailed monitoring где нужно
+- CloudWatch Agent на EC2 → config (metrics + log paths)
+- создать log group, retention policy
+- metric filter на log group → custom metric → alarm → SNS
+- dashboard для on-call

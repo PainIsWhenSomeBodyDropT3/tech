@@ -1,18 +1,36 @@
---- k8s arch
--- master node 
-- kubectl(api server) - serves for interaction with the cluster
-- scheduler - responsible for distributing pods across nodes based on resources and load
-- controller manager - runs controllers that monitor cluster state
-and perform various tasks (for example, replication controller ensures that the number of pods in the cluster matches the specified number)
-- cloud controller manager - runs controllers that monitor cloud state (
-for example, aws cloud controller monitors instance state in aws)
-- etcd - distributed key-value store where cluster configuration is stored
+--- Kubernetes architecture
+- control plane (master) + worker nodes; declarative desired state → controllers reconcile
+- API — the only control point for the cluster
 
--- worker node 
-- kubelet - for interaction with master node, receiving commands from it
-- kube-proxy - for pod network interaction
-- container runtime - container execution environment (for example, docker)
-- pods - minimal deployment unit in k8s, inside which one or more containers can be run
+-- Control plane (master)
+-- kube-apiserver
+- cluster front: authn/authz, admission, CRUD of objects
+- kubectl / controllers / kubelet talk here (not "directly to etcd")
 
--- GC
-- just garbage collector
+-- etcd
+- distributed KV: source of truth for config and state
+- without etcd backup — no cluster after losing control plane data
+
+-- scheduler
+- picks node for Pod by resources, affinity, taints/tolerations
+
+-- controller-manager
+- Replication/Deployment/Job/Node… controllers keep actual ≈ desired
+- cloud-controller-manager — cloud integrations (LB, nodes, routes)
+
+-- Worker node
+-- kubelet
+- node agent: pulls PodSpecs from API, manages runtime, reports status
+
+-- kube-proxy
+- programs Service network rules (iptables/IPVS/nft); not "all of CNI"
+
+-- container runtime
+- containerd/CRI-O (Docker as runtime deprecated in k8s); CRI interface
+
+-- Pod
+- minimal schedulable unit: 1+ containers, shared net/IPC/volumes
+
+-- GC / cleanup
+- kubelet/container GC: images, exited containers; etcd doesn't clean "logic" itself
+- Failed/Succeeded Pods, ReplicaSets — TTL policies / deploy history

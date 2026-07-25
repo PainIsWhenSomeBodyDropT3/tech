@@ -1,0 +1,61 @@
+--- AWS Cognito
+- managed-сервис аутентификации/авторизации для web и mobile
+- хранит пользователей, выдаёт JWT (id/access/refresh tokens)
+- интеграция с API Gateway, ALB, Lambda, SAML/OIDC провайдерами
+
+-- Зачем
+- не писать свой auth с нуля (signup, login, MFA, password reset)
+- federated login (Google, Facebook, corporate IdP)
+- масштабируемый user pool без своей БД пользователей
+
+-- Где применяется
+- SPA/mobile → Cognito User Pool → JWT → backend/API Gateway
+- B2B: SAML/OIDC federation через Identity Pool или User Pool
+- guest/unauthenticated доступ через Identity Pool (временные AWS credentials)
+
+-- User Pool vs Identity Pool
+-- User Pool
+- каталог пользователей + auth flows (SRP, password, MFA)
+- выдаёт JWT для приложения
+
+-- Identity Pool (Federated Identities)
+- обменивает внешний identity (Cognito User Pool, Google, etc.) на временные AWS credentials
+- нужен когда приложению напрямую нужен доступ к S3/DynamoDB с IAM-ролями
+
+-- Формы аутентификации
+- username/password (SRP — пароль не летит plaintext)
+- MFA: SMS, TOTP (authenticator app)
+- social / SAML / OIDC federation
+- passwordless (magic link / OTP — зависит от конфигурации)
+- custom auth flows через Lambda triggers
+
+-- Lambda triggers (типичные)
+- Pre sign-up, Post confirmation, Pre authentication, Custom message
+- позволяют кастомизировать регистрацию, валидацию, письма
+
+-- Плюсы
+- managed, масштабируется сам
+- готовые SDK (Amplify и др.)
+- MFA, compliance hooks из коробки
+
+-- Минусы
+- vendor lock-in AWS
+- кастомные auth flows через Lambda — криво и сложно отлаживать
+- лимиты и pricing на MAU
+- миграция пользователей с хешами паролей — боль
+
+-- vs custom auth
+- см. vs/cognito_vs_custom_auth
+- Cognito = identity/tokens; бизнес-профиль обычно в своей БД по `sub`
+
+-- Подводные камни
+- путаница User Pool vs Identity Pool — частая ошибка на экзамене
+- JWT надо валидировать на backend (issuer, audience, expiry), не доверять слепо
+- refresh token rotation и logout — продумать заранее
+- email/SMS delivery зависит от SES/SNS настройки
+
+-- Настройка (в общих чертах)
+- создать User Pool → app client (без secret для SPA)
+- настроить callback/logout URLs, OAuth scopes (openid, email, profile)
+- подключить IdP (Google/SAML) при federation
+- API Gateway authorizer или ALB authenticate-cognito для защиты API

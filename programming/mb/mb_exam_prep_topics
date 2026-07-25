@@ -11,10 +11,11 @@
 - page cache, retention, плюсы/минусы
 - маршрутизация vs Rabbit
 
---- Kafka: topic, partition
+--- Kafka: topic, partition, replication
 - compact vs log, реплика
-- leader/follower partition, порядок внутри партиции
-- выбор числа партиций (идея)
+- leader/follower, ISR, RF
+- acks 0/1/all, min.insync.replicas
+- падение брокера, under-replicated partitions
 
 --- Kafka: message, producer, consumer
 - key/value, сериализация
@@ -24,7 +25,8 @@
 
 --- Kafka: batch, schema
 - batch, сжатие, fail всего batch
-- Schema Registry, Avro/Protobuf/JSON
+- Schema Registry, Avro vs JSON vs Protobuf
+- backward / forward / full compatibility
 
 --- RabbitMQ
 - classic vs quorum queue, зеркалирование

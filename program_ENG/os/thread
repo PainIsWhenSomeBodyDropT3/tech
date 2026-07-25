@@ -1,11 +1,32 @@
--- Thread 
-- smallest execution unit that can be scheduled by OS kernel
-- fixed stack size
-- system call needed for context switching between threads
-- common address space available to them within one process
+--- Thread
+- smallest scheduling unit in the kernel (OS thread)
+- inside a process: shared address space + FD + heap
 
--- Each thread has
-- registers
-- stack
-- state
-- priority 
+-- Per-thread state
+- registers (including PC/SP)
+- own stack (usually fixed size)
+- thread-local storage (TLS)
+- priority / affinity / state (running, blocked…)
+
+-- Shared in the process
+- heap, globals, code, open files
+- → synchronization needed for concurrent writes
+
+-- Context switch
+- save regs/stack pointer of thread A → load B
+- OS thread switch = syscall/kernel path (more expensive than user-level)
+- cache/TLB effects — hidden cost
+
+-- Models
+-- 1:1 (NPTL / modern Linux)
+- user pthread ↔ kernel task
+
+-- M:N
+- many user threads on fewer OS threads (Go runtime, green threads)
+- own scheduler in userspace
+
+-- Risks
+- data race on shared mutable state
+- deadlock / livelock / starvation
+- stack overflow (small stack + deep recursion)
+- too many threads → memory + scheduling overhead

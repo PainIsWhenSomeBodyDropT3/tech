@@ -1,10 +1,51 @@
--- Design microservices
-- Узнать функциональные и нефункциональные требования
-- Принципы проектирования микросервисов (DDD approach)
-- Выбор базы данных для каждого сервиса и критерии выбора
-- Механизм взаимодействия между сервисами - синхронный(rest, gRPC, graphql, websocket),
-асинхронный(любой message broker - но нужно пояснить за выбор)
-- Проектирование API эндпоинтов для каждого сервиса(тут плотное пересечение с пунктом выше, но тут уже разрабатывается тело запроса\ответа)
-- Проектирование схемы БД (тут можно добавить про выбор индексов, создание mat view, шардирование, репликации, batch processing и тд)
-- Выбор архитектурного стиля внутри микросервисов
-- Выбор технологий\библиотек\framework в микросервисе
+--- Design microservices
+- чеклист проектирования сервиса до кода
+- цель: границы, данные, контракты, стек — осознанно, не «нарезали Controllers»
+
+-- Зачем
+- избежать distributed monolith
+- заранее закрыть non-functional (latency, consistency, scale)
+
+-- Чеклист
+-- Требования
+- функциональные: что делает сервис
+- нефункциональные: RPS, latency SLO, availability, compliance
+
+-- Границы (DDD)
+- bounded context / business capability
+- что внутри aggregate, что наружу через API/events
+- не резать по слоям (все «repositories» в один сервис)
+
+-- Данные
+- своя БД на сервис (Database per service)
+- критерии выбора: SQL vs NoSQL, consistency, query patterns
+- репликация, шардирование, индексы, mat views — если нужно scale
+
+-- Взаимодействие
+- sync: REST, gRPC, GraphQL, WebSocket — когда нужен ответ сейчас
+- async: Kafka/Rabbit/NATS/SQS — decouple, fan-out, buffer
+- объяснить выбор брокера (ordering, throughput, semantics)
+
+-- API
+- контракт request/response, versioning, idempotency
+- ошибки, timeouts, retries с точки зрения клиента
+
+-- Внутренняя архитектура
+- layered / hexagonal / modular monolith внутри сервиса
+- CQRS/ES — только если оправдано
+
+-- Стек
+- язык, framework, libs — команда + ops constraints
+- observability: metrics, logs, traces с day one
+
+-- Плюсы подхода
+- меньше сюрпризов на проде
+- явные tradeoffs до реализации
+
+-- Минусы
+- upfront analysis занимает время
+- over-design для маленького CRUD
+
+-- Подводные камни
+- shared DB между сервисами «на время»
+- слишком мелкие сервисы (nanoservice hell)

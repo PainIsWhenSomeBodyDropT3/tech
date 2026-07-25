@@ -1,7 +1,50 @@
--- Column database
-- columns and rows are transposed - i.e. physically in memory values of one column are located nearby
-- fast queries on SUM, AVG, COUNT - because they are all stored in one row
-- data compression capability
-- fast aggregation and filtering
-- very resource-intensive queries on multiple fields (like Select age,name,field1,field2 from some_table)
+--- Column DB (columnar storage)
+- values of one column sit contiguous on disk/in blocks
+- rows are "transposed" vs row-oriented (Postgres/InnoDB)
+- foundation of ClickHouse, Redshift, BigQuery, Snowflake storage
 
+-- Why
+- analytics reads few columns from wide tables
+- same data type together → excellent compression (RLE, dictionary, delta)
+- vector CPU instructions / SIMD on columns
+
+-- Row vs Column
+-- Row store
+- full row together → fast OLTP point get / UPDATE
+- SELECT * cheap per row, scanning all columns expensive for analytics
+
+-- Column store
+- SUM(price), filter by date — read 1–2 columns
+- reconstructing full row from many columns is more expensive
+
+-- What speeds up
+- aggregations, GROUP BY, filters on several metrics
+- compression ratio → less I/O
+- late materialization in engines
+
+-- What slows down
+- SELECT of many columns / SELECT *
+- frequent point UPDATE of one row
+- transactional row-level workloads
+
+-- Pros
+- I/O and compression win on OLAP
+- scaling scan queries
+- cheaper to store historical facts
+
+-- Cons
+- update-in-place inconvenient (often mark + rewrite / merge)
+- point lookups worse than row store without extra indexes/order key
+- wide projection expensive
+
+-- Pitfalls
+- "columnar = always faster" — no, for OLTP often slower
+- wrong sort/order key kills the benefit
+- too many tiny pieces (parts) — metadata overhead
+- JSON as a "dump" without typed columns
+
+-- Practice in ClickHouse
+- select columns explicitly in SELECT
+- ORDER BY for filters and GROUP BY
+- LowCardinality / proper types for compression
+- don't drag 200 columns "just in case" into every query

@@ -1,0 +1,47 @@
+--- K8s Probes (health checks)
+- kubelet periodically hits a container endpoint/command
+- result affects pod restart and traffic routing
+
+-- Liveness probe
+- «is the process alive»
+- fail → kubelet restarts the container
+- use when the app can hang (deadlock) but the process is still alive
+
+-- Readiness probe
+- «ready to accept traffic»
+- fail → pod is removed from Service endpoints (no traffic)
+- container is NOT restarted
+- use at startup (cache warmup, migrations), temporary DB unavailability
+
+-- Startup probe
+- for slow-starting apps (Java, heavy init)
+- until startup succeeds — liveness/readiness are not checked
+- fail on startup → restart
+- solves the problem when liveness kills the pod before init finishes
+
+-- When to use which
+- startup — if init > a few seconds, otherwise liveness will kill the pod too early
+- readiness — always for stateful deps (DB, broker unavailable → don't send traffic)
+- liveness — only if you know a restart will help; otherwise flapping
+
+-- Probe types
+- httpGet (path, port, headers)
+- tcpSocket (port open)
+- exec (command in container)
+- grpc (K8s 1.24+) — gRPC health checking protocol
+
+-- Parameters
+- initialDelaySeconds — pause before the first check
+- periodSeconds — interval
+- timeoutSeconds — timeout of one check
+- failureThreshold — how many consecutive fails before action
+- successThreshold — for readiness (usually 1)
+
+-- Pitfalls
+- liveness on the same endpoint as readiness — dangerous (DB down → restart won't help, only flapping)
+- too aggressive failureThreshold=1 + short period → false restarts
+
+-- Setup (example logic)
+- /health/live — process is alive only (liveness)
+- /health/ready — DB, cache, migrations done (readiness)
+- startup: tcpSocket:8080 or httpGet with large failureThreshold * period

@@ -1,0 +1,58 @@
+--- Hexagonal architecture (Ports & Adapters)
+- architecture where business logic is isolated from infrastructure
+- core (domain/application) doesn't know about HTTP, SQL, Kafka — only interfaces (ports)
+- adapters implement ports for specific technologies
+
+-- Why
+- test domain without DB/HTTP (mock adapters)
+- swap infrastructure (Postgres → Mongo) without rewriting logic
+- clear boundaries — fits well with DDD (domain in the center)
+
+-- Structure
+-- Domain (core)
+- entities, value objects, domain services
+- pure business logic, zero infrastructure imports
+
+-- Ports (interfaces)
+- inbound (driving): API handlers call use cases (ApplicationService.CreateOrder)
+- outbound (driven): OrderRepository, PaymentGateway, EventPublisher — interfaces
+
+-- Adapters
+- inbound: REST controller, gRPC, CLI, message consumer → calls port
+- outbound: PostgresOrderRepository, StripeClient, KafkaProducer → implements port
+
+-- Relation to DDD layers
+- Domain layer = hexagon center
+- Application layer = use cases + orchestration, also inside
+- Infrastructure = adapters (DB, HTTP, messaging)
+- Presentation = inbound adapters
+- dependency rule: arrows only inward (infra → app → domain)
+
+-- Pros
+- testability, swap infrastructure
+- explicit bounded context boundaries
+- onboarding: «all logic is here, DB is there»
+
+-- Cons
+- more boilerplate (interfaces, DTO ↔ domain mappers)
+- overkill for CRUD
+- easy to turn into «anemic domain + fat adapters»
+
+-- Pitfalls
+- too many ports for every little thing — YAGNI
+- confusing with layered architecture (layers ≠ ports)
+
+-- Code layout (typical)
+```
+/domain — entities, VO
+/application — use cases
+/ports — interfaces (in + out)
+/adapters/in/http
+/adapters/out/postgres
+/adapters/out/kafka
+```
+
+-- When to apply
+- complex domain, many integrations
+- long-lived product with stack changes
+- microservice with a clear bounded context

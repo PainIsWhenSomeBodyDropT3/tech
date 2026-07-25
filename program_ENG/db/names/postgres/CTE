@@ -1,21 +1,45 @@
---- CTE (common table expression)
-- temporary result set within SQL query
-- simplifies reading + possible to use multiple times within one query
-- possible to make recursive queries
+--- CTE (Common Table Expression)
+- named temporary result inside one SQL query (WITH … AS (…))
+- readability: splits complex SQL into steps; can reference multiple times
+- recursion support (WITH RECURSIVE) — trees, graphs, hierarchies
 
---- types
--- materialized
-- first CTE is executed in query and CTE result is substituted into each call
-- this is good because we save on executing same query (because result is already calculated)
-- this is bad because result is already calculated and query optimizer cannot embed filters and selection inside already
-existing result
+-- Why
+- replace nested subqueries with readable blocks
+- describe intermediate set once and use in JOIN/WHERE
+- recursive parent→child walk without procedural code
 
--- NOT materialized
-- works as regular subquery
-- time cost for general query optimization
-- no problems with filters as in materialized - i.e. if there are, after embedding CTE into query, various joins, where - then
-query optimizer will smartly distribute what data is needed for selection
+-- MATERIALIZED vs NOT MATERIALIZED (PG)
+-- MATERIALIZED
+- CTE runs once, result is "frozen" and substituted
+- pro: no repeated recalculation of the same thing
+- con: optimizer does not push outer filters/joins into CTE (predicate pushdown worse)
 
---- How CTE helps with join problem in sharding
-- we can initially make materialized + selection from sharded table by certain criteria
-and as result we initially have filtered data that we can join
+-- NOT MATERIALIZED (inline)
+- like a subquery: optimizer sees the whole tree and can rewrite
+- pro: outer WHERE/JOIN can narrow the CTE
+- con: if CTE is expensive and referenced many times — may recompute
+
+-- CTE and sharding / heavy JOIN
+- can MATERIALIZED + early filter of sharded table by key
+- then JOIN on a narrow set — less data shuffled between shards/nodes
+- not a silver bullet: planner and statistics still matter
+
+-- Pros
+- readable pipeline in one statement
+- recursion, window + CTE combos convenient for analytics
+- in PG 12+ control MATERIALIZED/NOT MATERIALIZED
+
+-- Cons
+- blind MATERIALIZED kills pushdown
+- recursion without cycle protection = hang / OOM
+- CTE ≠ temp table: no indexes, lives only in the query
+
+-- Pitfalls
+- thinking CTE is always "cached" — depends on MATERIALIZED and PG version
+- huge CTE in memory without LIMIT
+- confusing CTE with VIEW (VIEW — schema object, CTE — query scope)
+
+-- Practice
+- WITH x AS NOT MATERIALIZED (…) when outer filters needed
+- WITH x AS MATERIALIZED (…) when expensive CTE and many references
+- EXPLAIN (ANALYZE, BUFFERS) — check you didn't materialize excess

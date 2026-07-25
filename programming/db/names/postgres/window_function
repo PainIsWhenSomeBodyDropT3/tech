@@ -1,29 +1,48 @@
--- windows functions 
-- основной прикол в том, что они сохраняют результат выполнения как набор строк
-- в отличие от functions (агрегатных функций), окон-функции не сворачивают данные
-- OVER - для определния окна данных над которыми будет выполняться функция
+--- Window functions (оконные функции)
+- считают агрегаты/ранги по «окну» строк, не сворачивая результат в одну строку на группу
+- отличие от GROUP BY: строки остаются; рядом появляется вычисляемая колонка
+- OVER (…) задаёт окно: PARTITION / ORDER / frame
+
+-- Зачем
+- running totals, скользящие средние, rank внутри категории
+- сравнить строку с предыдущей (LAG/LEAD) без self-join ада
+- top-N per group без сложных подзапросов
 
 -- Параметры окна
-- PARTITION BY: Разделяет набор данных на группы (разделы), аналогично GROUP BY.
-- ORDER BY: Определяет порядок строк внутри каждого раздела.
-- ROWS или RANGE: Определяет физическое или логическое окно строк вокруг текущей строки.
+- PARTITION BY — «группы» как GROUP BY, но строки не схлопываются
+- ORDER BY — порядок внутри partition (критичен для rank/lag/frame)
+- ROWS — физические N строк вокруг текущей
+- RANGE — логический диапазон по значению ORDER BY (осторожно с дубликатами ключа)
+- GROUPS — по группам равных значений ORDER BY (SQL:2011 / новые PG)
 
--- SUM(), AVG(), COUNT() как окон-функции: Вычисляют агрегатные значения без сворачивания строк
-- пример с просто SUM 
-SELECT
-    department,
-    SUM(salary) AS total_salary
-FROM
-    employees
-GROUP BY
-    department;
-- тут что бы показать доп инфу об employ - ее нужно добавить в GROUP BY
-- пример с оконной функцией
-SELECT
-    employee_id,
-    employee_name,
-    department,
-    salary,
-    SUM(salary) OVER (PARTITION BY department) AS total_department_salary
-FROM
-    employees;
+-- Типы функций
+- агрегатные как оконные: SUM/AVG/COUNT OVER (…)
+- ranking: ROW_NUMBER, RANK, DENSE_RANK, NTILE
+- value: LAG, LEAD, FIRST_VALUE, LAST_VALUE, NTH_VALUE
+
+-- Пример: GROUP BY vs window
+-- GROUP BY
+SELECT department, SUM(salary) AS total_salary
+FROM employees GROUP BY department;
+-- чтобы показать employee_name — придётся тащить в GROUP BY или подзапрос
+
+-- Window
+SELECT employee_id, employee_name, department, salary,
+       SUM(salary) OVER (PARTITION BY department) AS total_department_salary
+FROM employees;
+-- каждая строка сотрудника + сумма отдела рядом
+
+-- Плюсы
+- выразительные аналитические запросы в одном SELECT
+- часто быстрее/чище self-join + correlated subquery
+- удобно для отчётов и ETL transform
+
+-- Минусы
+- неправильный frame → неочевидные LAST_VALUE
+- тяжёлые окна на огромных partition без фильтра
+- ORDER BY в OVER без индекса → sort cost
+
+-- Практика
+- явно писать frame: ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+- для top-N: ROW_NUMBER() … QUALIFY / внешний WHERE rn <= N
+- EXPLAIN: смотреть WindowAgg + Sort

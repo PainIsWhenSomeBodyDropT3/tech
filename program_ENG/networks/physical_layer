@@ -1,5 +1,27 @@
--- Physical layer
-- task is to transmit\receive 0 1
-- possible to transmit via copper wire, fiber optic, satellite, laser, radio waves
-- protocols: SONET (global network), ADSL (local network), Ethernet (cable), Bluetooth (waves), WiFi (waves)
+--- Physical layer (OSI L1)
+- task: transmit/receive bits (0/1) over the medium
+- no notion of "packet" / "IP" — only signals, encoding, medium
 
+-- Transmission medium
+- copper (twisted pair, coaxial)
+- fiber optic (single/multi-mode)
+- radio / Wi-Fi / Bluetooth / cellular
+- satellite, laser (free-space optics)
+
+-- What L1 decides
+- voltage/light levels, modulation, clocking
+- connectors, cable categories (Cat5e/Cat6…)
+- raw bit rate, duplex (half/full)
+
+-- Example technologies / L1-ish "protocols"
+- Ethernet PHY (electrical/optical layer)
+- Wi-Fi radio (802.11 PHY)
+- Bluetooth radio
+- ADSL/VDSL modem line
+- SONET/SDH (optical carrier networks)
+- USB / PCIe PHY (local buses — analogy)
+
+-- Boundary with data link (L2)
+- L1: bits over wire/air
+- L2: frames, MAC addresses, CRC (Ethernet frame)
+- "Ethernet" often means L1+L2 together

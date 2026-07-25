@@ -1,10 +1,47 @@
--- Метрики
-- полезная инфа, опираясь на которую можно наблюдать за поведением системы
--- Собираем
-- CPU
-- RAM
-- DISK I/O
-- Network
-- errors
-- Latency(response time; tracing)
-- используя exporters - стату с БД, mes brokers, google analytics
+--- Метрики
+- числовые измерения поведения системы во времени
+- основа мониторинга, алертов, capacity planning
+
+-- Зачем
+- видеть деградацию до жалоб пользователей
+- SLI/SLO: latency, error rate, saturation
+- post-incident: что сломалось и когда
+
+-- Что собираем
+- CPU, RAM, disk I/O, network
+- latency (p50/p95/p99), throughput (RPS)
+- errors (5xx, app exceptions)
+- business: orders/min, checkout success rate
+- deps: DB connections, broker lag, cache hit ratio
+- tracing — latency по span'ам (связан с metrics через exemplars)
+
+-- Как собираем
+- exporters / agents (node_exporter, mysqld_exporter, CloudWatch Agent)
+- app instrumentation (Prometheus client, OpenTelemetry)
+- pull (Prometheus scrape) vs push (Pushgateway, CW PutMetricData)
+
+-- Типы метрик
+- counter — только растёт (requests_total)
+- gauge — вверх/вниз (queue_depth, goroutines)
+- histogram / summary — распределение latency
+
+-- Плюсы
+- количественные решения, не «кажется медленно»
+- алерты и auto-scaling на цифрах
+
+-- Минусы
+- cardinality explosion (labels на user_id)
+- шум без правильных SLI
+- cost хранения (CW, TSDB)
+
+-- Подводные камни
+- average скрывает spikes — смотреть percentiles
+- нет RED/USE метода → дыры в observability
+- метрики без владельца и runbook
+- путать метрики с логами и traces
+
+-- Практика
+- RED: Rate, Errors, Duration на каждый сервис
+- USE: Utilization, Saturation, Errors на ресурсы
+- алерты на SLO burn, не на каждый CPU spike
+- dashboards: golden signals + drill-down

@@ -1,5 +1,35 @@
---- Message
-- Основное содержимое сообщения (до 256 КБ).
-- Metadata: Дополнительные атрибуты (ключ-значение) для описания сообщения.
-- Message ID: Уникальный идентификатор, присваиваемый SQS.
-- любой формат данных(нет валидациооной схемы)
+--- SQS Message
+- единица данных в очереди: body + metadata + системные поля SQS
+- формат body свободный (JSON/bytes/string) — схемы валидации нет
+
+-- Body
+- основное содержимое до 256 KB (вместе с attributes в лимит запроса)
+- любой формат: JSON, protobuf, plain text
+- для больших данных: S3 object + ссылка/ключ в body (claim check)
+
+-- Message attributes
+- key-value metadata (String / Number / Binary)
+- удобно для фильтрации, routing без парсинга body
+- не путать с message system attributes (ApproximateReceiveCount и т.д.)
+
+-- Системные идентификаторы
+-- MessageId
+- уникальный id, который присваивает SQS при успешной отправке
+- для трейсинга / логов producer
+
+-- ReceiptHandle
+- токен для DeleteMessage / ChangeMessageVisibility
+- меняется при каждом receive — старый handle инвалиден
+
+-- FIFO-specific
+- MessageGroupId — группа упорядочивания
+- MessageDeduplicationId — дедуп (или content-based hash body)
+
+-- Плюсы модели
+- простота: нет schema enforcement → быстрый старт
+- attributes отделяют transport metadata от payload
+
+-- Минусы
+- нет валидации → breaking changes ломают consumers молча
+- 256 KB — жесткий потолок без S3 pattern
+- бинарные/сжатые body усложняют отладку в консоли

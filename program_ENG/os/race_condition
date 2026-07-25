@@ -1,13 +1,35 @@
---- Race condition (data race; race condition; data racing)
-- when 2 or more threads work in parallel with one resource and result depends on thread execution order
+--- Race condition / data race
+- result depends on the execution order of concurrent threads
+- data race (strict): concurrent write+write or write+read without sync → UB (C/C++/Go race detector)
 
---- To prevent data race use:
-- mutex 
-- atomic
-- Monitor
-- Futex (linux)
--- all these safe resource access mechanisms use
-- TSL (test set lock) - uses active waiting (spinlock); at hardware level
-- EXCG (exchange) - uses active waiting (spinlock); at hardware level
-- CAS (compare and swap) - lock-free, but there's chance to get error and then need to retry operation
+-- When it appears
+- shared mutable state without synchronization
+- check-then-act: if (!exists) create — two threads both create
+- init once without Once/call_once
 
+-- Example
+- counter++ is not atomic: read-modify-write races apart
+- map write without mutex in Go → panic / corruption
+
+-- How to prevent
+-- Mutex / RWMutex
+- exclusive critical section
+
+-- Atomic / CAS
+- for simple counters and flags
+
+-- Channels / message passing
+- share memory by communicating (Go style)
+
+-- Immutable / copy-on-write
+- no shared writes
+
+-- Hardware primitives under the hood
+- TSL / test-and-set — spinlock building block
+- XCHG — atomic exchange
+- CAS — compare-and-swap without an "object lock" at API level
+
+-- Detection
+- ThreadSanitizer (C/C++), go test -race
+- stress tests under load
+- code review: who owns the write?

@@ -1,4 +1,55 @@
--- Compaction 
-- process of merging several SSTables into new SSTable (happens asynchronously)
-- to reduce number of SSTables and replace outdated rows
-- speeds up reading in the end
+--- Compaction (Cassandra)
+- background merge of several SSTables into new ones
+- removes stale row versions / tombstones
+- reduces file count → speeds up reads
+
+-- Why
+- LSM: writes are cheap but spawn SSTables
+- without compaction read amplification grows (many files per key)
+- frees disk from overwritten/deleted data
+
+-- What happens
+1. candidate SSTables selected (strategy)
+2. merge by partition/clustering key
+3. new SSTable(s) written
+4. old ones marked and deleted after
+5. tombstones live until gc_grace_seconds expires
+
+-- Strategies (main)
+-- SizeTiered (STCS)
+- merges SSTables of similar size
+- default-ish historically, write-heavy ok
+- read amplification can be high
+
+-- Leveled (LCS)
+- fixed-size levels, less overlap
+- better for read-heavy / update-heavy
+- more write amplification / disk I/O
+
+-- TimeWindow (TWCS)
+- for time-series: time windows
+- ideal when data is append-mostly and TTL
+
+-- UCS (Unified) — modern versions
+- unified strategy with tunable balance
+
+-- Pros
+- controls SSTable count
+- reclaims space, cleans tombstones (after grace)
+- improves p99 reads
+
+-- Cons
+- CPU + disk bandwidth during merge
+- write amplification (data rewritten)
+- compaction lag → disk full risk
+
+-- Pitfalls
+- gc_grace_seconds too small → resurrected deletes (zombie)
+- wrong strategy for workload (TWCS on hot updates)
+- disk < 50% free — compaction can stall
+- throttle too hard → forever backlog
+
+-- Tuning
+- pick strategy for access pattern
+- monitor pending tasks, disk usage, SSTable count per table
+- concurrent_compactors and throughput limits deliberately

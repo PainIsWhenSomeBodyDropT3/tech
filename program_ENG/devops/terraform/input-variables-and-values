@@ -1,8 +1,38 @@
---- variabls.tf (or any other name where all used variables will be listed)
-- store variables, their description and default value
-- so-called input variables
+--- Terraform input variables and values
+- input variables — parameter declarations (what can be passed)
+- input values — concrete values at plan/apply
 
---- terraform.tfvars (or any other name, but will need to explicitly specify it)
-- so-called input values (can be set manually in file, or possible not to create this file and specify them through console)
-- stores initialized variables
-- possible to store non-sensitive data
+-- Why
+- parameterize env (dev/stage/prod) without HCL copy-paste
+- reuse modules; separate contract from data
+
+-- variables.tf (name is conventional)
+- variable "name" { type, description, default, sensitive, validation }
+- these are input variables — root/module interface
+- without default and without value → prompt or error in CI
+
+-- terraform.tfvars / *.auto.tfvars
+- input values: name = "value"
+- terraform.tfvars and *.auto.tfvars — auto-load
+- other file: -var-file=prod.tfvars
+- secrets not in git (TF_VAR_*, CI secrets, Vault, SSM)
+
+-- Value sources (simplified)
+- -var / -var-file → TF_VAR_* → tfvars/auto → default → prompt
+
+-- Types
+- string, number, bool, list, set, map, object, tuple
+- any — avoid in public modules
+
+-- Validation / sensitive
+- validation { condition, error_message }
+- sensitive = true hides in UI/logs, but not from state
+
+-- Module inputs
+- module "x" { source = "..." var = ... }
+- outputs of another module → inputs of current
+
+-- Setup
+- declare variable (type + description + default?)
+- env/*.tfvars + TF_VAR_* for secrets
+- terraform plan -var-file=env/prod.tfvars

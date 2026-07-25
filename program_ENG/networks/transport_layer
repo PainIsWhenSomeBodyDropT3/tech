@@ -1,28 +1,31 @@
---- Transport layer
-- bridge between programs in user space and network layer - provides simple interface
-for application programs in exchange for network layer complexity
+--- Transport layer (OSI L4 / TCP-IP Transport)
+- bridge between the application (sockets) and the network layer (IP)
+- gives processes ports, multiplexing and (optionally) reliability
+- end-to-end: logic between hosts, not hop-by-hop like L3 routing
 
---- tasks 
-- packet compression
-- header reuse
-- data flow control
-- error detection
-- connection establishment\termination
+-- Why
+- many applications on one IP → ports
+- hide IP fragmentation/routing behind a simple send/recv API
+- choose the tradeoff: speed (UDP) vs reliability (TCP)
 
---- Protocols 
--- UDP 
-- no connection
-- no guarantee
-- no err check
-- fast & simple
-- structure - source port, dest port, length, checksum
+-- Layer tasks
+- multiplexing (src/dst port)
+- (TCP) connection setup/teardown, ordering, retransmits
+- (TCP) flow control (window), congestion control
+- error detection (checksum; for UDP historically optional in IPv4)
+- not "packet compression" as the main role — that is more app/encoding; L4 focus: segments/datagrams
 
--- TCP 
-- connection
-- guarantee
-- err check
-- connection recovery
-- data flow control
-- structure - source port, dest port, sequence number, ack number, header len in 32 bits,
-8 flags, window size (how much data client is ready to receive), checksum, urgent pointer, options
+-- UDP
+- connectionless, datagram
+- no delivery/order/duplicate guarantees
+- minimal header: src port, dst port, length, checksum
+- plus: low latency, simple semantics, good for DNS/QUIC/realtime/media
+- minus: everything yourself (reliability, congestion) in the app
 
+-- TCP
+- connection-oriented, byte stream
+- handshake, seq/ack, retransmit, ordering
+- flow control (window), congestion control (Cubic/BBR…)
+- header: ports, seq, ack, data offset, flags, window, checksum, urgent, options
+- plus: "just works" for most applications
+- minus: head-of-line, handshake RTT, harder for realtime

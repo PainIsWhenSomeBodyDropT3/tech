@@ -1,24 +1,28 @@
---- CDN - content delivery network
-- набор серверов, расположенных в разных географических точках
+--- CDN — Content Delivery Network
+- географически распределённые edge-серверы, кэширующие/проксирующие контент ближе к пользователю
+- цель: latency, offload origin, частично защита
 
--- плюсы
-- кэширование
-- снижение latency
-- разделение нагрузки между CDN узлами(повышает производительность)
-- DDoS защита
+-- Зачем
+- статика (JS/CSS/img/video) с низкой RTT
+- снизить нагрузку на origin
+- поглотить часть всплесков / примитивный DDoS shield у провайдера CDN
+- TLS termination на edge (часто)
 
--- минусы
-- инвалидация кэша
-- доп компонент в архитектуре
+-- Модели
+-- Pull (origin fetch)
+- клиент → edge; cache miss → origin → cache → client
+- удобно для относительно динамического/не заранее залитого
+- риск: stampede на origin при miss; нужен negative caching / request collapsing
 
---- CDN models
+-- Push (preload)
+- контент заранее загружают на CDN (API/upload)
+- классика для релизов статики / больших медиа
+- контроль версий на вас; нет «сюрприза» cold miss (если раскатили)
 
--- pull 
-- для динамического контента
-- клиент запрашивает ресурс у CDN
-- CDN перенаправляет запрос на server
-- кэширует ответ
+-- Что кэшируется
+- Cache-Control / CDN-specific headers (s-maxage, stale-while-revalidate)
+- ключ кэша: URL + иногда Vary (Accept-Encoding, Cookie — осторожно)
+- HTML часто short TTL или bypass; ассеты — long TTL + fingerprint в имени
 
--- push 
-- для статического контента
-- заранее необходимо эту статику закинуть на CDN
+-- Практика / setup
+- Cloudflare/Fastly/CloudFront — выбрать под DNS/WAF/pricing

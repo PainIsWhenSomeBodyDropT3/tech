@@ -1,7 +1,53 @@
--- Transactions 
-- набор операций, которые выполняются либо полностью либо вообще не выполняется
+--- BASE
+- модель consistency для распределённых систем (антипод ACID)
+- Basically Available, Soft state, Eventual consistency
+- типична для NoSQL (Cassandra, DynamoDB, Riak) и AP-систем по CAP
+
+-- Зачем
+- приоритет availability и partition tolerance над strong consistency
+- горизонтальный scale без дорогих distributed locks/2PC
+- tolerates network partitions и node failures
+
+-- Basically Available
+- система отвечает даже при частичных сбоях
+- может вернуть stale / incomplete data вместо ошибки
+- «лучше ответить чем-то, чем timeout»
+
+-- Soft state
+- состояние узла может меняться без новых client writes
+- из-за async replication / anti-entropy / gossip
+- нет гарантии «прочитал = актуально навсегда»
+
+-- Eventual Consistency
+- без новых updates все реплики сойдутся к одному значению
+- время сходимости зависит от replication, repair, network
+- conflict resolution: LWW, vector clocks, CRDT, application merge
+
+-- BASE vs ACID
+-- ACID
+- strong consistency, isolation, rollback
+- OLTP, money, inventory
 
 -- BASE
-- Basically Available - система всегда доступна
-- Soft state - данные в системе распространяются асинхронно и поэтому нет гарантии прочесть актуальные данные
-- Eventual Consistency - система станет согласованной в какой-то момент времени, если не будет новых операций(create,update,delete)
+- eventual / tunable consistency
+- feeds, counters, session cache, IoT, social
+
+-- Tunable consistency (пример Cassandra)
+- ONE / QUORUM / ALL на read и write
+- можно приблизиться к «почти ACID» ценой latency/availability
+
+-- Плюсы
+- высокая доступность и scale-out
+- проще шардировать без global locks
+- дешевле latency на write path
+
+-- Минусы
+- сложная семантика для разработчика
+- stale reads, lost updates без правильного conflict handling
+- сложнее инварианты («деньги не уйдут в минус»)
+
+-- Подводные камни
+- «eventual» ≠ «скоро» — при partition может быть долго
+- read-your-writes не дан бесплатно
+- путать BASE с «нет consistency» — consistency есть, но отложенная
+- бизнес-правила в app layer вместо DB constraints

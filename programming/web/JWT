@@ -1,28 +1,48 @@
---- JWT
-- JSON Web Token
-- для аутентификации пользователя
-- иногда можно вместо сессии использовать
+--- JWT — JSON Web Token
+- компактный токен: header.payload.signature (обычно JWS)
+- часто для stateless auth: клиент носит claims, сервер проверяет подпись
 
---- Структура
--- header
-- alg — алгоритм формирования подписи
-- type - просто значение = JWT
+-- Зачем
+- API/mobile без серверной session store (горизонтальный scale)
+- передача identity между сервисами (иногда short-lived internal JWT)
+- OAuth2 access token часто в форме JWT (не обязательно)
 
--- payload
-- просто наши данные, любые
+-- Структура
+-- Header
+- alg (HS256/RS256/ES256…), typ=JWT
+-- Payload (claims)
+- registered: sub, exp, iat, nbf, iss, aud
+- public/private: роли, tenant_id — любые, но держать минимально
+-- Signature
+- MAC/подпись от header+payload + secret/private key
+- base64url(header).base64url(payload).base64url(sig)
 
--- signature
-- подпись, которая формируется на основе header + payload + secret_key
+-- Проверка
+- проверить alg (не принять alg=none), подпись, exp/nbf, iss/aud
+- HS* — shared secret; RS*/ES* — public key на ресурс-серверах
 
---- Как выглядит JWT
--- xxxxx.yyyyy.zzzzz
-- xxxxx — закодированный заголовок(in base64)
-- yyyyy — закодированная полезная нагрузка(in base64)
-- zzzzz — подпись(signature) header.alg(xxxxx + yyyyy + secret_key)
+-- Плюсы
+- самодостаточный: меньше lookup сессии на каждый запрос
+- удобен для микросервисов с JWKS
+- компактный для HTTP header
 
--- плюсы
-- компактен
-- расширяем
+-- Минусы
+- logout/revoke до exp сложен (нужен blacklist/version/short TTL)
+- большой payload → раздутые запросы
+- секрет/ключ утечёт — можно ковать токены до ротации
+- claims видны (base64 ≠ шифрование; для секретов — JWE)
 
--- минусы
-- нужно писать свою реализацию для времени жизни токена
+-- Подводные камни
+- хранить JWT в localStorage → XSS крадёт токен
+- длинный TTL «на месяц» без revoke
+- принимать alg из header без whitelist
+- класть PII/пароли в payload
+
+-- vs Session cookie
+- session: сервер хранит состояние, revoke лёгок, sticky/store нужен
+- JWT: scale проще, revoke труднее, размер на клиенте
+
+-- Практика / setup
+- access: 5–15 min; refresh: httpOnly Secure SameSite cookie + rotation
+- RS256 + JWKS; ротация ключей
+- минимальные claims; authorization всё равно на сервере

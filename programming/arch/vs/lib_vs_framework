@@ -1,3 +1,39 @@
---- Библиотека vs Framework 
--- IOC - inversion of control
-- код библиотеки используем мы; а framework использует наш код 
+--- Библиотека vs Framework
+- библиотека — ты вызываешь её код
+- framework — он вызывает твой код (Inversion of Control)
+
+-- IoC (Inversion of Control)
+- контроль потока у framework: lifecycle, routing, DI
+- библиотека: ты сам решаешь когда и что вызвать
+
+-- Библиотека
+- узкая задача: json, crypto, HTTP client
+- подключаешь в свой код, легко заменить
+- примеры: lodash, requests, encoding/json
+
+-- Framework
+- задаёт структуру приложения (конвенции, папки, lifecycle)
+- DI container, middleware pipeline, config
+- примеры: Spring, Django, NestJS, Gin+wire patterns
+
+-- Плюсы библиотеки
+- гибкость, меньше lock-in
+- проще тестировать изоляцию
+
+-- Минусы библиотеки
+- сам собираешь архитектуру
+- легко получить зоопарк libs
+
+-- Плюсы framework
+- скорость старта, best practices из коробки
+- единый стиль в команде
+
+-- Минусы framework
+- vendor/framework lock-in
+- magic (annotations, reflection) — сложнее debug
+- апгрейд major — боль
+
+-- Подводные камни
+- «тонкий framework» vs «толстая библиотека» — граница размыта
+- писать свой framework вместо libs — overengineering
+- борьба с framework вместо работы с ним

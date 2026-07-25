@@ -1,9 +1,32 @@
--- pod 
-- минимальная единица в k8s, состоит из контейнеров(обычно 1), которые работают вместе
-- так же сам кубер контролирует состояние пода - запуская на нем свой контейнер
-- minreadySeconds -  это время которое под должен находиться в состоянии "Ready",
-прежде чем он будет считаться доступным для обработки трафика
-- progressDeadlineSeconds - это максимальное время, в течение которого Deployment должен сделать прогресс при обновлении.
-- liveness - определяет жив ли контейнер
-- readiness - определяет готов ли контейнер принимать трафик
-- startup probe - определяет запущен ли процесс внутри контейнера
+--- Pod
+- минимальная deployable единица в Kubernetes
+- 1+ контейнеров, разделяющих network namespace и volumes
+- обычно 1 app-контейнер (+ sidecar: proxy, log shipper)
+
+-- Зачем
+- atomic scheduling unit: вместе живут, вместе умирают на одной node
+- localhost между контейнерами одного pod
+- shared volumes для обмена данными
+
+-- Жизненный цикл
+- Pending → Running → Succeeded/Failed
+- restartPolicy: Always | OnFailure | Never
+
+-- Ключевые поля
+- containers / initContainers / ephemeralContainers
+- resources.requests/limits → QoS
+- probes: liveness, readiness, startup (см. probes)
+- volumes, env, securityContext
+- nodeSelector / affinity / tolerations / priorityClassName
+
+-- Init containers
+- последовательно до main containers
+- для миграций, wait-for-deps, setup permissions
+
+-- Не создавай bare pod в проде
+- нет self-heal при смерти node
+- используй Deployment / StatefulSet / DaemonSet / Job
+
+-- Практика
+- 1 процесс = 1 container = 1 ответственность
+- sidecar только когда реально нужен (mesh, logs)

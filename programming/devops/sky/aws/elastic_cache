@@ -1,6 +1,25 @@
---- Elastic cache
-- тоже самое как rds управляет sql базами, только эта штука управляет Redis или memcached
-- автомаштабирование
-- автоматические бэкапы
-- встроенный мониторинг
-- вертикальное и горизонтальное маштабировние
+--- Amazon ElastiCache
+- managed in-memory cache/store: Redis или Memcached
+- аналог «RDS для SQL», только для Redis/Memcached в AWS
+- ускоряет чтение, session, rate-limit, pub/sub (Redis)
+
+-- Зачем
+- снизить нагрузку на primary DB (cache-aside / read-through)
+- низкая latency для hot keys
+- Redis: структуры данных, locks, streams; Memcached: простой KV
+
+-- Redis vs Memcached (в ElastiCache)
+-- Redis
+- persistence (AOF/RDB опции), replication, cluster mode
+- rich data types, pub/sub, Lua, transactions
+- чаще default выбор
+
+-- Memcached
+- простой distributed cache, multithreaded
+- нет rich features Redis; проще горизонтально шардить объекты
+
+-- Возможности managed
+- patching, monitoring (CloudWatch), backups (Redis snapshots)
+- vertical scale (node type) + horizontal (shards / replicas)
+- Multi-AZ / failover для Redis replication groups
+- encryption in-transit / at-rest, AUTH / IAM (зависит от engine version)

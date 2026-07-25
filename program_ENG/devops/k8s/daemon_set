@@ -1,4 +1,29 @@
--- daemon set 
-- running pods on each node
-- more like an infrastructure component - i.e. for log collection, monitoring, prometheus itself
-creates its daemon sets for collecting stats
+--- DaemonSet
+- guarantees one (or N) pod on each matching node
+- when a node is added — automatically creates a pod; when removed — removes it
+
+-- Why
+- node-level agents: log collector, metrics (node-exporter), CNI, storage daemon, security agent
+- not for app replicas — for infrastructure on every machine
+
+-- Key fields
+- selector + template (like Deployment)
+- updateStrategy: RollingUpdate | OnDelete
+- maxUnavailable / maxSurge (RollingUpdate)
+- nodeSelector / affinity / tolerations — which nodes to place on
+
+-- Scheduling
+- by default on all nodes (respecting taints)
+- control-plane: needs toleration for master taint
+- can restrict with affinity (linux only, worker pool only)
+
+-- DaemonSet vs Deployment
+- Deployment: N replicas, scheduler picks nodes
+- DaemonSet: 1 per node (or per matching node), not "scale replicas"
+
+-- Pros
+- auto-covers new nodes
+- ideal for observability/security agents
+
+-- Cons
+- RollingUpdate across all nodes can be slow

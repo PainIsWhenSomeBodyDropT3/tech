@@ -1,12 +1,31 @@
--- PV 
-- persistent storage (SSD, HDD)
-- possible to create manually, or possible through Storage class
-- has field specifying volume
+--- PV, PVC, StorageClass
+- PV — a chunk of storage in the cluster (disk, NFS, cloud volume)
+- PVC — app request "give me X Gi with these properties"
+- StorageClass — "how to dynamically create a PV" (provisioner + params)
 
--- PVC 
-- storage request
-- in request we specify required memory amount
+-- Why
+- separate app from disk details (EBS type, zone, iops)
+- dynamic provision instead of manual PVs
 
--- Storage class 
-- dynamic PV creation
-- request for PV still goes through PVC
+-- Binding
+- static: admin created PV → PVC binds by capacity/accessModes/class
+- dynamic: PVC references StorageClass → provisioner creates PV
+
+-- Access modes
+- RWO — ReadWriteOnce (one node) — typical cloud disk
+- ROX — ReadOnlyMany
+- RWX — ReadWriteMany (NFS, EFS, CephFS) — many nodes/pods
+
+-- Reclaim policy (PV)
+- Retain — after delete PVC the disk remains (manual cleanup)
+- Delete — delete volume in cloud
+- Recycle — deprecated
+
+-- StatefulSet
+- volumeClaimTemplates → own PVC per pod-0, pod-1…
+
+-- Setup
+- create StorageClass (or take cloud default)
+- PVC: storageClassName, accessModes, resources.requests.storage
+- mount PVC in pod.spec.volumes / volumeMounts
+- for DBs: RWO + Retain or explicit backups

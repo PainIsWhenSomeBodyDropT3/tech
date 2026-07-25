@@ -1,22 +1,47 @@
--- Function
-- тип тож самое что и процедуры, ток могут использоватся в sql запросах +
-они также возвращать значение умеют
+--- Functions в PostgreSQL / SQL
+- подпрограмма, возвращающая значение (scalar / set / table); вызывается из SQL-выражений
+- в отличие от PROCEDURE: есть RETURN; можно в SELECT/WHERE/JOIN; другая модель транзакций
 
--- types
-- встроенные - UPPER(), LOWER(), GETDATE(), SUM(), AVG(), COUNT(), MAX(), MIN(), ISNULL(), COALESCE(), CONVERT(), CAST()
-- пользовательские - создаются пользователем
-- табличные - возвращают результирующую таблицу
+-- Зачем
+- инкапсуляция повторяющейся логики рядом с данными
+- форматирование, валидация, вычисляемые поля
+- ограничение доступа: GRANT EXECUTE без прямого SELECT на таблицы (security definer — осторожно)
 
--- когда использовать
-- инкапсуляция пвторяющейся логики
-- форматирование данных
-- огранничение доступа к данным
+-- Типы
+- встроенные: UPPER/LOWER, COALESCE, CAST/CONVERT, агрегаты SUM/AVG/COUNT/MAX/MIN
+- пользовательские (UDF): SQL / PL/pgSQL / PL/Python и др.
+- скалярные — одно значение
+- set-returning (RETURNS SETOF / TABLE) — «табличные»
+- оконные — отдельная история (OVER), не путать с обычными UDF
+- IMMUTABLE / STABLE / VOLATILE — подсказка оптимизатору (кэш/индексы expression)
 
--- плюсы
-- улучшение читаемости
-- повышение производительности за счет предварительной компиляции
+-- CREATE (идея)
+- CREATE FUNCTION f(x int) RETURNS int LANGUAGE sql AS $$ SELECT x + 1 $$;
+- PL/pgSQL: переменные, IF, LOOP, EXCEPTION
 
--- минусы
+-- Function vs Procedure (PG)
+- FUNCTION: return value; в выражениях; до PG11 не мог делать COMMIT внутри
+- PROCEDURE: CALL; может COMMIT/ROLLBACK внутри (PG11+)
+- оба живут в БД → vendor lock-in
+
+-- Плюсы
+- читаемость SQL; переиспользование между клиентами
+- для IMMUTABLE — expression indexes
+- security barrier / RLS-хелперы
+
+-- Минусы
+- отладка сложнее app-кода
+- бизнес-логика в БД → сложнее эволюция и CI
+- плохие VOLATILE в WHERE убивают оптимизации
 - зависимость от СУБД
-- сложность при отладке
-- сложность при расширении\измении бизнес логики
+
+-- Подводные камни
+- SECURITY DEFINER без фиксации search_path → privilege escalation
+- пометить VOLATILE как IMMUTABLE → неверный кэш/индекс
+- тяжёлая функция на каждую строку огромного SELECT
+- дублировать ту же логику в app и в БД
+
+-- Практика
+- чистые вычисления → IMMUTABLE; читают таблицы → STABLE
+- толстую бизнес-логику держать в app; в БД — constraints + тонкие helpers
+- тестировать SQL-функции миграциями + integration tests

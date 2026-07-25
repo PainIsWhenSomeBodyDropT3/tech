@@ -1,12 +1,27 @@
---- Compare-And-Swap (CAS)
-- atomic operation for implementing lock-free synchronization 
-allows guaranteeing that variable value will change only if it corresponds to expected value.
--- Algorithm
-- thread reads current counter value and saves it in oldValue
-- calculates newValue = oldValue + 1.
-- calls CAS(counter, oldValue, newValue).
-- success: If counter hasn't changed since reading (counter == oldValue), CAS sets counter = newValue.
-- failure: If another thread changed counter, CAS doesn't update value, and thread retries.
--- Disadvantages
-- works only with one variable
-- failures can happen often if many threads
+--- CAS (Compare-And-Swap)
+- atomic CPU operation: "if value == expected → replace with new"
+- foundation of lock-free / optimistic concurrency
+- in HW: CMPXCHG (x86), LL/SC (ARM) and analogues
+
+-- Algorithm (typical retry loop)
+- read current → old
+- compute new from old
+- CAS(addr, old, new)
+- success → done
+- fail → another thread got there first → retry
+
+-- Example: increment counter
+- old = load(counter)
+- CAS(counter, old, old+1) until success
+- no mutex over the whole critical section
+
+-- Properties
+- atomicity of one memory cell (usually word/pointer-sized)
+- does not block the thread in the kernel sense (but may spin-retry)
+- ABA problem: A→B→A — CAS "succeeds", logic is broken
+
+-- Where used
+- lock-free queues, stacks
+- atomic counters, flags
+- mutex implementation internally (flag + wait queue)
+- sync/atomic, java.util.concurrent.atomic

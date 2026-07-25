@@ -1,7 +1,37 @@
---- Consumer strategy
-- Pull
--- Политика:
-- После обработки потребитель должен явно удалить сообщение.
-- Если сообщение не удалено до истечения Visibility Timeout, оно снова становится видимым.
--- Группы потребителей:
-- Не поддерживаются. Все потребители работают независимо, и одно сообщение может быть обработано несколькими, если не удалено вовремя.
+--- SQS Consumer
+- consumer: ReceiveMessage → обработка → DeleteMessage
+
+-- Зачем
+- concurrency, backoff, идемпотентность
+- Visibility Timeout = lease на сообщение
+- без delete сообщение вернётся → повтор
+
+-- Pull flow
+1. ReceiveMessage (long polling)
+2. обработать идемпотентно
+3. DeleteMessage по актуальному ReceiptHandle
+4. crash до delete → снова visible после timeout
+
+-- Visibility Timeout
+- скрывает сообщение от других receives
+- слишком короткий → параллельные дубли
+- слишком длинный → медленный retry
+- ChangeMessageVisibility — heartbeat для долгих jobs
+
+-- Competing consumers
+- несколько workers на одну очередь — scale-out
+- дубль возможен: timeout, failed delete, standard semantics
+
+-- Идемпотентность
+- обязательна (at-least-once)
+- ключ: бизнес-id / MessageId + unique в DB
+
+-- Подводные камни
+- delete до успеха → silent loss
+- non-idempotent + retries → double write/charge
+- short polling → empty receives и $$$
+
+-- Настройка
+- IAM: Receive/Delete/ChangeVisibility/GetQueueAttributes
+- WaitTimeSeconds=20, batch receive
+- visibility ≈ p99 + buffer; alarm AgeOfOldest + DLQ depth

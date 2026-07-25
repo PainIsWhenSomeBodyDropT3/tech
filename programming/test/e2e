@@ -1,0 +1,54 @@
+--- E2E (end-to-end) tests
+- проверяют полный сценарий пользователя через систему as-is
+- UI/API → gateway → сервисы → БД/broker — реальный (или staging-like) стек
+
+-- Зачем
+- confidence что «заказ оформляется» целиком работает
+- ловят баги на стыках сервисов, auth, routing
+
+-- Что тестируем
+- critical paths: login, checkout, payment happy path
+- smoke после деплоя
+- НЕ каждый edge case (дорого) — edge в unit/integration
+
+-- vs Unit / Integration
+- e2e: весь путь, медленно, хрупко
+- integration: внутри сервиса + deps
+- unit: изолированная логика
+
+-- Плюсы
+- максимальная близость к прод поведению
+- ловят «всё собрали неправильно»
+
+-- Минусы
+- самые медленные и дорогие
+- flaky (тайминги, eventual consistency, UI selectors)
+- сложно дебажить (много слоёв)
+
+-- Подводные камни
+- тестировать всё через e2e — пирамида вверх ногами
+- нестабильные селекторы UI
+- shared staging без изоляции данных
+- ждать async без явных poll/retry → flaky
+
+-- Где в CI/CD
+- после успешного deploy на staging (или ephemeral preview env)
+- НЕ вместо unit/integration на каждый PR как единственный gate — слишком медленно/flaky
+- типично: PR → unit (+ integration) → merge → deploy stage → e2e → (manual/auto) promote prod
+- smoke e2e — сразу после prod deploy (короткий happy path)
+- полный e2e suite — staging / nightly / pre-release
+
+-- Как запускаются в CI
+1. env уже поднят: staging / docker-compose full stack / k8s preview
+2. job получает base URL, test user credentials, seed
+3. runner: Playwright / Cypress / Newman / REST client suite
+4. при fail — артефакты (video, screenshot, trace, logs сервисов)
+5. gate: красный e2e на stage блокирует promote в prod
+
+-- Как проходит сам тест (типичный сценарий)
+1. Arrange: открыть UI/API клиента, залогиниться (или получить token), чистые/изолированные test data
+2. Act: полный user flow — клики/запросы через gateway → несколько сервисов
+3. Assert: UI показывает успех + (опционально) проверить через API/БД итоговое состояние
+4. Cleanup: удалить созданные сущности / уникальный tenant id на прогон
+- пример: login → add to cart → checkout → «order confirmed» + order id виден в /orders
+- async шаги: явный poll/wait по статусу, не sleep(5) вслепую

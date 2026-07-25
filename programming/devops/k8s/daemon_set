@@ -1,4 +1,29 @@
--- daemon set 
-- запуск подов на каждой ноде
-- больше как инфраструктурный компонент - т.е. для сборки логов, мониторинга, тот же самый prometious
-создает свои daemon set для сбора статы
+--- DaemonSet
+- гарантирует по одному (или N) pod на каждой подходящей node
+- при добавлении node — автоматически создаёт pod; при удалении — убирает
+
+-- Зачем
+- node-level агенты: log collector, metrics (node-exporter), CNI, storage daemon, security agent
+- не для app-реплик — для инфраструктуры на каждой машине
+
+-- Ключевые поля
+- selector + template (как у Deployment)
+- updateStrategy: RollingUpdate | OnDelete
+- maxUnavailable / maxSurge (RollingUpdate)
+- nodeSelector / affinity / tolerations — на какие nodes ставить
+
+-- Scheduling
+- по умолчанию на все nodes (с учётом taints)
+- control-plane: нужен toleration на master taint
+- можно ограничить affinity (только linux, только worker pool)
+
+-- DaemonSet vs Deployment
+- Deployment: N replicas, scheduler выбирает nodes
+- DaemonSet: 1 per node (или per matching node), не «scale replicas»
+
+-- Плюсы
+- автопокрытие новых nodes
+- идеально для observability/security agents
+
+-- Минусы
+- RollingUpdate всех nodes может быть долгим

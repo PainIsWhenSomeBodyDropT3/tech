@@ -1,20 +1,46 @@
--- Cassandra 
-- wide column database
-- OLTP
-- BASE
-- uses CQL (Cassandra query language) somewhat similar to SQL
-- no Join, no Triggers, no FK
-- instead of transactions LWT (light weight transaction)
-- fast writes
+--- Cassandra — wide-column NoSQL
+- distributed OLTP-oriented DB (AP/BASE per CAP)
+- CQL language ≈ SQL in syntax, but different model (no JOIN/FK/triggers)
+- design from queries (query-first), not from normalization
 
--- Fast writes because
-- writes quickly to commit log and in parallel to memtable
-- no complex indexes that need to be updated after CUD operations
-- configurable eventual consistency (ONE, QUORUM)
-- SSTable immutability (during write new SSTables are always formed)
-- during write only new row versions are created, old versions are later cleaned during compaction
+-- Data model
+- keyspace → table → partition key (+ clustering columns)
+- wide-row: many cells under one partition key
+- primary key defines both uniqueness and physical placement (hash partition)
 
--- Reading stages
-- check value in row cache, then in key cache (to understand where key is located)
-- check memtable
-- find out which SSTables need to be accessed to get data
+-- Consistency / transactions
+- BASE + tunable consistency: ONE / LOCAL_ONE / QUORUM / ALL on R and W
+- no classic multi-row ACID; LWT (lightweight transactions) = Paxos on partition
+- LWT is expensive — only for rare critical paths (unique username)
+
+-- Why fast writes
+- append to commit log + write to memtable (memory)
+- SSTable immutable: write = new file, not update-in-place
+- no heavy secondary indexes on every write (secondary — separate pain)
+- old versions cleaned by compaction
+
+-- Read path (simplified)
+- row cache → key cache (where key is in SSTable)
+- memtable
+- bloom filter / index summary → needed SSTable → merge by timestamp
+
+-- Pros
+- linear scale-out, high write throughput
+- multi-DC replication out of the box
+- tunable consistency for SLA
+
+-- Cons
+- no JOIN → denormalization and duplication
+- hot partitions (one partition key for the whole world)
+- secondary indexes / ALLOW FILTERING — antipatterns
+- repair / compaction / tombstones need ops
+
+-- Pitfalls
+- design "like SQL" with FK → failure
+- tombstones from DELETE/TTL kill read latency
+- LWT everywhere = lose Cassandra advantages
+
+-- Setup / practice
+- RF=3, LOCAL_QUORUM in multi-AZ
+- partition key with good cardinality; avoid unbounded wide rows
+- monitor pending compaction, tombstone warnings, read latency

@@ -1,13 +1,48 @@
---- Engines
-- движки базы clickhouse
-- определяют как физически хранятся и обрабатываются данные
+--- Engines (ClickHouse)
+- table engine = как данные хранятся, мержатся, реплицируются
+- выбор движка определяет durability, скорость, use-case
+- главный прод-выбор: семейство MergeTree
 
---- Types
--- merge_tree 
-- хранятся данные как part с возможнотью merge данных и индексации по ключу сортировки
--- Log
-- данные записываются построчно в файл без сортировок и индексов
+-- Зачем
+- один SQL-интерфейс, разные физические модели
+- отладить «почему медленно / нет репликации» = сначала engine
+
+-- MergeTree family (основа)
+- parts на диске, background merges
+- PARTITION BY, ORDER BY, PRIMARY KEY (sparse index), TTL
+- варианты: Replacing / Summing / Aggregating / Collapsing / VersionedCollapsing
+- Replicated* + Keeper — HA репликация
+
+-- Log family
+- TinyLog / StripeLog / Log
+- простые файлы без тяжёлых индексов/мержей
+- мелкие таблицы, временные данные, не для большого прод analytics
+
 -- Memory
-- хранит данные в RAM
--- External
-- позволяет читать\записывать данные во внешние источники(kafka, S3, from url, HDFS)
+- данные только в RAM
+- быстро, но volatile; ограничения по размеру
+- кэш/тесты/эфемерные агрегаты
+
+-- Special / Integration
+-- Distributed
+- прокси-таблица: шардирует INSERT/SELECT по кластеру
+- сама данные не хранит (или не как primary store)
+
+-- Buffer
+- буфер в RAM перед flush в целевую таблицу
+- сглаживает мелкие inserts (осторожно с потерей при crash)
+
+-- Kafka / RabbitMQ / S3 / HDFS / MySQL / PostgreSQL / JDBC
+- читать/писать внешние системы как таблицы
+- ETL и streaming ingest
+
+-- Dictionary
+- in-memory key-value для JOIN/обогащения (часто с external source)
+
+-- Когда какой
+-- MergeTree / ReplicatedMergeTree — default прод
+-- Log — маленькие справочники / throwaway
+-- Memory — эфемерное
+-- Kafka engine — ingest pipeline
+-- Distributed — поверх шардов
+

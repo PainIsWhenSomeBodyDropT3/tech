@@ -1,23 +1,32 @@
---- Semantics
--- at most once 
-- message will be sent 1 time, but can be lost
-- implementation simplicity 
-- low latency
-- no delivery guarantee
-- suitable for scenarios where message loss is not critical - logs, metrics, statistics
+--- Delivery semantics
+- contract of "how many times and with what risks" a message may be delivered
+- end-to-end semantics = broker + producer + consumer + side-effects together
+- marketing "exactly-once" often = "once in a narrow scope"
 
--- at least once 
-- message will be sent multiple times on failures and won't be lost
-- delivery guarantee
-- risk of duplicates (will be multiple identical records in broker)
-- need deduplication on client side (temp table where message ids are stored)
+-- at most once
+- ≤1 attempt; message may be lost
+- simplicity, low latency, minimal coordination
+- no hard delivery guarantee
+- ok for logs/metrics/telemetry where gaps are tolerable
 
--- exactly once 
-- message is delivered 1 time without duplicates and losses
-- idempotency key on producer side (i.e. each message has its own key)
-- transaction.id on producer side (in config) - allows transaction controller on broker side
-to make decision about commit\abort for incoming data
-- high latency
-- excellent, but resource-intensive
-- complex synchronization mechanisms, acknowledgments (ack-packets) and state management
-- for financial transactions
+-- at least once
+- on failures there will be retries → duplicates possible, no loss (if retries fix it)
+- need idempotency / dedup on consumer (id in store, upsert, unique key)
+- most common practical choice for business events and task queues
+
+-- exactly once
+- processing effect exactly once: no loss and no double side-effects
+- usually: idempotent producer + transactional outbox / broker tx + idempotent consumer
+- in Kafka: idempotent producer, transactional.id, read_committed, EOS API
+- expensive in latency/complexity; ack/state sync is heavy
+- critical for money/billing — and still verify transaction boundaries
+
+-- How it "assembles" in practice
+- producer retries without idempotency → dupes in broker
+- consumer commit before side-effect → effect lost; after without dedup → effect dupes
+- DLQ/retry without idempotency key → poison multiplies
+
+-- Pros of choosing the "right" semantics
+- at-most: speed and simplicity
+- at-least + idempotency: realistic reliable default
+- exactly: strong invariants where error cost is high

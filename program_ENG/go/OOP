@@ -1,19 +1,26 @@
---- OOP in go
+--- OOP in Go
+- "objectness" without classes and classic inheritance
+- encapsulation + composition + polymorphism via interfaces
+
 -- Encapsulation
-- Access to fields and methods is controlled by visibility
-capital letter — public, lowercase — private.
+- visibility by identifier case: Foo exported, foo — package only
+- no private per-type like in Java; boundary — package
+- struct fields hidden by package; outside — methods/constructors
 
 -- Composition instead of inheritance
-- Inheritance is replaced by embedding, when one structure includes another, inheriting its fields and methods.
+- embedding: type S struct { T }; T methods promoted onto S (promotion)
+- this is not an is-a hierarchy; more has-a + delegation
+- method name conflict on double embed — explicit choice
 
--- Polymorphism through interfaces
-- Interfaces define set of methods that type should implement.
-If type corresponds to interface, it automatically satisfies it — this is similar to duck typing.
+-- Polymorphism
+- interfaces + implicit implementation (duck typing)
+- one concrete — many interfaces without "implements" list
+- generics (Go 1.18+) — separate parametric polymorphism
 
 -- Constructors
-- No built-in constructors, but by tradition functions like NewType() are created for structure initialization.
+- no special ctor syntax; convention: NewT(…) (*T, error)
 
--- Why no inheritance
-- Confusing class hierarchies
-- Problems with method overriding
-- Structure rigidity: Changing base class can break entire hierarchy.
+-- Practice
+- package = design unit
+- small types; behavior via methods with pointer/value receiver deliberately
+- tests via interfaces at the consumer

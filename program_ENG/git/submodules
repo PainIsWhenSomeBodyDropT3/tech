@@ -1,15 +1,67 @@
 -- git submodules
-- allow including independent repositories in main project, while each submodule remains independent repository
-- parent repository has reference to submodule commit
+- let you include independent repositories in the main project, while each submodule remains its own repository
+- parent repository holds a reference to the submodule commit
 - .gitmodules file (in the parent repo) lists all submodules along with their URLs and local paths.
-- each submodule has its own .git (therefore all operations are available for it like with regular git)
+- each submodule has its own .git (so all ordinary git operations are available for it)
+
+-- Submodule vs Subtree vs Vendoring
+-- Submodule
+- parent stores pointer to submodule commit
+- submodule = separate repo, separate history
+- clone parent does not pull submodule automatically
+
+-- Subtree
+- code of another repo is merged into parent tree (prefix folder)
+- simpler for consumers (ordinary clone)
+- history can be messy on updates
+
+-- Vendoring (go mod vendor, npm copy)
+- copy of dependency in repo, without git link
+- simpler CI, but manual update
+
+-- Module management
+- git submodule add <url> path — add
+- git submodule deinit -f path && git rm path — remove
+- .gitmodules: path, url, branch (optional)
+- parent commit pins submodule SHA — reproducible builds
+
+-- Working with submodules
+-- clone
+- git clone --recurse-submodules
+- or: git submodule init && git submodule update
+
+-- pull/update
+- git submodule update --remote — take latest commit of tracked branch
+- or cd submodule && git pull, then commit pointer in parent
+
+-- commit flow
+- changes in submodule: cd sub → commit → push submodule repo
+- in parent: git add submodule_path → commit (new SHA pointer)
+- two commits in two repos — often forget parent
+
+-- detached HEAD
+- submodule checkout at specific commit (not branch)
+- normal for parent pointer, but new commits in submodule → detached
+- fix: cd submodule && git checkout main && pull
+
+-- merge conflicts
+- conflict in parent when two branches updated submodule to different SHA
+- resolve: pick needed SHA, cd submodule && git checkout <sha>
+- don't merge .git/modules manually
+
+-- typical problems
+- forgot submodule update after pull parent
+- CI without --recurse-submodules → empty folder
+- parent on another branch → different submodule SHA
+- developer committed in submodule but not parent pointer
 
 -- pros
-- convenient reuse (though again easier to use some package manager like pip, npm, go mod)
-- precise understanding of submodule version, because there's reference to commit
+- convenient reuse (though again easier to use a package manager like pip, npm, go mod)
+- exact understanding of submodule version, because there is a commit reference
 
--- cons 
-- additional moment when copying parent module, because need git clone --recurse-submodules,
-or execute git submodule init && git submodule update
-- submodule is not tied to parent branch, i.e. if branch is changed on parent, then 
-there can be already different version of submodule
+-- cons
+- extra step when cloning parent module, need git clone --recurse-submodules,
+or run git submodule init && git submodule update
+- submodule is not tied to parent branch, i.e. if you change branch on parent,
+there may already be another submodule version
+- two-phase commit/push — operational overhead

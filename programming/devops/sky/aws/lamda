@@ -1,24 +1,67 @@
---- Lamda
-- Faas(function as service), который запускает код, в ответ на событие
-- выгоднее для задач с низким или непредсказуемым трафиком, коротким временем выполнения и автоматическим масштабированием
+--- AWS Lambda
+- FaaS: код запускается в ответ на событие; pay-per-use
+- выгодна при низком/рваном трафике, коротком runtime, автоскейле без серверов
 
--- ограничения
-- макисмально выполняется 15 мин
-- проблема холодного старта
-- размер кода - до 50 мб в zip
+-- Зачем
+- glue: S3/SQS/API GW/EventBridge → функция
+- быстрые workers без EC2 fleet для bursty jobs
 
--- проблема холодного старта
-- когда приходит событие, тригерится выполнение лямбды, т.е. поднимается контейнер
-- поднятие контейнера - это время(холодный старт)
-- лямбда отработала, но контейнер остается жив еще 5-15мин, чтобы если придут новые запросы, то не пришлось бы
-заново поднимать контейнер
-- лямбды сами скейлятся и каждый новый скейлин - это проблема холодного старта
-- можно настроить, что бы изначально несколько лямбд были в hot start - но это стоит бабок
+-- Ограничения
+- max duration 15 мин
+- package: ~50 MB zip (direct) / больше через S3; image до ~10 GB
+- /tmp, concurrency quotas, ephemeral filesystem
+- cold start при новых execution environments
 
--- стоимость лямбды зависит от
-- времени выполнения
-- памяти
-- cpu
-- количество запросов ( скок раз эту лямбду вызвали)
-- взаимодействует ли с другими сервисами (AWS к примеру)
+-- Cold start
+- первый invoke после простоя → init runtime + код (+ VPC ENI — больнее)
+- после выполнения среда живёт ещё ~минуты (reuse = warm)
+- каждый scale-out = потенциальный cold start
+- Provisioned Concurrency держит hot — платишь постоянно
+
+-- Стоимость
+- requests × GB-seconds (память × время) + data transfer
+- больше memory → больше CPU share (часто ускоряет и дешевеет wall time)
+- интеграции с другими AWS сервисами — отдельные $ и latency
+
+-- Плюсы
+- zero server ops; автоскейл; IAM-native
+- идеально для event-driven и sporadic workloads
+
+-- Минусы
+- 15 мин ceiling; cold start; локальный state эфемерен
+- vendor lock и сложный local parity; лимиты concurrency
+
+-- Deploy в prod через CI/CD
+-- Что деплоим
+- код (zip → S3 / container image → ECR) + конфиг (env, memory, timeout, IAM, triggers)
+- версии (immutable) + aliases (prod/stage указывают на version)
+- infra рядом: Terraform / SAM / Serverless Framework / CDK / CloudFormation
+
+-- Типичный pipeline
+1. PR → lint/test/unit
+2. build artifact: `go build` / esbuild / docker build → zip или image
+3. upload: S3 key versioned или `docker push` в ECR
+4. deploy: update function code + (опционально) infra apply
+5. publish Version → smoke/integration tests
+6. переключить alias `prod` на новую version (или canary)
+7. rollback = alias обратно на предыдущую version
+
+-- Способы выкладки кода
+- zip: CI собирает → S3 → `UpdateFunctionCode` / SAM `sam deploy`
+- container: CI → ECR → Lambda image URI; удобно тяжёлым deps
+- не коммитить «ручной upload из ноутбука» в prod — только pipeline
+
+-- Прод-паттерны
+- alias `prod` + versions — безопасный rollback без redeploy кода
+- CodeDeploy / Lambda weighted alias — canary (10% → 100%)
+- отдельные functions или aliases на stage/prod (не один shared «latest»)
+- secrets: SSM Parameter Store / Secrets Manager, не plain env в git
+- IAM role функции — least privilege, меняется через IaC в том же pipeline
+
+-- Инструменты в CI
+- GitHub Actions / GitLab CI / CodePipeline + CodeBuild
+- `sam build && sam deploy --no-confirm-changeset`
+- Terraform: `aws_lambda_function` + `aws_lambda_alias` + S3/ECR object
+- OIDC в CI → temporary AWS creds (без долгоживущих keys в secrets)
+
 

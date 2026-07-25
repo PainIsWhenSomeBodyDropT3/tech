@@ -1,8 +1,33 @@
--- Mutex vs RWmutex
-- acquired by one thread for read\write; same block for write, but during read block possible to read from multiple goroutines
-- all operations are equal; write has higher priority than read, therefore if there's write lock, then read waits
-(
-if thread calls Lock() for write, new RLock() calls will be blocked.
-Current active readers can finish their work (RLock will wait until Lock() is called), but new readers will wait.
-After writer captures and releases lock, waiting readers can continue work.
-)
+--- Mutex vs RWMutex
+- sync.Mutex — exclusive lock (one owner)
+- sync.RWMutex — shared lock for read, exclusive for write
+- both in sync package; don't copy after first use
+
+-- Mutex
+- Lock / Unlock — any critical section
+- all operations equal: readers also wait for each other
+- simpler and often faster with short critical sections
+- default choice until read-heavy contention is proven
+
+-- RWMutex
+- RLock / RUnlock — many readers in parallel
+- Lock / Unlock — writer exclusively
+- writer preference: if there is a waiting writer, new RLock are blocked
+- current readers finish; then writer; then readers again
+
+-- Write priority (important)
+- thread called Lock() → new RLock() wait
+- active RLock holders finish work
+- after writer Unlock — waiting readers and next writers
+- goal: avoid writer starvation under endless reader stream
+
+-- When Mutex
+- short critical section
+- roughly equal R/W or write-heavy
+- simpler reasoning, fewer surprises
+- map+mutex often ok (see map+mutex_vs_sync.Map)
+
+-- When RWMutex
+- read-mostly, long read sections
+- many cores + real Mutex contention proven by profile
+- otherwise RWMutex can be slower (more complex protocol)

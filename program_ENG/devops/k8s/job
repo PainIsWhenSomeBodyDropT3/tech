@@ -1,12 +1,34 @@
---- Jobs
-- after completion is not deleted automatically and need to clean 
-- ttlSecondsAfterFinished for cleanup
-- backoffLimit - specific number of restarts
-- activeDeadlineSeconds - max working time
+--- Job
+- creates one or more pods, watches until completions are reached
+- for batch: migrations, one-off calculations, indexes, export
 
--- regular Job
-- for performing some work
-- possible to do in parallel and also configure how many times it should execute
+-- Why
+- "run and drive to success" with retry
+- not a long-running service (for services — Deployment)
 
--- Cron Job
-- exactly the same work, only with specific periodicity
+-- Key fields
+- completions — how many successful pods needed
+- parallelism — how many at once
+- backoffLimit — how many fails before Job Failed
+- activeDeadlineSeconds — hard Job deadline
+- ttlSecondsAfterFinished — auto-delete finished Job
+- completionMode: NonIndexed | Indexed
+
+-- restartPolicy (in pod template)
+- Never or OnFailure (Always forbidden for Job)
+- Never: new pod on fail; OnFailure: restart container in the same pod
+
+-- Pattern types
+- one pod until success (completions=1)
+- parallel workers (parallelism=N, completions=N)
+- Indexed Job — each index is its own work shard
+
+-- Job vs CronJob
+- Job — once / triggered
+- CronJob — creates Job on schedule (see cron_job)
+
+-- Setup
+- Job template: restartPolicy Never, backoffLimit 3–6
+- ttlSecondsAfterFinished: 86400
+- resources requests mandatory
+- for scheduling — CronJob on top

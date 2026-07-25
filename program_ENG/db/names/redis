@@ -1,15 +1,53 @@
---- Redis 
-- key-value, noSQL 
-- stores data in RAM, but can also configure dump to disk
-- no indexes
-- no classical transactions (only simplified version using multi)
-- can be configured as pub/sub
-- can be used to manage distributed locks
+--- Redis — in-memory key-value / data structure store
+- NoSQL: key → structure; data in RAM (+ persistence optionally)
+- ultra-low latency; not a relational DB and not a PG replacement "for everything"
 
--- can store within itself
-- key - value
-- list
-- set
-- sorted set
-- hash
-- Streams 
+-- Why
+- cache (cache-aside / write-through)
+- session / rate limit / feature flags
+- queues and streams; pub/sub for fan-out
+- distributed locks (SET NX PX + careful unlock)
+- leaderboards (sorted set), realtime counters
+
+-- Data structures
+- String — blob / counter (INCR)
+- List — queue/stack (LPUSH/BRPOP)
+- Set — unique sets, intersections
+- Sorted Set (ZSET) — score + rank
+- Hash — object by fields (user:1 → {name, email})
+- Stream — append-only log + consumer groups
+- Bitmap / HyperLogLog / Geo — special cases
+
+-- Persistence / durability
+- RDB snapshot — rare, faster restart, can lose minutes
+- AOF — command journal; fsync policies tradeoff durability↔latency
+- replication: async replica; Sentinel / Cluster for HA
+
+-- Transactions / atomicity
+- MULTI/EXEC — command queue, not full isolation like SQL
+- Lua scripts — atomic block on server
+- no classic rollback multi-key ACID across Cluster shards
+
+-- Pros
+- microsecond latency; rich structures
+- simple primitives for cache/locks/queues
+- horizontal scale via Cluster (hash slots)
+
+-- Cons
+- RAM = money; large values kill
+- easy single point of failure without HA
+- data model without schema → key chaos
+- persistence ≠ "like Postgres durability" without tuning
+
+-- Pitfalls
+- KEYS * in prod; huge KEYS/SCAN without limit
+- store critical money only in Redis without disk/replica
+- lock without TTL → deadlock forever
+- hot key on one slot; big key (mega-hash) → latency spikes
+- cache stampede without singleflight/jitter
+
+-- Practice / setup
+- maxmemory + eviction policy (allkeys-lru etc.) deliberately
+- naming: service:entity:id:field; TTL on cache always
+- monitor evicted_keys, blocked_clients, fragmentation
+- for lock: Redlock carefully; often NX+token+Lua is enough

@@ -1,5 +1,36 @@
---- Batch
-- Sending up to 10 messages in one request (total size up to 256 KB).
-- Receiving up to 10 messages per one request.
-- Processing if one message in batch failed to process, behavior depends on settings:
-- Unsuccessful messages can be sent to Dead-Letter Queue (DLQ).
+--- SQS Batch
+- batch API: up to 10 messages per one Send/Receive/Delete request
+- total batch size up to 256 KB
+- lowers latency and cost (fewer API calls), raises throughput
+
+-- Why
+- high-throughput producers/consumers
+- fit FIFO TPS more efficiently (1 batch ≈ up to 10 msgs)
+- reduce SDK/network overhead
+
+-- SendMessageBatch
+- up to 10 entries, each with its own Id in the request
+- partial success: some ok, some failed — check BatchResultErrorEntry
+- can't treat "whole batch ok" from HTTP 200 without parsing the response
+
+-- ReceiveMessage
+- MaxNumberOfMessages = 1..10
+- long polling (WaitTimeSeconds > 0) + batch = fewer empty receives
+- Visibility Timeout applies to received messages
+
+-- DeleteMessageBatch / ChangeMessageVisibilityBatch
+- after successful processing — batch delete by ReceiptHandle
+- partial failure: retry only failed handles
+- undeleted → visible again after timeout → duplicate processing
+
+-- Pitfalls
+- ignore failed entries in batch response
+- visibility timeout too large for the whole batch of slow messages
+- FIFO: different MessageGroupId in one batch — ok, but order only per group
+- DLQ: ensure maxReceiveCount is adequate for batch retries
+
+-- Setup / practice
+- producer: chunk by 10, check Successful/Failed
+- consumer: long poll + MaxNumberOfMessages=10
+- delete batch only successfully processed
+- metrics: NumberOfMessagesReceived/Deleted, ApproximateAgeOfOldestMessage

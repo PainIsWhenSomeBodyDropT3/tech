@@ -1,0 +1,70 @@
+--- CloudWatch vs Prometheus + Grafana + ELK
+- CloudWatch — managed observability in AWS (metrics + logs + alarms)
+- Prometheus + Grafana + ELK — self-hosted / open-source stack (metrics + viz + logs)
+- often hybrid: AWS infra metrics in CW, app metrics/logs in Prometheus/ELK
+
+-- Roles in the stack
+-- CloudWatch
+- metrics + logs + alarms + dashboards in one AWS service
+- Agent on EC2 / native metrics for Lambda, RDS, ALB, etc.
+
+-- Prometheus
+- time-series metrics (pull scrape / Pushgateway)
+- PromQL, Alertmanager
+- not logs — metrics only (+ exemplars)
+
+-- Grafana
+- visualization and dashboards
+- datasource: Prometheus, CloudWatch, Loki, Elasticsearch, etc.
+- alerts (or together with Alertmanager)
+
+-- ELK (Elasticsearch + Logstash + Kibana) / OpenSearch
+- logs and search (and sometimes metrics/APM)
+- Logstash/Fluentd/Fluent Bit — ingest
+- Kibana — UI over logs
+- OpenSearch — AWS-friendly fork of ELK
+
+-- Comparison by axes
+-- Metrics
+- CW: PutMetricData / agent, dimensions, alarms → SNS/ASG
+- Prometheus: scrape endpoints, high cardinality ok (with care), recording rules
+- Grafana: draws both
+
+-- Logs
+- CW Logs + Logs Insights
+- ELK/OpenSearch — powerful full-text search, aggregations, retention on your disks
+- Loki (often with Grafana) — lighter ELK alternative for logs
+
+-- Ops / cost
+- CW: pay-per-use, zero cluster ops, expensive at volume
+- Prom+Grafana+ELK: ops (HA, storage, upgrades), cheaper at scale on your nodes
+- multi-cloud / on-prem — CW useless outside AWS; Prometheus/ELK portable
+
+-- AWS integration
+- CW: native, auto actions (scale, recover)
+- Prometheus: exporters / YACE (Yet Another CloudWatch Exporter) — pull CW metrics into Prom
+- Grafana CloudWatch datasource — dashboards without your own Prom
+- ELK: Fluent Bit → ES; or CW Logs → Firehose → OpenSearch
+
+-- When CloudWatch
+- AWS-only / serverless (Lambda, managed services)
+- little ops, need alarm → Auto Scaling out of the box
+- small-medium log volume
+
+-- When Prometheus + Grafana + ELK
+- k8s-heavy (kube-prometheus-stack — de facto standard)
+- high cardinality custom metrics
+- complex dashboards / multi-datasource
+- need powerful log analytics and long retention without CW bill
+- hybrid / multi-cloud
+
+-- Hybrid (common in prod)
+- CW for AWS service health + billing alarms
+- Prometheus+Grafana for app/k8s metrics
+- ELK/OpenSearch or Loki for app logs
+- don't duplicate everything into every system — cuts cost and noise
+
+-- Pros / cons (brief)
+- CW: simplicity, native actions / vendor lock, cost, weaker UX than Grafana
+- Prom+Grafana: flexibility, k8s ecosystem / you operate it
+- ELK: powerful search / heavy and hungry cluster

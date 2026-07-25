@@ -1,19 +1,32 @@
--- testing
-- T (just test), B (benchmark), M (for resource initialization) - in go test files
-- table testing - where test cases are
-- suite testing - combining multiple related tests that require same setup or resources,
-can be done through M
+--- Testing in Go
+- testing package; *_test.go files; go test command
+- philosophy: simple table-driven tests in stdlib style, without mandatory heavy framework
 
--- test parallelization
-- t.Parallel()
-- first all tests without Parallel run, then with Parallel within same package
-- better to avoid shared resources during parallel testing
+-- Runner types
+- *testing.T — unit/functional tests (Error/Fatal/Run)
+- *testing.B — benchmarks (ResetTimer, report allocs)
+- *testing.M — TestMain: setup/teardown for package (once)
+- *testing.F — fuzz (go 1.18+)
 
--- integration testing
-- using docker-client
-- using table copy (not great method, consumes many resources)
+-- Styles
+- table-driven: []struct{ in, want } + t.Run(name, …)
+- subtests: t.Run for isolation and parallel
+- suite: related cases with shared setup via TestMain or helpers (testify/suite — optional)
 
--- Types
-- unit
-- integration
-- e2e (end to end)
+-- Parallelism
+- t.Parallel() — marks subtest parallel
+- first non-parallel, then parallel within package (simplified)
+- shared mutable fixture + Parallel = flaky hell
+- go test -parallel N; t.Parallel is not package parallel (-p)
+
+-- Levels
+- unit: pure logic, interface mocks
+- integration: real DB/queue (testcontainers, docker)
+- e2e: full user path; expensive and fragile
+- copy of prod table for integration — usually bad idea (expensive, dirty)
+
+-- Practice
+- go test ./... -race -count=1
+- external deps — behind interface; fake in unit
+- integration: testcontainers + t.Cleanup; build tags integration
+- benches: -benchmem, compare allocs/op

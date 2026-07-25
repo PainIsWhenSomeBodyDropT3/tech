@@ -1,15 +1,32 @@
---- REST 
-- architectural style for designing network applications with a set of constraints, 
-that make system scalable, flexible and resistant to changes
--- REST constraints 
-- client-server - client and server must be independent from each other
-- server-side caching 
-- uniform interface for HTTP interaction
-- Layered system - presence of intermediate layers (load balancer, proxy, gateway) that client doesn't know about
-- code on demand - server can send code to client for execution on client side
+--- REST
+- architectural style for network APIs (Roy Fielding), not "JSON over HTTP"
+- a set of constraints → cache, scalability, evolution
 
--- RESTful 
-- application following REST principles
+-- REST constraints
+-- Client–Server
+- UI and data/storage are separated; independent evolve
+
+-- Stateless
+- each request contains everything needed for processing (often + auth)
+- session on the server weakens this constraint
+
+-- Cache
+- responses explicitly cacheable / non-cacheable
+- reduces latency and load
+
+-- Uniform interface
+- resources, representations, self-descriptive messages, HATEOAS (in theory)
+- in practice: HTTP verbs + resource URLs + media types
+
+-- Layered system
+- client does not know about LB / gateway / proxies behind them
+
+-- Code on Demand (optional)
+- server sends code to the client (JS) — rarely discussed in API design
+
+-- RESTful vs RESTlike
+-- RESTful
+- actually follows the constraints (at least stateless + uniform + cache)
 
 -- RESTlike
-- application ALMOST following REST principles 
+- "HTTP + JSON CRUD" without cache/hypermedia — what the market usually means

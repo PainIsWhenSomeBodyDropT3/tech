@@ -1,22 +1,36 @@
---- Queue
-- autoscaling message storage
+--- SQS Queue
+- managed auto-scaling message store (AWS SQS)
+- isolation unit for ACL, retention, redrive, encryption
 
---- Types:
+-- Why a separate queue
+- decouple producer/consumer; buffer spikes
+- different workloads = different queues (don't dump everything into one)
 
--- Standard queues:
-- High throughput.
-- Delivery model: "at-least-once" (duplicates possible).
-- Message order not guaranteed.
+-- Standard
+- high throughput; at-least-once; order best-effort
+- duplicates possible → idempotent consumer mandatory
 
--- FIFO queues:
-- Strict sequence (First-In-First-Out).
-- Delivery model: "exactly-once".
-- Throughput limitation: 300 transactions per second (TPS).
+-- FIFO
+- order within MessageGroupId; dedup (id / content-based)
+- "exactly-once processing" in AWS FIFO terms — not magic for the whole system
 
---- Settings:
--- Retention Period:
-- Message storage time (from 1 minute to 14 days, default 4 days).
--- Visibility Timeout:
-- Time for which message is blocked for processing (from 0 seconds to 12 hours and during this time, other consumers don't see this message)
--- Dead-Letter Queue (DLQ):
-- Queue for unprocessable messages after specified number of attempts.
+-- Key settings
+-- Retention Period
+- 1 min … 14 days (default 4 days); expired = message gone
+
+-- Visibility Timeout
+- during processing the message is "invisible" to other consumers
+- 0 … 12 hours; too short → duplicate storm; too long → retry lag
+
+-- Dead-Letter Queue (DLQ)
+- after maxReceiveCount — to DLQ; without alert = silent dumpster
+
+-- Delay / Long polling / SSE
+- DelaySeconds; ReceiveMessage WaitTimeSeconds>0
+- SSE: SQS-managed or KMS
+
+-- Setup / practice
+- queue (+ FIFO?) + DLQ + redrive; IAM on ARN
+- alarms: ApproximateNumberOfMessagesVisible, AgeOfOldestMessage, DLQ>0
+- long polling; SSE; fix payload contract + idempotency key
+- pick visibility from p99 processing + buffer; Extend via ChangeMessageVisibility

@@ -1,7 +1,55 @@
--- Clickhouse 
-- column db
-- BASE
-- только для аналитики OLAP
-- использует sql(но нет полноценных транзакций, нет FK, нет Constraint)
-- может хранить как структуризирвание так и не структурированные(json, array, map)
-- прямая integration with grafana
+--- ClickHouse (general)
+- columnar OLAP СУБД для аналитики на больших объёмах
+- SQL-диалект, BASE-ish / eventually consistent в distributed setup
+- не замена Postgres для OLTP транзакций
+
+-- Зачем
+- быстрые агрегации (SUM/AVG/COUNT/GROUP BY) по миллиардам строк
+- дешёвое сжатие и scan только нужных колонок
+- real-time / near-real-time analytics, logs, metrics, events
+
+-- Ключевые свойства
+- column-oriented storage (см. column_db)
+- MergeTree family — основной движок
+- шардирование + репликация (ZooKeeper/ClickHouse Keeper)
+- слабые транзакции: нет полноценных ACID multi-row как в PG
+- нет классических FK / богатых CONSTRAINT как в OLTP
+
+-- Данные
+- структурированные таблицы + JSON / Array / Map / Nested
+- партиции обычно по дате (toYYYYMM(date))
+- ORDER BY = primary sorting key (критичен для performance)
+
+-- Экосистема
+- Grafana, Kafka engine, S3, HTTP/native protocol
+- материализованные view для инкрементальных пайплайнов
+
+-- Когда уместен
+- аналитика, BI, dashboards, funnel, billing aggregates
+- append-heavy event streams
+
+-- Когда не уместен
+- частые point UPDATEs/DELETEs (возможны, но дорогие)
+- строгие multi-row транзакции, ORM-CRUD
+- маленькие datasets где Postgres проще
+
+-- Плюсы
+- скорость scan/aggregation на huge data
+- сжатие, параллелизм, горизонтальный scale
+- SQL привычен аналитикам
+
+-- Минусы
+- мутации и UPDATE/DELETE — не сильная сторона
+- JOINs больших таблиц требуют дисциплины (dict, pre-join)
+- ops: parts, merges, ZooKeeper/Keeper
+
+-- Подводные камни
+- плохой ORDER BY → full scans forever
+- слишком мелкие inserts → too many parts
+- ждать «как Postgres» FK/transactions
+- SELECT * на wide table убивает column advantage
+
+-- Настройка (база)
+- MergeTree + PARTITION BY дата + ORDER BY query-pattern
+- batch inserts (тысячи+ строк)
+- replication через ReplicatedMergeTree + Keeper

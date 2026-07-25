@@ -1,25 +1,51 @@
---- State file
-- хранит в себе текущее состояние ресурсов
-- если ресурс был изменен не тераформом(например размер s3 увеличили)
-, то при следующем apply, тераформ сделает detele + create для этого ресурса
-- если вносятся изменения в tf файл, то при apply команде тераформ ченкнет, что необходимо сделать 
-с ресурсами - смотреть .png file
-- нужно делать бекапы state file
+--- Terraform state file
+- JSON-снимок: какие ресурсы есть, их ID/атрибуты, dependencies
+- Terraform сравнивает конфиг ↔ state ↔ реальность (refresh) → plan
 
---- если удалили state file
-- восстановить из бекапа
-- сделать terrafrom import, если нет backup
+-- Зачем state
+- без state Terraform не знает, что уже создано (будет пытаться создать заново)
+- хранит sensitive attrs (пароли БД и т.п.) — state = секрет
 
---- Best practice for state managment
--- On S3
-- store this file remotly for ex. on s3
-- enable state loacking to prevent conflicts
-- aautobackups 
-- limit access control
-- separate different enviroments(dev qa prod) using terrafrom workspaces or using 1 state file - 1 env
+-- Drift / ручные изменения
+- ресурс поменяли вне Terraform (размер диска и т.п.)
+- при apply Terraform может захотеть вернуть к конфигу (update/replace)
 
--- On teraform cloud
-- The remote state backend you get from Terraform Cloud does all the same things
-as an S3 remote backend: it stores state, locks and versions state files, encrypts state
-files at rest, and allows for fine-grained access control policies. But it also has a nice UI
-and enables VCS/API-driven workflow
+-- Изменения в .tf
+- plan показывает create/update/destroy/replace относительно state
+- см. execution plan диаграмму в репо (.png), если есть
+
+-- Потеряли state
+- восстановить из backup (версии S3 / TFC history) — путь №1
+- иначе terraform import ресурсов + ручная сборка state (боль)
+- без backup и без import — «осиротевшая» инфра
+
+-- Best practice: remote state
+-- S3 (типичный AWS)
+- хранить remotely; versioning на bucket
+- locking (DynamoDB / native S3 lock) против параллельных apply
+- encryption at rest; строгий IAM; отдельные state per env
+- workspaces или 1 state = 1 env (prod никогда вместе с dev)
+
+-- Terraform Cloud / Enterprise
+- remote backend: store + lock + versions + encryption + ACL
+- UI + VCS/API-driven runs; policy checks
+
+-- Плюсы хорошего state mgmt
+- командная работа без corruption; аудит изменений
+- recoverability через versions
+
+-- Минусы / риски
+- утечка state = утечка секретов
+- один огромный state — долгий plan, широкий blast radius
+
+-- Подводные камни
+- state в git — антипаттерн (секреты + merge hell)
+- apply без lock вдвоём — damaged state
+- terraform state rm «чтобы починить» без понимания → orphan resources
+- частичный backend migrate без backup
+
+-- Настройка / практика
+- remote backend с первых дней; versioning + lock + encrypt
+- CI role с least privilege на state bucket
+- регулярные backup/restore drills; restrict who can state pull
+- split state по доменам/env; никогда не коммитить terraform.tfstate

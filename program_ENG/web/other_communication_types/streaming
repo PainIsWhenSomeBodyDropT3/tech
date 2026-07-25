@@ -1,16 +1,45 @@
--- Streaming
-- when server sends data to client in chunks, i.e. unknown how much needs to be sent
-- Server sends header Transfer-Encoding: chunked
-- When server is ready to finish transmission, it sends zero-size chunk and closes connection
+--- HTTP Streaming (chunked response)
+- server returns the response body in chunks, size unknown in advance
+- one long HTTP response instead of many polls
 
--- pros
-- instead of multiple requests one long response is used
-- working with data of unknown size
+-- Mechanics
+- Transfer-Encoding: chunked (HTTP/1.1)
+- each chunk: size + data
+- end: chunk of size 0 → then trailers / close possible
 
--- cons
-- CDN can cache or buffer requested response and as result it turns out
-that response will be delivered only when fully assembled. This also threatens
-timeout request problems
+-- Why
+- generating large files / export on the fly
+- LLM token stream, logs tail (sometimes)
+- progressive download: client starts reading before EOF
 
--- usage
-- downloading images, files etc
+-- Pros
+- one request — lots of data as it becomes ready
+- no need to buffer the whole result on the server
+- works within plain HTTP
+
+-- Cons
+- intermediate proxies/CDN may buffer → "stream" arrives whole
+- timeouts on LB/client during long generation
+- harder to retry mid-stream (partial response already sent)
+- backpressure and cancel must be designed
+
+-- vs SSE / WebSocket
+-- Chunked download/stream
+- usually one response per request; arbitrary bytes
+
+-- SSE
+- text/event-stream, server→client events, auto-reconnect semantics
+
+-- WebSocket
+- duplex after Upgrade; not an "HTTP body stream"
+
+-- Practice
+- disable buffering on nginx (X-Accel-Buffering, proxy_buffering)
+- Heartbeat/comments so LB does not cut idle
+- correct Content-Type; do not promise Content-Length if chunked
+
+-- Pitfalls
+- CDN "optimization" kills realtime chunks
+- client http lib buffers until complete
+- confuse streaming upload (client body) with response streaming
+- no idempotent resume without Range/checkpoint

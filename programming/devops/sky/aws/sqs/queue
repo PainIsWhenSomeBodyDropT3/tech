@@ -1,22 +1,36 @@
---- Queue
-- автомаштабируемое хранилище сообщений
+--- SQS Queue
+- managed автомасштабируемое хранилище сообщений (AWS SQS)
+- единица изоляции ACL, retention, redrive, encryption
 
---- Виды:
+-- Зачем отдельная очередь
+- decouple producer/consumer; буфер spikes
+- разные workloads = разные queues (не сваливать всё в одну)
 
--- Стандартные очереди:
-- Высокая пропускная способность.
-- Модель доставки: "at-least-once" (возможны дубликаты).
-- Порядок сообщений не гарантируется.
+-- Standard
+- высокий throughput; at-least-once; порядок best-effort
+- возможны дубликаты → идемпотентный consumer обязателен
 
--- FIFO очереди:
-- Строгая последовательность (First-In-First-Out).
-- Модель доставки: "exactly-once".
-- Ограничение пропускной способности: 300 транзакций в секунду (TPS).
+-- FIFO
+- порядок в рамках MessageGroupId; dedup (id / content-based)
+- «exactly-once processing» в терминах AWS FIFO — не магия всей системы
 
---- Настройки:
--- Retention Period:
-- Время хранения сообщений (от 1 минуты до 14 дней, по умолчанию 4 дня).
--- Visibility Timeout:
-- Время, на которое сообщение блокируется для обработки (от 0 секунд до 12 часов и за это время, другие consumer не видят это сообщение)
--- Dead-Letter Queue (DLQ):
-- Очередь для необрабатываемых сообщений после заданного числа попыток.
+-- Ключевые настройки
+-- Retention Period
+- 1 мин … 14 дней (default 4 дня); истекло = сообщение исчезло
+
+-- Visibility Timeout
+- на время обработки сообщение «невидимо» другим consumer’ам
+- 0 … 12 часов; слишком коротко → duplicate storm; слишком длинно → retry lag
+
+-- Dead-Letter Queue (DLQ)
+- после maxReceiveCount — в DLQ; без алерта = тихая помойка
+
+-- Delay / Long polling / SSE
+- DelaySeconds; ReceiveMessage WaitTimeSeconds>0
+- SSE: SQS-managed или KMS
+
+-- Настройка / практика
+- queue (+ FIFO?) + DLQ + redrive; IAM на ARN
+- alarms: ApproximateNumberOfMessagesVisible, AgeOfOldestMessage, DLQ>0
+- long polling; SSE; зафиксировать payload contract + idempotency key
+- подбирать visibility от p99 processing + buffer; Extend через ChangeMessageVisibility

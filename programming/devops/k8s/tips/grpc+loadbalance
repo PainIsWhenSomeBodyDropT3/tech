@@ -1,10 +1,39 @@
--- gRPC + loadbalance
-- в k8s, service балансирует нагрузку между репликами(можно выбрать алгоритм балансировки на транспортном уровне k8s)
-- gRPC client - ему задается dns имя service + port + указывается round robin
-- service должен быть headless (clusterIp:None) - тк нам важно что бы по dns записи были получены все ip подов
-- важно помнить что gRPC client 1 раз устанавливает соединение для всех запросов и уже в рамках этого
-соединения шлет запросы(так называемое мультиплексирование в http2), поэтому нам важно получить список
-всех ip адресов подов, которые завязаны на этот service, чтобы gRPC client установил соединение сразу
-к 3м подам
+--- gRPC + Load Balancing в K8s
+- проблема: gRPC сидит на HTTP/2 с долгими connections
+- L4 Service (kube-proxy) балансирует соединения, не RPC
+- один клиент → один TCP → один pod = перекос нагрузки
 
+-- Зачем этот tip
+- «Service есть, а нагрузка на 1 реплику» — классика gRPC в K8s
 
+-- Почему ломается
+- HTTP/2 multiplex: много RPC на одном conn
+- ClusterIP LB выбирает backend на conn setup
+- keepalive держит conn вечно → sticky к одному pod
+
+-- Подходы
+-- Client-side LB + headless
+- Service clusterIP: None
+- DNS возвращает список pod IP
+- gRPC client (round_robin / least_request) балансит по backends
+- нужен resolver (dns:///service:port) и re-resolve при смене endpoints
+
+-- L7 proxy
+- Envoy / Linkerd / Istio / nginx (grpc_pass)
+- балансировка per-request на proxy
+- mTLS, retries, timeouts — бонусом
+
+-- Плюсы headless+client LB
+- просто, без mesh
+- работает если контролируешь клиентов
+
+-- Минусы
+- не все клиенты умеют / правильно настроены
+- DNS TTL / stale endpoints → ошибки после scale down
+- retry/hedging всё равно нужно продумывать
+
+-- Настройка (минимум)
+- headless Service перед gRPC Deployment/STS
+- client: dns resolver + round_robin
+- readiness probe; graceful shutdown (GOAWAY) при stop
+- или service mesh если много языков/команд

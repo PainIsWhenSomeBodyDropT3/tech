@@ -1,11 +1,52 @@
---- Push consumer policy
-- broker decides when to send message
-- broker guarantees message delivery (duplicates possible, therefore need to handle duplicates on consumer side)
+--- RabbitMQ Consumer
+- client that receives messages from a queue and processes them
+- push model: broker delivers on basic.consume (not pull like Kafka)
 
---- Consumer strategy
-- auto-ack - automatic acknowledgment of received messages - i.e. as soon as message is delivered, broker considers
-that consumer successfully processed it, BUT if consumer for example failed to parse this message, then consider this message
-never existed, because it was already deleted from broker
-- manual-ack - confirm message receipt when necessary, BUT the trick is that message remains in broker
-and this same message can be read by another consumer - do we need this?
-- if ack wasn't received from consumer - then rabbit won't send more data to this queue and will wait for ack
+-- Why consumer settings
+- ack mode decides: at-most-once vs at-least-once
+- prefetch (QoS) — backpressure and fair dispatch
+- without idempotency duplicates are inevitable on redelivery
+
+-- Push delivery
+- broker itself pushes messages onto the consumer channel
+- competing consumers on one queue → compete (work queue)
+- on disconnect unacked messages → requeue to other consumers
+
+-- Ack strategies
+-- auto-ack (autoAck=true)
+- broker considers delivered = done immediately
+- crash/parse fail after delivery → message lost
+- max speed, min safety — almost never for prod business events
+
+-- manual ack
+- basic.ack after successful processing
+- basic.nack/reject + requeue=true/false
+- requeue=false → drop or DLX (if configured)
+
+-- Prefetch (basic.qos)
+- how many unacked messages a consumer may hold
+- prefetch=1 — fair dispatch, lower throughput
+- high prefetch — faster, risk of uneven load and long requeue on crash
+
+-- Pros of push model
+- low delivery latency
+- simple work-queue scaling (add a consumer)
+- DLX / TTL / dead-letter out of the box
+
+-- Cons
+- no consumer group offset log like Kafka
+- order not guaranteed across several consumers
+- redelivery → duplicates; poison message can loop
+
+-- Pitfalls
+- auto-ack in prod — silent data loss
+- forgotten ack → channel/connection blocked, queue "stuck"
+- infinite requeue poison message without DLX/retry limit
+- one slow consumer + high prefetch = latency spike
+- ack on another channel/connection — protocol error
+
+-- Setup
+- manual ack + idempotent handler (message_id / business key)
+- prefetch for latency/throughput (often 10–50)
+- DLX + TTL/retry queue for errors
+- monitor unacked, redeliveries, consumer util

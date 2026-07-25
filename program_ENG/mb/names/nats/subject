@@ -1,8 +1,38 @@
---- Subject
-- for message routing
-- represents string like order.create or us.region.order.create or 1.2.3.4
-- for publish full subject is specified without any wildcards (need full subject)
--- for subscribe possible to use
-- orders.* - we subscribe to orders.created, orders.update, but here won't work orders.created.new
-basically only one level
-- orders.> - replaces one or more levels orders.new, orders.new.item - all this is ok
+--- NATS Subject
+- message routing address: hierarchical dot-separated string
+- analog of "routing key / topic name", but lighter with wildcard subscribe
+
+-- Why subject
+- pub/sub without central exchange config
+- flexible subscribe via * and >
+- JetStream stream filters subjects for persistence
+
+-- Format
+- tokens via dots: orders.created, us.east.orders.created
+- publish: only full subject, wildcards forbidden
+- case-sensitive; empty tokens / trailing dot — bad
+
+-- Wildcards (subscribe / stream filter only)
+-- *
+- exactly one token: orders.* → orders.created, orders.updated
+- doesn't match orders.created.new (two levels after)
+
+-- >
+- one or more tokens in the tail: orders.> → orders.created, orders.created.v2
+- must be the last token
+
+-- Examples
+- sensors.temp.us.east — concrete leaf
+- sensors.*.us.> — region us, any metric type
+- > — everything (careful in prod)
+
+-- Subject + JetStream
+- stream subjects: ["ORDERS.*"] — what is stored
+- consumer filter_subject — what the consumer reads
+- publish subject must fall under stream interest
+
+-- Practice
+- convention: domain.entity.action[.version]
+- ACL by subject prefix
+- stream: narrow subjects; UI/debug — separate
+- document subject catalog next to services

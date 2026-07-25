@@ -1,0 +1,70 @@
+--- CloudWatch vs Prometheus + Grafana + ELK
+- CloudWatch — managed observability в AWS (metrics + logs + alarms)
+- Prometheus + Grafana + ELK — self-hosted / open-source стек (metrics + viz + logs)
+- часто гибрид: AWS infra metrics в CW, app metrics/logs в Prometheus/ELK
+
+-- Роли в стеке
+-- CloudWatch
+- metrics + logs + alarms + dashboards в одном AWS сервисе
+- Agent на EC2 / нативные метрики Lambda, RDS, ALB и т.д.
+
+-- Prometheus
+- time-series metrics (pull scrape / Pushgateway)
+- PromQL, Alertmanager
+- не логи — только metrics (+ exemplars)
+
+-- Grafana
+- визуализация и dashboards
+- datasource: Prometheus, CloudWatch, Loki, Elasticsearch и др.
+- алерты (или вместе с Alertmanager)
+
+-- ELK (Elasticsearch + Logstash + Kibana) / OpenSearch
+- логи и поиск (и иногда metrics/APM)
+- Logstash/Fluentd/Fluent Bit — ingest
+- Kibana — UI по логам
+- OpenSearch — AWS-friendly fork ELK
+
+-- Сравнение по осям
+-- Метрики
+- CW: PutMetricData / agent, dimensions, alarms → SNS/ASG
+- Prometheus: scrape endpoints, высокий cardinality ок (с умом), recording rules
+- Grafana: рисует и то и другое
+
+-- Логи
+- CW Logs + Logs Insights
+- ELK/OpenSearch — мощный full-text search, aggregations, retention на своих дисках
+- Loki (часто с Grafana) — lighter альтернатива ELK для логов
+
+-- Ops / стоимость
+- CW: pay-per-use, zero cluster ops, дорого на объёмах
+- Prom+Grafana+ELK: ops (HA, storage, upgrades), дешевле на scale при своих нодах
+- multi-cloud / on-prem — CW бесполезен вне AWS; Prometheus/ELK portable
+
+-- Интеграция с AWS
+- CW: native, auto actions (scale, recover)
+- Prometheus: exporters / YACE (Yet Another CloudWatch Exporter) — тянуть CW metrics в Prom
+- Grafana CloudWatch datasource — дашборды без своего Prom
+- ELK: Fluent Bit → ES; или CW Logs → Firehose → OpenSearch
+
+-- Когда CloudWatch
+- AWS-only / serverless (Lambda, managed services)
+- мало ops, нужен alarm → Auto Scaling из коробки
+- небольшой-средний объём логов
+
+-- Когда Prometheus + Grafana + ELK
+- k8s-heavy (kube-prometheus-stack — де-факто стандарт)
+- высокий cardinality custom metrics
+- сложные dashboards / multi-datasource
+- нужны мощные log analytics и долгое retention без CW bill
+- hybrid / multi-cloud
+
+-- Гибрид (часто в проде)
+- CW для AWS service health + billing alarms
+- Prometheus+Grafana для app/k8s metrics
+- ELK/OpenSearch или Loki для app logs
+- не дублировать всё во все системы — режет cost и шум
+
+-- Плюсы / минусы (кратко)
+- CW: простота, native actions / vendor lock, cost, weaker UX чем Grafana
+- Prom+Grafana: гибкость, k8s ecosystem / сам обслуживаешь
+- ELK: мощный search / тяжёлый и прожорливый кластер

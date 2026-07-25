@@ -1,0 +1,53 @@
+--- Outbox / Inbox pattern
+- паттерны надёжной доставки событий между сервисами и БД
+- решают: «записали в БД, но event в broker не ушёл» (или наоборот)
+
+-- Outbox
+-- проблема
+- нужно atomically: save entity + publish event
+- без паттерна: DB commit ok, publish fail → inconsistency
+- или publish ok, DB rollback → ghost event
+
+-- решение
+- в той же локальной транзакции пишем business data + строку в outbox table
+- отдельный relay process (polling или CDC/Debezium) читает outbox → публикует в broker → помечает sent
+- at-least-once delivery из outbox
+
+-- outbox table (минимум)
+- id (UUID), aggregate_id, event_type, payload, created_at, processed_at
+
+-- Inbox
+-- проблема
+- consumer получил event, обработал, но crash до ack → redelivery → duplicate processing
+
+-- решение
+- перед обработкой: записать message_id в inbox table (unique constraint) в той же TX что и side effect
+- duplicate message_id → skip (idempotent consumer)
+- или: inbox + business update в одной транзакции
+
+-- Где применяется
+- microservices с event-driven sync
+- CQRS projections (event → read model)
+- интеграция monolith → external systems
+
+-- Плюсы
+- guaranteed eventual publish (если relay работает)
+- no distributed transaction
+- работает с любым broker (Kafka, Rabbit, SQS)
+
+-- Минусы
+- eventual consistency (lag outbox → broker)
+- нужен relay (polling overhead или CDC infra)
+- duplicate events возможны → consumer idempotency обязательна (inbox)
+
+-- Подводные камни
+- relay без idempotency на publish side → duplicate в topic
+- ordering: outbox polling by created_at может нарушить порядок per aggregate — partition by aggregate_id
+- забыть cleanup processed outbox → table растёт
+- CDC lag, schema migration outbox table
+
+-- Настройка
+- outbox: same TX as business write
+- relay: Debezium CDC (preferred) или scheduled poller with FOR UPDATE SKIP LOCKED
+- inbox: unique(message_id), process in TX
+- retention/cleanup job для processed rows

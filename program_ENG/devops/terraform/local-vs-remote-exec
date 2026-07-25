@@ -1,18 +1,22 @@
---- type of provisioner
+--- Terraform provisioners: local-exec vs remote-exec
 -- local-exec
-- Invokes an arbitrary process on the machine running Terraform (not on the resource).
+- runs a process on the machine where Terraform runs (not on the resource)
+- useful: echo, call local script, trigger nearby CI/API
 ```
-  provisioner "local-exec" {
+provisioner "local-exec" {
   command = "echo hello"
-  }
-```
--- remote-exec 
-Invokes a script on a remote resource after it is created. This can be used to run configuration management tools,
-bootstrap scripts, etc.
-```
-  provisioner "remote-exec" {
-  inline = [
-  "puppet apply",
-  ]
-```
 }
+```
+- when = create (default) | destroy; on_failure = fail | continue
+
+-- remote-exec
+- script on remote resource after create (SSH/WinRM)
+- bootstrap: packages, config management, "finish" what the provider lacks
+```
+provisioner "remote-exec" {
+  inline = [
+    "puppet apply",
+  ]
+}
+```
+- needs connection block (user, private_key, host…) — often via self attributes

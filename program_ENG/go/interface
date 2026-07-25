@@ -1,19 +1,36 @@
---- interface
-- contract of hidden actions
+--- interface in Go
+- set of methods = behavior contract; type satisfies implicitly (duck typing)
+- small interfaces at consumer (io.Reader), not "god" ones at provider
 
--- internal empty interface struct
-- *type - pointer to data type
-- *data - pointer to the data itself
+-- Why
+- polymorphism without inheritance
+- swap dependencies in tests (mock/fake)
+- standard library built on small interfaces
 
--- internal interface struct
-- *itable -> {*type, *list_of_methods} - pointer to interface type and pointer to list of methods
-- *data - pointer to data
+-- Runtime representation
+-- interface{} / any (empty)
+- tab/type + data: pointer to type and to data (or direct value depending on size/version)
+- any type implements empty interface
 
--- type empty interface{} 
-- can be implemented by all types and even basic ones
+-- nonempty interface
+- itable: type + method table for this interface
+- data: pointer to value
+- method call → indirection via itable
 
--- interface=*person
-- if *person = nil, then interface != nil because *type=person
+-- nil trap
+- var p *T = nil; var i I = p → i != nil (type is in interface, value is nil)
+- check: i == nil is insufficient; need typed nil check or don't put nil pointer in interface
 
-- type assertion only in runtime, only for interface 
-- we can assert Interface with different methods and compiler is fine, but at Runtime panic will occur 
+-- Type assertion / switch
+- x.(T) / x.(I) — only on interface value; at runtime
+- ok form: v, ok := x.(T) — without panic
+- type switch: switch v := x.(type)
+- wrong assert without ok → panic
+
+-- Pitfalls
+- typed nil in error/interface
+- huge interfaces → fragile implementation
+
+-- Practice
+- Accept interfaces, return structs (often)
+- define interface where it is used

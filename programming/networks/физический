@@ -1,4 +1,28 @@
--- Физический уровень
-- задача передать\получить 0 1
-- передавать можно по медный провод, оптоволокно, спутник, лазер, радио волны
-- протоколы: SONET(global network), ADSL(local network), Ethernet(кабель), Bluetooth(волны), WiFi(волны)
+--- Физический уровень (OSI L1)
+- задача: передать/принять биты (0/1) по среде
+- нет понятия «пакет» / «IP» — только сигналы, кодирование, среда
+
+-- Среда передачи
+- медь (twisted pair, coaxial)
+- оптоволокно (single/multi-mode)
+- radio / Wi-Fi / Bluetooth / cellular
+- спутник, лазер (free-space optics)
+
+-- Что решает L1
+- voltage/light levels, modulation, clocking
+- connectors, cable categories (Cat5e/Cat6…)
+- raw bit rate, duplex (half/full)
+
+-- Примеры технологий / «протоколов» L1-ish
+- Ethernet PHY (электрический/оптический слой)
+- Wi-Fi radio (802.11 PHY)
+- Bluetooth radio
+- ADSL/VDSL modem line
+- SONET/SDH (оптические carrier networks)
+- USB / PCIe PHY (локальные шины — аналогия)
+
+-- Граница с канальным (L2)
+- L1: биты по проводу/эфиру
+- L2: frames, MAC addresses, CRC (Ethernet frame)
+- «Ethernet» часто говорят про L1+L2 вместе
+

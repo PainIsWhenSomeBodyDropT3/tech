@@ -1,11 +1,36 @@
--- Mutex vs Atomic
-- protects code block\multiple resources; protects one variable
-- blocks thread; doesn't block thread 
-- deadlock; no such thing
-- slower; faster
+--- Mutex vs Atomic
+- both about safe concurrent access; different scope and cost
 
---- mutex internal
-- there's queue where threads go when trying to take mutex
-- there's atomic that sets flag that mutex is busy\free
-- if mutex is taken, then thread can be placed in spinlock (infinite loop, good when short blocking)
-or transferred to waiting state freeing processor resources for further purposes
+-- Mutex
+- protects a critical section / several resources as one whole
+- thread blocks (sleep or spin→sleep) while lock is held
+- deadlock risk with wrong lock order
+- slower than atomic on short ops due to kernel/futex path under contention
+
+-- Atomic
+- atomic operation on one cell (load/store/CAS/add)
+- thread does not "own" a section — no lock object
+- classic mutex-style deadlock on atomic does not exist (but retry livelock is possible)
+- faster on low-contention simple ops
+
+-- Mutex internals (simplified)
+- atomic flag: locked / unlocked
+- under contest: spin briefly → park in waiter queue (futex)
+- unlock → wake waiter
+- unfair vs fair — policy for choosing the next owner
+
+-- When mutex
+- invariant across several fields
+- complex logic, I/O inside the section (better minimize)
+- map + struct updates
+
+-- When atomic
+- counters, flags, sequence numbers
+- lock-free structures (carefully)
+- once-flag patterns with CAS
+
+-- Comparison (cheat sheet)
+- scope: block/resources vs one variable
+- blocking: yes vs usually no (spin retry)
+- deadlock: possible vs no (classic)
+- speed: slower vs faster (simple cases)

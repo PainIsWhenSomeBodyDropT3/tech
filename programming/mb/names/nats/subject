@@ -1,8 +1,38 @@
---- Subject
-- для маршрутизации сообщнений
-- представляет собой строку типа order.create или us.nigger.order.create или 1.2.3.4
-- для publish указывается полный subject без каких либо wildcard(нужен полный subject)
--- для subcribe можно использовать
-- orders.* - мы подписываемся на orders.created, orders.update, но тут неподойдет orders.created.new
-короч ток одни уровень
-- orders.> - заменяет один или более уровней orders.new, orders.new.nigga - все это норм
+--- NATS Subject
+- адрес маршрутизации сообщений: hierarchical dot-separated строка
+- аналог «routing key / topic name», но легче и с wildcard subscribe
+
+-- Зачем subject
+- pub/sub без центрального exchange-конфига
+- гибкая подписка через * и >
+- JetStream stream фильтрует subjects для persistence
+
+-- Формат
+- токены через точку: orders.created, us.east.orders.created
+- publish: только полный subject, wildcards запрещены
+- case-sensitive; пустые токены / trailing dot — плохо
+
+-- Wildcards (только subscribe / stream filter)
+-- *
+- ровно один токен: orders.* → orders.created, orders.updated
+- не матчит orders.created.new (два уровня после)
+
+-- >
+- один или более токенов в хвосте: orders.> → orders.created, orders.created.v2
+- должен быть последним токеном
+
+-- Примеры
+- sensors.temp.us.east — конкретный leaf
+- sensors.*.us.> — регион us, любой metric type
+- > — всё (осторожно в prod)
+
+-- Subject + JetStream
+- stream subjects: ["ORDERS.*"] — что сохраняется
+- consumer filter_subject — что читает consumer
+- publish subject должен попадать под stream interest
+
+-- Практика
+- convention: domain.entity.action[.version]
+- ACL по subject prefix
+- stream: узкие subjects; UI/debug — отдельные
+- документировать subject catalog рядом с сервисами

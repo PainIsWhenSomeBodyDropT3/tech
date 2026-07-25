@@ -1,29 +1,48 @@
--- windows functions 
-- main trick is that they preserve execution result as row set
-- unlike functions (aggregate functions), window functions don't collapse data
-- OVER - for defining data window over which function will be executed
+--- Window functions
+- compute aggregates/ranks over a "window" of rows without collapsing result to one row per group
+- difference from GROUP BY: rows remain; computed column appears beside
+- OVER (…) defines window: PARTITION / ORDER / frame
+
+-- Why
+- running totals, moving averages, rank within category
+- compare row with previous (LAG/LEAD) without self-join hell
+- top-N per group without complex subqueries
 
 -- Window parameters
-- PARTITION BY: Divides data set into groups (partitions), similar to GROUP BY.
-- ORDER BY: Defines row order inside each partition.
-- ROWS or RANGE: Defines physical or logical window of rows around current row.
+- PARTITION BY — "groups" like GROUP BY, but rows don't collapse
+- ORDER BY — order inside partition (critical for rank/lag/frame)
+- ROWS — physical N rows around current
+- RANGE — logical range by ORDER BY value (careful with duplicate keys)
+- GROUPS — by groups of equal ORDER BY values (SQL:2011 / newer PG)
 
--- SUM(), AVG(), COUNT() as window functions: Calculate aggregate values without collapsing rows
-- example with simple SUM 
-SELECT
-    department,
-    SUM(salary) AS total_salary
-FROM
-    employees
-GROUP BY
-    department;
-- here to show additional info about employee - it needs to be added to GROUP BY
-- example with window function
-SELECT
-    employee_id,
-    employee_name,
-    department,
-    salary,
-    SUM(salary) OVER (PARTITION BY department) AS total_department_salary
-FROM
-    employees;
+-- Function types
+- aggregates as window: SUM/AVG/COUNT OVER (…)
+- ranking: ROW_NUMBER, RANK, DENSE_RANK, NTILE
+- value: LAG, LEAD, FIRST_VALUE, LAST_VALUE, NTH_VALUE
+
+-- Example: GROUP BY vs window
+-- GROUP BY
+SELECT department, SUM(salary) AS total_salary
+FROM employees GROUP BY department;
+-- to show employee_name — must drag into GROUP BY or subquery
+
+-- Window
+SELECT employee_id, employee_name, department, salary,
+       SUM(salary) OVER (PARTITION BY department) AS total_department_salary
+FROM employees;
+-- each employee row + department sum beside
+
+-- Pros
+- expressive analytical queries in one SELECT
+- often faster/cleaner than self-join + correlated subquery
+- convenient for reports and ETL transform
+
+-- Cons
+- wrong frame → non-obvious LAST_VALUE
+- heavy windows on huge partitions without filter
+- ORDER BY in OVER without index → sort cost
+
+-- Practice
+- write frame explicitly: ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+- for top-N: ROW_NUMBER() … QUALIFY / outer WHERE rn <= N
+- EXPLAIN: watch WindowAgg + Sort

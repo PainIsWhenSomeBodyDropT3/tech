@@ -1,14 +1,34 @@
--- Long_polling
-- шлем зарпос на сервер, но сервер отвечает только когда есть обновленные данные
-- как только клиент получает ответ, то клиент сразуже шелт другой зарпос на сервер
+--- Long polling
+- клиент шлёт request; сервер ДЕРЖИТ его, пока нет события или timeout
+- после ответа клиент сразу открывает следующий long poll
 
--- плюсы
-- всегда приходят обновленные данные
-- меньше трафика
+-- Как выглядит
+- GET /events → server waits → event → 200 + payload
+- клиент reconnect immediately
+- idle timeout (например 30–60s) → empty/304 → клиент снова
 
--- минусы
-- нужен на сервере механизм holding request
-- если клиентов много, то выходит ресурсоемко
+-- Плюсы
+- почти realtime без WebSocket
+- меньше пустого трафика, чем short polling
+- работает там, где только «обычный HTTP» разрешён
 
--- используют
-- чаты, уведомления
+-- Минусы
+- сервер держит много открытых HTTP (память, FD, threads/async)
+- нужен механизм wake: pubsub / in-memory waiters
+- LB idle timeouts должны быть > server hold
+- сложнее, чем short poll; слабее, чем WS для двусторонности
+
+-- Когда используют
+- чаты / уведомления в legacy стеках
+- переходный шаг до WS/SSE
+- корпоративные прокси, ломающие Upgrade
+
+-- Реализация (идея)
+- request id → channel/waiter map
+- publisher: найти waiters → respond
+- horizontal scale: sticky или shared bus (Redis)
+
+-- vs Short poll / SSE / WS
+- short: проще, хуже latency/traffic
+- SSE: односторонний stream, проще reconnect моделью event-stream
+- WS: duplex, framing, отдельный протокол

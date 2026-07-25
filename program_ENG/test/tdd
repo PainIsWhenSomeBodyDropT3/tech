@@ -1,17 +1,55 @@
 -- TDD (test driven development)
-- code development through tests
-- focused on functional correctness
-- by phases "red" - write test, "green" - write code, refactoring
+- develop code through tests
+- aimed at functional correctness
+- by phases "red" - write test, "green" - write code, refactor
+
+-- Main ideas
+- test first — test before production code
+- Red-Green-Refactor cycle
+- minimal code to pass the test, then refactor
+- difference from test-after: design through tests, coverage by construction
+
+-- TDD vs test-after vs alternatives
+-- test-after
+- code first, test later — often skipped under deadline
+- tests reflect implementation, not behavior
+
+-- BDD (Behavior Driven Development)
+- Given-When-Then, specs in domain language
+- Cucumber, Gherkin — collaboration with business
+- TDD at behavior level, BDD at scenario level
+
+-- Characterization tests
+- fix current behavior of legacy code without spec
+- "golden master" — refactor safety net
+- not TDD, but useful for legacy
+
+-- when TDD is appropriate
+- domain logic, algorithms, parsers
+- long-lived codebase, high regression cost
+- library/API with clear contract
+
+-- when TDD is not appropriate / overkill
+- spike/prototype, UI layout
+- frequently changing requirements without stable API
+- integration-heavy without abstractions (but can TDD at unit level with mocks)
 
 -- pros
 - High code reliability
-- works well long-term because reduces number of defects in large application
+- works well long-term because it reduces defect count in a large app
+- design feedback (hard to test = bad design)
+- living documentation
 
 -- cons
-- time consuming
-- problems start if requirements change frequently
+- slow at the start
+- problems start if requirements change often
+- can write tests on implementation details
 
 -- antipatterns
-- write code first, then test
-- write tests that are not isolated from each other
-- using TDD for performance tests
+- write code first, then test (not TDD)
+- interdependent tests — execution order matters, shared mutable state
+- tests as performance testing — unit tests != load tests
+- fragile tests — break on any refactor (assert internal calls, exact mock setup)
+- too big fixtures — setup 100 lines, unclear what is tested
+- testing implementation instead of behavior — assert private methods, mock everything
+- 100% coverage obsession — test getters/setters without value

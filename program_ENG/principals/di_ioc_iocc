@@ -1,30 +1,30 @@
---- DI
-- dependency injection
-- IoC implementation
-- principle in programming where
-objects belonging to class are passed to class from outside, not created inside it
+--- DI / IoC / IoC container
+- three related but different concepts: principle (IoC), pattern (DI), infrastructure (container)
 
-public class Service {
-    private Repository repository;
+-- IoC — Inversion of Control
+- "Hollywood principle": don't call us, we'll call you
+- lifecycle/call control flow is given to a framework or external orchestrator
+- examples: callbacks, event loop, template method, DI, plugin host
+- DI — one way to implement IoC for dependencies
 
-    public Service(Repository repository) { // passed from outside
-        this.repository = repository;
-    }
+-- DI — Dependency Injection
+- dependencies are not created inside the class via new Concrete, but passed from outside
+- constructor / setter / interface injection
+- goal: loose coupling, testability (swap fake/mock)
 
-    public void performAction() {
-        repository.saveData();
-    }
-}
+-- Idea example
+Service receives Repository from outside:
+constructor(repo Repository) { this.repo = repo }
+perform() { this.repo.save(...) }
+// not new SqlRepository() inside Service
 
---- IoC
-- inversion of control
-- principle in programming where program component control is transferred to 
-external component or framework
-- component lifecycle is now managed by external components or framework
-- DI - as implementation
+-- IoC Container (IoCC)
+- framework that itself resolves the dependency graph and lifetimes
+- you register: interface → implementation, scope (singleton/request/transient)
+- container creates objects and injects them (Spring, Guice, .NET DI, fx/dig in Go)
+- automates DI, but doesn't replace boundary design
 
---- IoCC
-- inversion of control container
-- framework or external component that manages our passed components, their lifecycle
-- automates DI process
-- Java Spring - as IoCC example 
+-- Why
+- test domain without DB/HTTP
+- change implementations (Postgres → fake) without editing consumers
+- centralize wiring in composition root

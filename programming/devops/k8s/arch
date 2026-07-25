@@ -1,18 +1,37 @@
---- k8s arch
--- master node 
-- kubectl(api server) - служит для взаимодействия с кластером
-- scheduler - отвечает за распределение подов по нодам на основе ресурсов и загрузки
-- controller manager - запускает контроллеры, которые следят за состоянием кластера
-и выполняют различные задачи(например, контроллер репликации следит за тем, чтобы количество подов в кластере соответствовало заданному количеству)
-- cloud controller manager - запускает контроллеры которые следят за состоянием облака(
-например, контроллер облака aws следит за состоянием инстансов в aws)
-- etcd - распределенное хранилище ключ-значение, в котором хранится конфигурация кластера
+--- Kubernetes architecture
+- control plane (master) + worker nodes; declarative desired state → controllers reconcile
+- API — единственная точка управления кластером
 
--- worker node 
-- kubelet - для взаимодействия с мастер нодой, получения от нее команд
-- kube-proxy - для сетевого взаимодействия подов
-- container runtime - среда выполнения контейнеров(например, docker)
-- pods - минимальная единица развертывания в k8s, внутри которой могут быть запущены один или несколько контейнеров
+-- Control plane (master)
+-- kube-apiserver
+- фронт кластера: authn/authz, admission, CRUD объектов
+- kubectl / controllers / kubelet ходят сюда (не «напрямую в etcd»)
 
--- GC
-- просто сборщик мусора
+-- etcd
+- distributed KV: источник истины конфигурации и состояния
+- без etcd backup — нет кластера после потери control plane data
+
+-- scheduler
+- выбирает node для Pod по ресурсам, affinity, taints/tolerations
+
+-- controller-manager
+- Replication/Deployment/Job/Node… controllers держат actual ≈ desired
+- cloud-controller-manager — облачные интеграции (LB, nodes, routes)
+
+-- Worker node
+-- kubelet
+- агент ноды: тянет PodSpecs с API, управляет runtime, репортит статус
+
+-- kube-proxy
+- programming сетевых правил Service (iptables/IPVS/nft); не «весь CNI»
+
+-- container runtime
+- containerd/CRI-O (Docker как runtime устарел в k8s); CRI interface
+
+-- Pod
+- минимальная schedulable единица: 1+ контейнеров, shared net/IPC/volumes
+
+-- GC / cleanup
+- kubelet/container GC: образы, exited containers; etcd не чистит сам «логику»
+- Failed/Succeeded Pods, ReplicaSets — политики TTL/истории деплоев
+

@@ -1,15 +1,50 @@
---- TEMP table
-- lives within current session\within current transaction
-- not visible in other connections
-- faster writing because possible to just store it in RAM if small
-- created indexes are also local
-- won't get into pg_dump
+--- TEMP TABLE (PostgreSQL)
+- temporary table: visible only in its session (optionally — in transaction)
+- other sessions don't see it; doesn't go into ordinary app pg_dump logic
+- intermediate storage for complex calculations
 
--- usage
-- for intermediate calculations within one transaction
-- filtering
+-- Why
+- split heavy pipeline into stages without polluting schema
+- materialize intermediate result with indexes
+- isolate working session/batch job data
 
--- cons
-- need to watch for name overlap, because there can be main table users and temp table users
-- can take significant memory if many users use temporary tables within their
-sessions
+-- Lifecycle
+-- ON COMMIT PRESERVE ROWS (default)
+- lives until end of session (or DROP)
+
+-- ON COMMIT DELETE ROWS
+- rows cleared on COMMIT, structure remains
+
+-- ON COMMIT DROP
+- table destroyed at end of transaction
+
+-- Properties
+- can CREATE INDEX on temp
+- written to temp_tablespaces / often benefit from RAM (temp_buffers)
+- names can shadow ordinary tables in same session search_path
+
+-- Use
+- ETL inside session, reports, dedup staging
+- replace huge CTE with material + index
+- batch processing in one connection
+
+-- Pros
+- isolation between sessions
+- flexible indexes on intermediate data
+- no schema migrations for one-off logic
+
+-- Cons
+- temp files/buffers eat resources with many sessions
+- not visible to other connections (not for sharing between workers without ordinary table)
+- name confusion with permanent tables
+
+-- Pitfalls
+- CREATE TEMP TABLE users — shadows public.users in session
+- connection pool: session reused → temp may "live" longer than expected (clean explicitly)
+- huge temp without indexes / without ANALYZE → bad plans
+- assuming temp is always "in RAM" — no, spills to disk
+
+-- Practice
+- explicit DROP / ON COMMIT DROP in pooled connections
+- ANALYZE after large load into temp
+- watch temp_files in logs / pg_stat_database

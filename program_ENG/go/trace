@@ -1,29 +1,36 @@
---- trace (more detailed representation of pprof)
-- briefly, it will show scheduler work, GC, network and system calls
-- web interface is also available
-- possible to trace individual code sections or entire program
-- allows checking how goroutines switched, at what moment they worked
-- checks GC working time
-- allows identifying resource contention (will be reflected in trace data)
+--- runtime/trace (and distributed tracing — don't confuse)
+- Go execution tracer: detailed picture of scheduler, GC, syscalls, network blocks
+- this is not pprof (frequency/heap profiles), but a timeline of "what runtime did when"
+- separately: distributed tracing (OpenTelemetry) — spans across services; both below, explicitly
 
--- span
-- this is basic element in distributed tracing, representing one operation or unit of work within request.
-- Each span has beginning and end, which allows measuring execution time, as well as metadata,
-such as operation name and status codes
+-- Why runtime/trace
+- see runnable latency, blocks, GC STW/mark
+- understand G switches, netpoller work, syscall
+- find "why p99 is bad" when CPU profile is "clean"
 
--- span nesting
-- this is hierarchical structure where one span can be parent for others.
-- For example, service call can be parent span, 
-and database requests — child spans, showing how operations are nested within each other.
+-- How to capture
+- import "runtime/trace"; trace.Start(w); defer trace.Stop()
+- or: go test -trace=trace.out; curl /debug/pprof/trace?seconds=5
+- UI: go tool trace trace.out (browser)
 
--- trace
-- this is collection of all spans related to one request,
-which shows complete request path through distributed system, including all services and operations.
+-- What to watch
+- Goroutine analysis: parking/unparking events
+- GC: duration, frequency
+- Network/blocking syscalls
+- Scheduler latency: how long waited in queue
 
--- context propagation 
-- this is passing information, such as trace and span identifiers, between services.
-- This is necessary to connect spans from different services into single trace,
-allowing to see entire request path and analyze its performance and errors.
-- Without this each service would create separate traces, which wouldn't give complete picture.
-- For example, if web application calls authentication service, it passes context including trace ID and current span ID, so authentication service can create its span as child.
-Then, if authentication service calls database, it passes context further, ensuring trace continuity.
+-- Distributed tracing (concepts)
+-- Span
+- one operation with start/end, name, status, attributes
+-- Nesting
+- parent span (HTTP handler) → child (DB query, RPC)
+-- Trace
+- tree/graph of spans of one request across services
+-- Context propagation
+- trace_id / span_id / baggage in context.Context and headers (W3C Tracecontext)
+- without propagation each service writes "its own" trace — no picture
+
+-- Practice
+- first metrics+pprof; trace — for complex latency
+- OTEL: HTTP/gRPC middleware + DB spans; always propagate ctx
+- sampling: head-based / tail-based by errors

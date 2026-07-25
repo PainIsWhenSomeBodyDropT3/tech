@@ -1,25 +1,38 @@
 --- Deployment Strategies
+- ways to roll out a new version with different trade-offs: downtime / rollback / cost / risk
+- choice depends on SLA, API/DB compatibility, and ability to run 2 versions
+
 -- Blue/Green
-- blue - current application version, green new version
-- as soon as green is deployed, all traffic goes from B -> G
-- if something goes wrong, can quickly rollback to B, because it's not deleted until G passes "all checks"
-- consumes 2x more resources because we maintain 2 application versions
+- blue — current version, green — new
+- when green is ready, all traffic switches B → G (router/LB/DNS)
+- fast rollback: send traffic back to blue while green hasn't "passed checks"
+- costs ~2× resources while both versions live
 
--- Canary
-- Rolling: New version is deployed gradually, progressively replacing old version on all servers.
-- it's also important to consider that backward compatibility between old and new versions is important here
+-- Canary / Rolling
+- Rolling: new version gradually replaces old on instances/pods
+- Canary: small % of traffic to new version, then expand
+- need backward-compatible API and DB schema (two versions at once)
+- metrics/alerts on canary — otherwise a "gradual" rollout = slow incident
 
-- A/B: Traffic is split between old and new versions (e.g., 90% to old, 10% to new) 
-to test new version on part of users.
-- important to consider that new and old versions will work with same database
+-- A/B
+- traffic split (e.g. 90/10) to compare behavior/metrics
+- old and new often hit one DB → migrations only expand/contract
 
--- Recreate:
-- Complete shutdown of current version and deployment of new one. Simple, but leads to short downtime.
-- longer rollback than in Blue/Green case
+-- Recreate
+- fully stop old → deploy new; simple, but downtime
+- rollback slower than Blue/Green (must bring old back up again)
 
--- One Service - Multiple Deployments:
-- for one Service in k8s multiple k8s deployments are created
-- like a variation of A\B
-- can test many application versions at once, but complex routing appears
-- possibly due to different application versions, database work will be different, in short version
-conflict or inconsistency will arise 
+-- One Service — Multiple Deployments (k8s)
+- one Service / Ingress, several Deployments (versions/experiments)
+- a form of A/B; routing is harder (weights, headers, canary ingress)
+- risk of desync with shared DB and "version conflict" of contracts
+
+-- Pros / cons (summary)
+- Blue/Green: fast rollback, expensive on resources
+- Canary: smaller blast radius, harder observability + compatibility
+- Recreate: cheap/simple, you pay with downtime
+- Multi-deploy: flexible for experiments, ops hell without mature mesh/ingress
+
+-- Pitfalls
+- incompatible DB migrations with parallel versions — classic fail
+- sticky sessions + rolling → some users stay on old version longer than expected

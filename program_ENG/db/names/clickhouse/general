@@ -1,7 +1,55 @@
--- ClickHouse 
-- column database
-- BASE
-- only for analytics OLAP
-- uses SQL (but no full transactions, no FK, no Constraint)
-- can store both structured and unstructured data (json, array, map)
-- direct integration with grafana
+--- ClickHouse (general)
+- columnar OLAP DBMS for analytics on large volumes
+- SQL dialect, BASE-ish / eventually consistent in distributed setup
+- not a Postgres replacement for OLTP transactions
+
+-- Why
+- fast aggregations (SUM/AVG/COUNT/GROUP BY) over billions of rows
+- cheap compression and scan of only needed columns
+- real-time / near-real-time analytics, logs, metrics, events
+
+-- Key properties
+- column-oriented storage (see column_db)
+- MergeTree family — main engine
+- sharding + replication (ZooKeeper/ClickHouse Keeper)
+- weak transactions: no full ACID multi-row like in PG
+- no classic FK / rich CONSTRAINT like in OLTP
+
+-- Data
+- structured tables + JSON / Array / Map / Nested
+- partitions usually by date (toYYYYMM(date))
+- ORDER BY = primary sorting key (critical for performance)
+
+-- Ecosystem
+- Grafana, Kafka engine, S3, HTTP/native protocol
+- materialized views for incremental pipelines
+
+-- When appropriate
+- analytics, BI, dashboards, funnel, billing aggregates
+- append-heavy event streams
+
+-- When not appropriate
+- frequent point UPDATEs/DELETEs (possible but expensive)
+- strict multi-row transactions, ORM-CRUD
+- small datasets where Postgres is simpler
+
+-- Pros
+- scan/aggregation speed on huge data
+- compression, parallelism, horizontal scale
+- SQL familiar to analysts
+
+-- Cons
+- mutations and UPDATE/DELETE — not a strong side
+- JOINs of large tables need discipline (dict, pre-join)
+- ops: parts, merges, ZooKeeper/Keeper
+
+-- Pitfalls
+- bad ORDER BY → full scans forever
+- too small inserts → too many parts
+- expecting "like Postgres" FK/transactions
+- SELECT * on wide table kills column advantage
+
+-- Tuning (base)
+- MergeTree + PARTITION BY date + ORDER BY query-pattern
+- batch inserts (thousands+ rows)
+- replication via ReplicatedMergeTree + Keeper

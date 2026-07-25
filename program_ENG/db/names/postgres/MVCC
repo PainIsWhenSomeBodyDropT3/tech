@@ -1,15 +1,53 @@
---- MVCC (Multi-Version Concurrency Control) 
--- In classical (old) systems to ensure consistency they often used strict locks: 
-one transaction blocks row (or even page / table) while changing or reading it,
-and other transactions wait in queue. This severely limits parallelism.
+--- MVCC (PostgreSQL)
+- Multi-Version Concurrency Control — row versions instead of hard read locks
+- readers don't block writers and vice versa (at row level, in typical cases)
+- foundation of transaction isolation in Postgres
 
--- MVCC solves this problem as follows
-- Each transaction sees data "snapshot" – that is those row versions that were "current" at the moment of beginning
-(or corresponding moment) of transaction.
-- When transaction changes something, it doesn't overwrite old row version.
-Instead DBMS creates new row version with indication of which transaction and when it was created.
-"Old" row version still remains in table (until it becomes unnecessary for other transactions).
-Thus, reads (SELECT) can go in parallel with writes (UPDATE/DELETE/INSERT), taking those versions
-that were "visible" to them according to MVCC rule.
-- xmin – identifier of transaction that created this row version.
-- xmax – identifier of transaction that "deleted" (or updated) this row version.
+-- Why
+- high OLTP parallelism
+- consistent snapshot for SELECT without locking the whole table
+- implement isolation levels via version visibility
+
+-- How it works (simplified)
+- UPDATE/DELETE don't wipe in-place "for good" — create a new version / mark the old one
+- each version carries xmin (creating tx) and xmax (deleting/updating tx)
+- transaction sees rows by snapshot + isolation level rules
+- "dead" versions later cleaned by VACUUM
+
+-- Snapshot
+- set of transactions visible at snapshot moment
+- REPEATABLE READ / SERIALIZABLE hold snapshot longer → more bloat risk
+
+-- vs classic locks
+-- Lock-based old school
+- reader/writer queue, low parallelism
+
+-- MVCC
+- versions + row locks only when writers conflict
+- cost: bloat, vacuum, HOT updates subtleties
+
+-- Related mechanisms
+- VACUUM / autovacuum — collect dead tuples
+- Heap Only Tuple (HOT) — UPDATE optimization without index touch
+- xmin horizon, long transactions — enemies
+
+-- Pros
+- excellent concurrent reads+writes
+- predictable SELECT without share locks on every row
+- foundation for isolation levels
+
+-- Cons
+- long-running tx / idle in transaction → prevent cleanup
+- more storage than ideal "in-place update"
+
+-- Pitfalls
+- keep a transaction open for hours
+- disable autovacuum "for performance"
+- confusing MVCC with "no locks at all" — writers still conflict
+- SERIALIZABLE without understanding SSI retries
+
+-- Practice
+- short transactions
+- monitor n_dead_tup, wraparound, vacuum lag
+- set fillfactor where UPDATEs are frequent
+- see also vacuum, WAL, isolation notes

@@ -1,22 +1,47 @@
---- Event-driven architecture development
-- works great with CQRS
-- mainly asynchronous interaction (i.e. can't do without broker), 
-- there is synchronous interaction - like getting some data
-- excellent for distributed, scalable systems
-- we store complete entity history
-- loose coupling of components
-- allows instant reaction to entity changes thanks to event subscription
-- problems with consistency and latency
+--- Event Sourcing
+- entity state = result of applying a sequence of events (append-only log)
+- pairs well with CQRS; write side writes events, read side builds projections
+- usually async via broker; sync — point queries to snapshot/projection
 
---- Implementation
-- when aggregate (entity) changes - producer publishes event to Message broker about this
-- consumer subscribed to this event can immediately react to change
-- entity is now stored in database as log (i.e. each entity has history of changes attached)
-- to get current entity from database - need to take all its history and apply this history
--- immediate problem with 
-- aggregate history can be very large so snapshot mechanism is needed
-- aggregate update (will have to update all its events + they may be backward incompatible)
-- can cache too frequently requested aggregates
-- how to deal with conflicts when simultaneously changing one aggregate (can version + optimistic lock)
-- how to deal with missed events (need to synchronize with time)
-- how to deal with duplicates 
+-- Why
+- full aggregate history (audit, time-travel, debug "how it became so")
+- loose coupling: subscribers react to events
+- scalable distributed systems with eventual consistency
+
+-- Implementation
+- aggregate change → producer publishes domain event
+- consumer/projector updates read model / other services
+- current state = replay of all events (or snapshot + tail)
+- storage: event store (Kafka log / EventStoreDB / own events table)
+
+-- Snapshot
+- long history → replay is expensive; periodically save snapshot state
+- restore = snapshot + events after snapshot version
+- without a snapshot policy, read/restore latency kills the system
+
+-- Conflicts and delivery
+- concurrent update of one aggregate → version / optimistic concurrency
+- gaps: ordering, gap detection, sync by stream position
+- duplicates: idempotent handlers + dedup by event id
+- schema evolution of events: versioning, upcasters; "rewrite history" — pain
+
+-- Pros
+- audit trail out of the box; replay for new projections
+- decoupling producers/consumers; react "almost immediately" to changes
+
+-- Cons
+- eventual consistency + ops complexity
+- latency on rebuild; need snapshot/cache for frequently read aggregates
+- team learning curve; debugging harder than CRUD
+
+-- Pitfalls
+- "event = DTO of current state" instead of a fact — breaks replay
+- mutate past events instead of new compensating events
+- no idempotency → double side effects (money, emails)
+- giant aggregate without snapshot → cold start hell
+
+-- Setup / practice
+- stream per aggregate; strict order inside stream
+- snapshot every N events / by size; cache hot aggregates
+- event contract + schema registry; upcasters on breaking changes
+- monitor projection lag, failed handlers, stream growth

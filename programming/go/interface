@@ -1,19 +1,36 @@
---- interface
-- контракт скрытых действий
+--- interface в Go
+- набор методов = контракт поведения; тип удовлетворяет неявно (duck typing)
+- маленькие интерфейсы у потребителя (io.Reader), не «божественные» у провайдера
 
--- internal empty interface struct
-- *type - указатель на тип данных
-- *data - указатель на сами данные
+-- Зачем
+- полиморфизм без наследования
+- подмена зависимостей в тестах (mock/fake)
+- стандартная либа построена на малых интерфейсах
 
--- internal interface struct
-- *itable -> {*type, *list_of_methods} - указатель на тип интерфейса и указатель на список методов
-- *data - указатель на данные
+-- Runtime представление
+-- interface{} / any (empty)
+- tab/type + data: указатель на тип и на данные (или прямо значение в зависимости от размера/версии)
+- любой тип реализует empty interface
 
--- type empty interface{} 
-- его могут реализовать все типы и даже базовые
+-- nonempty interface
+- itable: тип + таблица методов под этот интерфейс
+- data: указатель на значение
+- вызов метода → косвенность через itable
 
--- interface=*person
-- если *person = nil, то interface != nil тк *type=person
+-- nil ловушка
+- var p *T = nil; var i I = p → i != nil (тип в интерфейсе есть, значение nil)
+- проверка: i == nil недостаточна; нужен typed nil check или не класть nil pointer в interface
 
-- type assertion only in runtime, only for interface 
-- можем ассертить Interface с разными методами и компилятору норм, но в Runtime случится паника
+-- Type assertion / switch
+- x.(T) / x.(I) — только на interface value; в runtime
+- ok-форма: v, ok := x.(T) — без panic
+- type switch: switch v := x.(type)
+- неверный assert без ok → panic
+
+-- Подводные камни
+- typed nil в error/interface
+- огромные интерфейсы → хрупкая реализация
+
+-- Практика
+- Accept interfaces, return structs (часто)
+- определять интерфейс там, где используется

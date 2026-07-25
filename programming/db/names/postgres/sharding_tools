@@ -1,14 +1,57 @@
---- Sharding tools
--- Партицирование(встроено в pg) + FDW(foreign data wrapper)
-- FDW - позвляет на каждую партицию указать внешний сервер на котором она находится
-- Создаем записи на мастере о внешних серверах через FDW, где будут хранится данные
-- Далее на мастере создаем foreign table(shard table), которые по стуктуре 100% 
-копия таблицы на внешнем сервере и указываем на какой сервер будет эта таблица сохранятся
-- Создаем на мастере нашу партиционную таблицу и подключаем партиции к foreign table
+--- Sharding tools (PostgreSQL)
+- Postgres из коробки — одна primary data directory; шарды = внешние решения
+- варианты: declarative partitioning + FDW, Citus, форки/дистрибутивы
+- цель: scale storage/writes beyond one node
 
-- Citus – расширение для PostgreSQL,
-позволяющее распределять одну логическую базу данных по нескольким узлам (shards)
-с единым «координатором».
+-- Partitioning + FDW (ручной рецепт)
+1. на «координаторе» объявить foreign servers (FDW)
+2. foreign tables = зеркало remote shard tables
+3. partitioned table на координаторе; партиции = FOREIGN TABLE
+4. INSERT/SELECT идут на нужный узел по partition key
+- плюс: нативно, гибко
+- минус: нет transparent distributed tx как у mature cluster product; ops ручной; joins across — боль
 
-- Postgres-XL – это форк PostgreSQL с распределённой архитектурой (Coordinator, Datanode, GTM).
-Предоставляет механизм распределённых транзакций и шардирования под капотом.
+-- Citus (extension)
+- распределённые таблицы по shard key + coordinator
+- reference tables (реплицируются на workers)
+- распределённые запросы, rollups
+- силён для multi-tenant (tenant_id = distribution column)
+- cross-shard транзакции/joins ограничены моделью
+
+-- Postgres-XL / похожие форки
+- Coordinator + Datanode + GTM (в XL)
+- встроенные distributed transactions идеи
+- отдельная экосистема/версии — оценить живость проекта перед выбором
+
+-- Другие направления
+- Vitess-подобные прокси больше про MySQL; для PG чаще Citus/FDW/app sharding
+- application-level sharding (несколько баз + router в коде) — просто и честно
+
+-- Когда что
+-- FDW+partitions
+- немного шардов, контроль, custom routing
+
+-- Citus
+- SaaS multi-tenant, нужен SQL поверх шардов
+
+-- App sharding
+- простой ключ, команда не хочет cluster product
+
+-- Плюсы шардирования
+- scale write/storage
+- blast radius по шарду
+
+-- Минусы
+- cross-shard JOIN/txn сложны/медленны
+- rebalance и resharding
+- операционная сложность >> одной PG
+
+-- Подводные камни
+- плохой shard key (hot tenant) → один узел горит
+- FDW без мониторинга remote lag/availability
+- ждать «как single-node ACID» на весь кластер
+
+-- Практика
+- сначала partitioning на одном узле; shard только по метрикам
+- distribution key = почти каждый WHERE/JOIN
+- избегать cross-shard транзакций в доменной модели

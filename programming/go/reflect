@@ -1,11 +1,27 @@
--- reflect 
-- чтобы узнать тип переменной 
-- package reflect
-- fmt.Printf + %T
-- switch type
+--- reflect
+- runtime introspection: тип/значение во время выполнения
+- package reflect — Type, Value, Kind
+- проще альтернативы: %T, type switch, generics
 
+-- База
+- TypeOf / ValueOf; Kind() — Struct/Slice/Ptr/...
+- Elem() — Ptr/Interface; Field/Method/Set на Value
 
--- unsafe pointer
-- хорошо использовать, когда приходит набор байт и их нужно кастануть в структуру
-- используется в proto для кастинга, в map для арифметики указателей 
-- в interface как указатель на данные
+-- Когда нужен
+- json/yaml tags, DI, ORM, validators
+- неизвестный тип на границе
+- не для hot path бизнес-логики
+
+-- Type switch / %T
+- switch v := x.(type) — фиксированный набор типов
+- fmt %T — отладка; предпочтительнее reflect если типы известны
+
+-- Производительность
+- медленнее прямых вызовов; кэшировать Type/indexes
+- generics + codegen часто заменяют reflect
+
+-- unsafe.Pointer
+- обход type system: cast / pointer arithmetic
+- кейсы: bytes→struct zero-copy, proto, internals map/interface
+- unsafe ≠ reflect: reflect проверяемее; unsafe — UB-риск
+- KeepAlive, alignment/padding; wrong cast → corruption

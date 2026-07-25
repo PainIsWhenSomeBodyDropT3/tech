@@ -1,29 +1,34 @@
--- CORS (Cross-Origin Resource Sharing)
-- mechanism allowing to restrict requests to resources from other domains
-- protection against CSRF (Cross-Site Request Forgery)
-- first OPTIONS request goes, if all ok, then request to resource goes
-- increases security
-- increases latency due to additional requests
-- Origin (in request headers) - domain from which request came
-- Access-Control-Allow-Origin (in response) - allows access to resource
-- Access-Control-Allow-Methods (in response) - allows access methods to resource
-- Access-Control-Allow-Headers (in response) - allows access headers to resource
-- Access-Control-Allow-Credentials (in response) - allows cookie transmission
+--- CORS (Cross-Origin Resource Sharing)
+- browser mechanism: when a page from Origin A may read a response from Origin B
+- this is not a server firewall and not full CSRF protection; it is Same-Origin Policy + explicit allowances
 
----CSRF - or cross-site request forgery
-— is a type of web attack where attacker forces user
-to perform unwanted action on trusted website where they are authenticated.
+-- Why
+- SOP by default forbids JS from reading a foreign origin
+- a legitimate front app.com → api.other.com needs CORS headers from the API
+- without CORS a "simple" cross-origin for credentialed XHR/fetch is blocked in the browser
 
--- How CSRF works
-- User authentication: User logs into trusted site (e.g., internet banking) 
-and gets session with cookies or authentication tokens.
-- Attack preparation: Attacker creates malicious site or sends link
-containing request to trusted site.
-- Request execution: When user, being authenticated on trusted site,
-visits malicious site, browser automatically sends request to trusted site with user's cookies.
-- Unwanted action: Trusted site processes request,
-considering it legitimate, and performs action (e.g., money transfer, account settings change).
+-- Key headers
+- Request: Origin
+- Response: Access-Control-Allow-Origin (specific origin or * without credentials)
+- Allow-Methods, Allow-Headers — what is allowed in the real request
+- Allow-Credentials: true — cookies/Authorization; then ACAO cannot be *
+- Expose-Headers — which response headers are visible to JS
 
--- How to protect against CSRF
-- Check Referer or Origin header - that they were made from our source
-- Set SameSite flag for cookies so browser doesn't send them with cross-domain requests. 
+-- Preflight
+- OPTIONS before a "non-simple" request (custom headers, JSON Content-Type, etc.)
+- server replies with what is allowed; then GET/POST goes
+- plus: safer configuration; minus: +RTT
+
+-- CORS ≠ CSRF
+- CORS limits reading the response by foreign JS; the browser can still send a cookie on a simple request
+- CSRF — force the user's browser to hit your site with an action
+
+-- CSRF (brief)
+- victim is logged in; evil page initiates a request to your site with cookies
+- defense: SameSite cookies, CSRF token, Origin/Referer check on state-changing, do not rely on CORS alone
+
+-- Pitfalls
+- reflect any Origin dynamically without whitelist — a hole
+- treat CORS as API protection from curl/postman — no, browser only
+- Access-Control-Allow-Origin: * on a private API
+- forgotten OPTIONS on the API gateway → "CORS error" while POST is alive

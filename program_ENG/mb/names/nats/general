@@ -1,24 +1,46 @@
 --- NATS
-- light-weight message broker\queue
+- lightweight messaging system: pub/sub, request-reply, queue groups
+- "baby broker" by resources and latency; core NATS ≠ heavy log like Kafka
 
--- Operation modes
-- standalone - deploy locally and test something
-- cluster - combines multiple servers, automatic load balance + fault tolerance
-- super cluster - like cluster but also in different regions
+-- Modes
+-- standalone
+- one server: local, tests, simple service
 
--- JetStream - like plugin for NATS
-- adds Stream concept
-- at least once + disk persistence appears
-- possibility to create pull\push consumer appears
+-- cluster
+- several servers: routing, balance, resilience to node failure
 
--- pros
-- scalability
-- fault tolerance
-- ideally suited for distributed systems, for real-time message passing
+-- supercluster / gateway
+- clusters in different regions/DCs linked by gateways
+- geo-distribution with interest control (interest-based)
 
--- cons (not considering JetStream presence)
-- only at most once semantics (no delivery guarantee + if no subscriber - message disappears)
-- no delivery guarantee
-- no message storage in broker and delayed delivery (when message can hang in broker and wait until subscriber connects)
-- no message ordering
-- no transactions
+-- Core NATS (without JetStream)
+- at-most-once essentially: no persistence to "wait for offline consumer"
+- no subscriber → message isn't stored (fire-and-forget)
+- no hard order/transactions like "heavy" brokers
+
+-- JetStream (add-on)
+- Stream + Consumer; persist to disk/memory
+- at-least-once via ack; pull/push consumers
+- replay, retention, replicas (Raft)
+
+-- Pros
+- low latency, simple ops, great realtime/fan-out
+- request-reply out of the box; horizontal cluster
+- JetStream adds persistence without going into Kafka complexity (for a while)
+
+-- Cons (core)
+- at-most-once; no durable queue "out of the box"
+- no delivery / deferred storage guarantee without JetStream
+- no strict global order; no heavy transactions
+
+-- Pitfalls
+- building a "task queue" on core NATS — you'll lose jobs when offline
+- expecting Kafka semantics from core — disappointment
+- JetStream without monitoring disk/ack pending → backpressure surprises
+- payloads too large without claim-check
+
+-- Setup / practice
+- core for ephemeral signals; JetStream for work queues/events
+- cluster with enough N; TLS/NKeys/accounts for multi-tenant
+- message size limits, slow consumer policy; metrics connections/lag
+- explicitly choose ack/policy on consumer — don't leave default "at random"

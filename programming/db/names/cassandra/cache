@@ -1,7 +1,53 @@
---- Caches
--- Row Cache 
-- Хранит полностью считанные строки.
-- Позволяет избежать повторного чтения с диска, но требует значительно больше памяти.
+--- Caches (Cassandra)
+- in-memory ускорители read path поверх Memtable/SSTables
+- два основных: Row Cache и Key Cache
+
+-- Зачем
+- снизить disk I/O на горячих ключах
+- Key Cache дешёвый по RAM, Row Cache — дорогой но быстрее hit
+- tunability под read-heavy workload
+
+-- Row Cache
+- хранит целиком deserialized partition/row (или часть — зависит от версии/настроек)
+- hit → ответ без чтения SSTable data
+- дорого по памяти, риск stale при частых updates (invalidate/refresh)
+- полезен для маленьких hot partitions, редко меняющихся
+
 -- Key Cache
-- Держит в памяти часто используемые ключи и смещения (offset) их локализации в SSTable.
-- Помогает быстрее находить нужные данные на диске.
+- кэширует location: partition key → offset в SSTable (index position)
+- hit → skip Index.db seek, всё равно читаем Data (но быстрее)
+- компактный, часто включают по умолчанию / широкий hit rate
+- безопаснее для update-heavy чем полный row cache
+
+-- Chunk Cache / OS page cache (контекст)
+- сжатые chunks / OS cache тоже помогают reads
+- Cassandra caches ≠ единственный слой кэширования
+
+-- Когда что
+-- Key Cache
+- почти всегда имеет смысл на read path
+- большой dataset, point lookups
+
+-- Row Cache
+- tiny hot set, read-mostly, стабильные rows
+- осторожно при частых перезаписях
+
+-- Плюсы
+- ниже latency и disk load
+- Key Cache — хороший ROI по RAM
+
+-- Минусы
+- Row Cache жрёт heap/off-heap
+- неправильный sizing → GC / eviction thrash
+- cache miss storm после restart (cold cache)
+
+-- Подводные камни
+- row_cache_size «побольше» на огромных partitions — OOM
+- кэшировать всё подряд вместо моделирования широких partitions
+- забывать warm-up после rolling restart
+- путать с Memtable (свежие writes) и OS cache
+
+-- Настройка
+- key_cache_size_in_mb / save period
+- row_cache только точечно на таблицах с доказанным hot set
+- метрики: hit rate, capacity, eviction; смотреть вместе с SSTable reads

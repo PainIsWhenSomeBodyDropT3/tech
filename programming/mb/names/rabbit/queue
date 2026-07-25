@@ -1,17 +1,31 @@
---- Queue
-- хранит сообщения
---- types
--- classic 
-- там где кластер маленький( запись и чтение с мастер - queue)
+--- RabbitMQ Queue
+- буфер сообщений после routing через exchange+binding
+- consumers подписаны на queue (конкурирующие consumers делят работу)
 
--- quorum 
-- для больших кластеров(запись и чтение ведутся с master-queue) для выбора мастера - алгоритм raft
-- нет поддрежки приоритетов
-- максимальная отказоустойчивость тк хранится лог
+-- Classic queue
+- традиционная; в кластере master + зеркала (если policy)
+- запись/чтение через master; простые фичи (priority и т.д.)
+- ок для маленьких/простых кластеров; HA mirrors — осторожно на scale
 
--- это так называемые расширения, которые идут в связке с type
-- standart - FIFO
-- priority - приоритеты
-- timebased - TTL
-- durable - хранит сообщения на диск
-- dead - хранит необработанные сообщения
+-- Quorum queue
+- реплицированный лог на Raft; для больших/динамических кластеров
+- R/W через leader (master-queue); максимальная устойчивость через лог
+- нет classic priorities; другой набор фич vs classic
+- предпочтительный путь для новых важных очередей в кластере
+
+-- Свойства / «расширения» (часто вместе с type)
+-- durable — метаданные queue переживают restart брокера
+-- persistent messages — тело на диск (вместе с durable для смысла)
+-- exclusive / auto-delete — жизненный цикл под соединение
+-- TTL / length limit — timebased и overflow (drop/reject/DLX)
+-- priority — приоритеты (classic; не quorum)
+-- DLX / dead-letter — необработанные/отклонённые уходят в другой exchange
+
+-- Поведение доставки
+- FIFO в рамках queue (с оговорками priority/requeue)
+- competing consumers → параллелизм, но порядок между ними не «глобальный»
+
+-- Настройка / практика
+- для HA prod: quorum + durable + confirms/acks
+- DLX + retry/parking queues; limits length/TTL
+- prefetch и число consumers под SLA; алерты на depth/age

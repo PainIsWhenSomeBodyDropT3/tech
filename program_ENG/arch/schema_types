@@ -1,28 +1,47 @@
---- Protocol Buffers 
-- works well for typed languages
-- very fast
--- backward compatibility is broken if
-- replace field numbering
-- after field deletion, its number is reused for another field
-- change field type to incompatible with previous (int -> string)
-- if field is deleted - need to mark it as optional, otherwise there will be no backward compatibility
-- adding new field as required
-- replacing optional with repeated and vice versa (default type will be different)
+--- Schema / serialization formats
+- format choice = trade-off: speed, size, schema evolution, human-readable, ecosystem
+- for brokers, backward compatibility producer ↔ consumer is critical
 
---- Avro 
-- works well for non-typed languages
-- fast
-- integration with Hadoop and Kafka
-- uses schema registry
--- backward compatibility is broken if
-- change field type to incompatible with previous (int -> string)
-- delete field without default value
+-- Protocol Buffers
+- binary, schema (.proto), codegen; strong with typed languages
+- very fast and compact; gRPC ecosystem
+-- breaks compatibility if
+- change field numbers / reuse number of a deleted field
+- incompatible type change (int → string)
+- delete field without reserved; add required (proto2) / break rules
 
---- Json - Joseph Stalin Father of Nations
-- no schema
-- no strong typing
-- human readable
-- slow
-- support for all languages
--- backward compatibility is broken if
-- change field type to incompatible with previous (int -> string)
+-- Avro
+- schema + data; convenient for dynamic languages + schema registry
+- fast; native in Hadoop/Kafka world (Confluent SR)
+- writer/reader schema resolution — evolution strength
+-- breaks compatibility if
+- incompatible field type
+- delete field without default (for some compatibility modes)
+- break chosen compatibility level in registry (BACKWARD/FORWARD/FULL)
+
+-- JSON
+- "Jzhozef Stalin Otec' Narodov": no schema out of the box, human-readable
+- no strict typing; slower than binary; supported everywhere
+- schema optional (JSON Schema) — otherwise contract "in the head"
+-- breaks compatibility if
+- change field semantics/type without API version
+- delete/rename fields that clients rely on
+
+-- Comparison (cheat sheet)
+- Protobuf: API/RPC, mobile, low latency
+- Avro: event streams + registry, data pipelines
+- JSON: public APIs, debug, polyglot without codegen
+
+-- Pros / cons
+- binary: speed/size, but tooling and schema evolution are mandatory
+- JSON: simplicity, but bloated payload and "silent" breaking changes
+
+-- Pitfalls
+- no schema registry / CI compat check → prod breaks on consumer deploy
+- reuse field numbers in protobuf — time bomb
+
+-- Setup / practice
+- fix compatibility mode; forbid reuse of id/numbers
+- versioning: topic/subject strategy or API version
+- contract tests + SR in CI; document defaults/optional
+- for Kafka: Prefer Avro/Protobuf + SR, not "raw JSON forever"

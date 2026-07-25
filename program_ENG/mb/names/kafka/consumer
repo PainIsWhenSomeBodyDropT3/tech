@@ -1,19 +1,29 @@
---- Consumer strategies
-- Read Uncommitted: Reading messages without confirmation (no ack included). This allows getting messages faster,
-but with risk of reading incomplete data.
-- Read Committed: Reading only confirmed messages, which provides higher data consistency.
+--- Kafka Consumer
+- reads records from partition log by offset; usually in a consumer group
+- pull model: consumer requests batches itself (not push from broker)
 
---- Consumer pull policy
-- Consumer decides when to read messages and when to acknowledge them
-- flexible and convenient, but with risk of errors if developer messes up and forgets to confirm something
+-- Isolation / read semantics (transactional producers)
+-- read_uncommitted
+- sees uncommitted transactional messages too; faster/simpler
+- risk of "dirty" data that will later abort
 
---- Consumer group
-- for parallelizing one job across multiple consumers
-- read ONLY from master partitions
-- their number should not exceed number of partitions
-- consumer_group.id - on consumer side, thanks to this kafka understands that this is one group
-- each consumer processes its own partition or partitions
-- if consumer dies\gets added, kafka starts rebalancing process
-- kafka itself tracks offset state for each consumer group, so in case of failure, it's possible to recover from current position
-- each consumer group works with its own partitions and if another consumer group is added to same partitions
-everything will be ok
+-- read_committed
+- only committed; aborted are skipped
+- higher consistency for transactional workloads
+
+-- Commit offsets
+- auto-commit vs manual commit after successful processing
+- at-least-once is typical: process → commit; crash before commit → reprocess
+- forget commit / commit before side-effect → dupes or loss (semantics)
+
+-- Consumer group
+- parallelism: one partition ≤ one active consumer in the group
+- consumers > partitions → extras idle
+- group.id on client glues group members
+- read partition leaders; Kafka stores group offsets (__consumer_offsets)
+- join/leave → rebalance (processing pause — risk)
+- several groups on one topic = independent "subscribers" (fan-out)
+
+-- Setup / practice
+- enable.auto.commit=false + commit after successful side-effect (or EOS)
+- session.timeout / max.poll.* for processing time; batch size deliberately

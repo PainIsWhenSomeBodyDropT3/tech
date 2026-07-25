@@ -1,0 +1,50 @@
+--- API Gateway vs custom gateway
+- API Gateway (AWS) — managed entrypoint for HTTP/WebSocket/REST API
+- custom gateway — your own reverse proxy / BFF / gateway (nginx, Envoy, Kong, hand-rolled)
+
+-- Why a gateway at all
+- single entry point: routing, auth, rate limit, TLS, observability
+- hide internal services from the client
+
+-- AWS API Gateway (what it gives)
+- REST / HTTP API / WebSocket API
+- integration: Lambda, HTTP (ALB/NLB/ECS), AWS services
+- JWT/Cognito / IAM / Lambda authorizers
+- usage plans, API keys, throttling, caching (REST)
+- request/response mapping, stages, custom domains
+- WAF can be put in front
+
+-- Custom gateway (nginx / Envoy / Kong / BFF)
+- full control over routing and middleware
+- service mesh edge (Envoy), API management (Kong)
+- BFF: aggregation for a specific client (mobile/web)
+
+-- Comparison by axes
+-- Ops
+- API GW: zero servers, AWS managed scaling
+- Custom: you own HA, upgrades, certs, capacity
+
+-- Features
+- API GW: quick auth+throttle+Lambda glue; payload/timeout limits (especially REST→Lambda)
+- Custom: any plugins, gRPC, complex L7, long streams — more flexible
+
+-- Cost
+- API GW: per-million requests + data transfer — expensive at high RPS
+- Custom on EC2/ECS/EKS: more predictable at huge traffic, but you pay ops
+
+-- Vendor lock-in
+- API GW: mapping templates, authorizers, stages — AWS-specific
+- Custom: portable config (especially Envoy/nginx)
+
+-- When API Gateway
+- serverless (Lambda) as main backends
+- low/medium RPS, need fast API launch
+- Cognito JWT authorizer «out of the box»
+- several stages (dev/stage/prod) without your own infra
+
+-- When custom gateway
+- high RPS / cost-sensitive
+- gRPC, complex traffic shaping, service mesh
+- need features missing/awkward in API GW
+- already have k8s + Ingress/Gateway API / Envoy
+

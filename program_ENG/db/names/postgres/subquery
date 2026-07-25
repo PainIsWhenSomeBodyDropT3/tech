@@ -1,8 +1,58 @@
---- Subquery
-- subquery that can return both scalar expression and resulting row set
-- used for filtering and calculations within current query
+--- Subquery (PostgreSQL)
+- query inside another SQL (in SELECT / FROM / WHERE / HAVING)
+- returns scalar, one row, or a set of rows
+- filtering and computation tool; often replaceable by CTE/JOIN
 
--- Correlated subquery
-- subquery that depends on outer query columns
-- and therefore executed for each row of outer query -> super slow
-- possible to try replacing with join, CTE, window functions
+-- Why
+- express "set for IN / EXISTS"
+- compute derived table in FROM
+- scalar expressions (price / avg)
+
+-- Kinds
+-- Scalar
+- one column, one row — in SELECT list or comparison
+
+-- Row / Table
+- IN (subquery), FROM (subquery) AS t
+- derived table must have alias
+
+-- Correlated
+- references outer query columns
+- logically runs "for each outer row" → often slow
+- optimizer sometimes decorrelates, but not always
+
+-- Uncorrelated
+- independent of outer — can compute once
+
+-- EXISTS vs IN vs JOIN
+-- EXISTS
+- semi-join semantics, good for "is there at least one"
+- short-circuit
+
+-- IN
+- NULL semantics are tricky; large lists → better JOIN/EXISTS
+
+-- JOIN
+- when you need columns from both sides or fewer correlations
+
+-- CTE (WITH)
+- readability; in older PG sometimes optimization fence
+- RECURSIVE — separate case
+
+-- Pros
+- expressiveness, logic locality
+- EXISTS reads like a business rule
+
+-- Cons
+- correlated subqueries → N+1 at SQL level
+- nesting kills readability
+- hidden seq scans without indexes
+
+-- Pitfalls
+- correlated aggregate in SELECT list on huge table
+- "subquery always slower than JOIN" — myth; look at EXPLAIN
+
+-- Practice
+- correlation → JOIN / WINDOW / CTE where plan is better
+- index on join columns
+- EXPLAIN (ANALYZE) before and after rewrite

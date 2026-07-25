@@ -1,4 +1,40 @@
--- Commit log
-- first location where data is written (Create, Update, Delete)
-- on restart, Cassandra reads data from here if it hasn't reached SSTable yet
-- only append operation when writing - fast
+--- Commit Log (Cassandra)
+- append-only journal on disk — first durable write on write path
+- durability guarantee until Memtable flush → SSTable
+- WAL analog for recovery, but different model (LSM)
+
+-- Why
+- crash recovery: after restart replay unflushed writes
+- fast write: sequential I/O instead of random update pages
+- separates durability from Memtable/SSTable lifecycle
+
+-- Write path (simplified)
+1. client writes → coordinator
+2. append to CommitLog (durable)
+3. write to Memtable (RAM)
+4. ack to client (after required consistency level on replicas)
+5. later Memtable flush → SSTable; CommitLog segments can recycle
+
+-- Properties
+- append only → high write throughput
+- segments rotate by size
+- sync: periodic vs batch vs periodic+group commit (depends on settings)
+
+-- Link to Memtable / SSTable
+- CommitLog = durability buffer
+- Memtable = sorted in-memory view
+- SSTable = immutable on-disk after flush
+- CommitLog needed while data is only in Memtable
+
+-- Pros
+- crash-safe writes without random disk seeks
+- predictable I/O pattern on write-heavy load
+
+-- Cons
+- separate disk I/O path — contention with SSTable reads if one disk
+- large CommitLog with rare flush → long replay on startup
+
+-- Tuning (typical)
+- separate fast disk/volume for commitlog_directory
+- monitor pending flush, commitlog size, startup replay time
+- don't disable sync "for speed" in prod without understanding RPO

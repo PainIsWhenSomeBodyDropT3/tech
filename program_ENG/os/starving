@@ -1,5 +1,33 @@
--- Starving
-- when thread doesn't get resource it should work with for long time due to
-low priority or being constantly skipped in execution queue
-- if speaking smart then thread for some reason doesn't get time quantum from processor 
-to execute for certain time
+--- Starvation
+- a thread/process long (or forever) does not get a resource / CPU quantum
+- the system is alive, others work — the victim "starves"
+
+-- Causes
+- low priority + high-priority work is always present
+- unfair lock: one thread constantly wins acquire
+- writer starvation under RW-lock (readers never stop)
+- scheduling policy without aging
+
+-- vs Deadlock / Livelock
+-- Deadlock
+- everyone waits for each other → progress = 0 for the group
+
+-- Livelock
+- everyone is "active", but yields the resource → progress = 0
+
+-- Starvation
+- the system makes progress, a particular participant does not
+- can be temporary or permanent
+
+-- Aging
+- priority rises with wait time
+- classic antidote to priority starvation
+
+-- Where it shows up in practice
+- thread pool: long tasks block short ones
+- DB: long transactions hold locks
+- network: low-priority traffic never gets sent
+
+-- How to detect
+- metrics: wait time, queue age, lock hold time
+- "task never completes" under load, but CPU is not 100% idle

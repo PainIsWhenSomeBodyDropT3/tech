@@ -1,17 +1,31 @@
---- Queue
-- stores messages
---- types
--- classic 
-- where cluster is small (write and read from master-queue)
+--- RabbitMQ Queue
+- message buffer after routing via exchange+binding
+- consumers subscribe to queue (competing consumers share work)
 
--- quorum 
-- for large clusters (write and read from master-queue) for master selection - raft algorithm
-- no priority support
-- maximum fault tolerance because log is stored
+-- Classic queue
+- traditional; in cluster master + mirrors (if policy)
+- write/read via master; simple features (priority etc.)
+- ok for small/simple clusters; HA mirrors — careful at scale
 
--- these are so-called extensions that come with type
-- standard - FIFO
-- priority - priorities
-- timebased - TTL
-- durable - stores messages to disk
-- dead - stores unprocessed messages
+-- Quorum queue
+- replicated log on Raft; for large/dynamic clusters
+- R/W via leader (master-queue); max resilience via log
+- no classic priorities; different feature set vs classic
+- preferred path for new important queues in a cluster
+
+-- Properties / "extensions" (often with type)
+-- durable — queue metadata survives broker restart
+-- persistent messages — body to disk (together with durable for meaning)
+-- exclusive / auto-delete — lifecycle tied to connection
+-- TTL / length limit — time-based and overflow (drop/reject/DLX)
+-- priority — priorities (classic; not quorum)
+-- DLX / dead-letter — unprocessed/rejected go to another exchange
+
+-- Delivery behavior
+- FIFO within queue (with caveats for priority/requeue)
+- competing consumers → parallelism, but order between them isn't "global"
+
+-- Setup / practice
+- for HA prod: quorum + durable + confirms/acks
+- DLX + retry/parking queues; length/TTL limits
+- prefetch and consumer count for SLA; alerts on depth/age

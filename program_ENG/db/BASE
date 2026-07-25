@@ -1,7 +1,53 @@
--- Transactions 
-- a set of operations that are executed either completely or not executed at all
+--- BASE
+- consistency model for distributed systems (antipode of ACID)
+- Basically Available, Soft state, Eventual consistency
+- typical for NoSQL (Cassandra, DynamoDB, Riak) and AP systems per CAP
+
+-- Why
+- prioritize availability and partition tolerance over strong consistency
+- horizontal scale without expensive distributed locks/2PC
+- tolerates network partitions and node failures
+
+-- Basically Available
+- system responds even under partial failures
+- may return stale / incomplete data instead of an error
+- "better answer with something than timeout"
+
+-- Soft state
+- node state can change without new client writes
+- due to async replication / anti-entropy / gossip
+- no guarantee "read = up to date forever"
+
+-- Eventual Consistency
+- without new updates all replicas converge to one value
+- convergence time depends on replication, repair, network
+- conflict resolution: LWW, vector clocks, CRDT, application merge
+
+-- BASE vs ACID
+-- ACID
+- strong consistency, isolation, rollback
+- OLTP, money, inventory
 
 -- BASE
-- Basically Available - system is always available
-- Soft state - data in system is distributed asynchronously so there's no guarantee to read current data
-- Eventual Consistency - system will become consistent at some point in time if there are no new operations (create,update,delete) 
+- eventual / tunable consistency
+- feeds, counters, session cache, IoT, social
+
+-- Tunable consistency (Cassandra example)
+- ONE / QUORUM / ALL on read and write
+- can approach "almost ACID" at the cost of latency/availability
+
+-- Pros
+- high availability and scale-out
+- easier to shard without global locks
+- cheaper latency on write path
+
+-- Cons
+- complex semantics for developers
+- stale reads, lost updates without proper conflict handling
+- harder invariants ("money won't go negative")
+
+-- Pitfalls
+- "eventual" ≠ "soon" — under partition it can take long
+- read-your-writes is not free
+- confusing BASE with "no consistency" — consistency exists, but delayed
+- business rules in app layer instead of DB constraints

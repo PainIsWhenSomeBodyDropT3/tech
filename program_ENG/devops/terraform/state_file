@@ -1,25 +1,51 @@
---- State file
-- stores current resource state
-- if resource was changed not by terraform (for example s3 size increased)
-, then at next apply, terraform will do delete + create for this resource
-- if changes are made to tf file, then at apply command terraform will check what needs to be done 
-with resources - see .png file
-- need to make backups of state file
+--- Terraform state file
+- JSON snapshot: which resources exist, their IDs/attrs, dependencies
+- Terraform compares config ↔ state ↔ reality (refresh) → plan
 
---- if deleted state file
-- restore from backup
-- do terraform import, if no backup
+-- Why state
+- without state Terraform doesn't know what's already created (will try to create again)
+- stores sensitive attrs (DB passwords etc.) — state = secret
 
---- Best practice for state management
--- On S3
-- store this file remotely for ex. on s3
-- enable state locking to prevent conflicts
-- autobackups 
-- limit access control
-- separate different environments (dev qa prod) using terraform workspaces or using 1 state file - 1 env
+-- Drift / manual changes
+- resource changed outside Terraform (disk size etc.)
+- on apply Terraform may want to restore to config (update/replace)
 
--- On terraform cloud
-- The remote state backend you get from Terraform Cloud does all the same things
-as an S3 remote backend: it stores state, locks and versions state files, encrypts state
-files at rest, and allows for fine-grained access control policies. But it also has a nice UI
-and enables VCS/API-driven workflow
+-- Changes in .tf
+- plan shows create/update/destroy/replace relative to state
+- see execution plan diagram in repo (.png), if present
+
+-- Lost state
+- restore from backup (S3 versions / TFC history) — path #1
+- otherwise terraform import of resources + manual state assembly (pain)
+- without backup and without import — "orphaned" infra
+
+-- Best practice: remote state
+-- S3 (typical AWS)
+- store remotely; versioning on bucket
+- locking (DynamoDB / native S3 lock) against parallel apply
+- encryption at rest; strict IAM; separate state per env
+- workspaces or 1 state = 1 env (prod never together with dev)
+
+-- Terraform Cloud / Enterprise
+- remote backend: store + lock + versions + encryption + ACL
+- UI + VCS/API-driven runs; policy checks
+
+-- Pros of good state mgmt
+- teamwork without corruption; change audit
+- recoverability via versions
+
+-- Cons / risks
+- state leak = secrets leak
+- one huge state — slow plan, wide blast radius
+
+-- Pitfalls
+- state in git — antipattern (secrets + merge hell)
+- apply without lock by two people — damaged state
+- terraform state rm "to fix" without understanding → orphan resources
+- partial backend migrate without backup
+
+-- Setup / practice
+- remote backend from day one; versioning + lock + encrypt
+- CI role with least privilege on state bucket
+- regular backup/restore drills; restrict who can state pull
+- split state by domains/env; never commit terraform.tfstate

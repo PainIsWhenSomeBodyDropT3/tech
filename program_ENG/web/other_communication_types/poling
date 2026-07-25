@@ -1,11 +1,32 @@
--- Polling
-- regular cyclic server polling through N time interval
+--- Polling (short / regular)
+- client cyclically asks the server: "any updates?"
+- interval N seconds/ms — fixed or with jitter
 
--- pros
-- simplicity
+-- How it looks
+- loop: GET /status → sleep N → repeat
+- server immediately returns the current snapshot (even if unchanged)
 
--- cons
-- request data even if no updates
+-- Pros
+- simplicity: plain HTTP, any LB/CDN understands it
+- easy to debug, cache, rate-limit
+- no long-lived connection state
 
--- usage
-- any test environment where need to test that something is updated
+-- Cons
+- traffic and load even when empty
+- latency up to N (worst case almost a full interval)
+- battery on mobile with aggressive poll
+
+-- When appropriate
+- rare updates, non-critical latency
+- admin panels, soft refresh
+- prototypes / tests "something changes"
+- firewalls that cut WS/SSE
+
+-- vs Long polling / WS / SSE
+- short poll: simpler, worse realtime
+- long poll: fewer empty responses
+- WS/SSE: push, harder ops
+
+-- Pitfalls
+- N=1s on a million clients = DDoS yourself
+- without ETag — shipping the same JSON for nothing

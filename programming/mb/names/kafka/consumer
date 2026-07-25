@@ -1,19 +1,29 @@
---- Consumer strategies
-- Read Uncommitted: Чтение сообщений без подтверждения (no ack include). Это позволяет получать сообщения быстрее,
-но с риском чтения неполных данных.
-- Read Committed: Чтение только подтвержденных сообщений, что обеспечивает более высокую консистентность данных.
+--- Kafka Consumer
+- читает records из partition log по offset; обычно в consumer group
+- pull-модель: consumer сам запрашивает батчи (не push от брокера)
 
---- Consumer pull policy
-- Потребитель сам решает, когда читать сообщения и когда подтверждать их
-- гибко и удобно, но с риском ошибок что разраб долбаеб и забудет что-то подтвердить
+-- Isolation / read semantics (transactional producers)
+-- read_uncommitted
+- видно и uncommitted transactional messages; быстрее/проще
+- риск «грязных» данных, которые потом abort’нутся
 
---- Consumer group
-- для распаралеливания одной работы на несколько consumer
-- читаю ТОЛЬКО с мастер партиций
-- их кол-во не должно превышать кол-во партиций
-- consumer_group.id - на стороне consumer, благодаря этому кафка понимает что это одна группа
-- каждый потребитель обрабатывает свою партицию или партиции
-- если потребитель умирает\добавляется, кафка запускает процесс перебалансировки
-- кафка сама отслеживает состояние offset для каждой comsumer group, чтобы при сбое, можно было восстановится с текущего места
-- каждая comsumer group работает со своими партициями и если добавится на теже партиции еще одна consumer group
-то все будет окей
+-- read_committed
+- только committed; aborted пропускаются
+- выше consistency для transactional workloads
+
+-- Commit offsets
+- auto-commit vs ручной commit после успешной обработки
+- at-least-once типичен: process → commit; сбой до commit → reprocess
+- забыть commit / commit до side-effect → дубли или потери (семантика)
+
+-- Consumer group
+- параллелизм: один partition ≤ один active consumer в группе
+- consumers > partitions → лишние idle
+- group.id на клиенте склеивает членов группы
+- читают лидеров партиций; Kafka хранит offsets группы (__consumer_offsets)
+- join/leave → rebalance (пауза обработки — риск)
+- несколько групп на один topic = независимые «подписчики» (fan-out)
+
+-- Настройка / практика
+- enable.auto.commit=false + commit после успешного side-effect (или EOS)
+- session.timeout / max.poll.* под время обработки; batch size осознанно

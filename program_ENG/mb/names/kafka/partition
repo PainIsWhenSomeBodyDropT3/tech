@@ -1,18 +1,28 @@
---- Partition
-- for parallel processing
-- main element for storing\processing messages
-- guarantees message order (only within ONE partition)
-- has master and slave partition
+--- Kafka Partition
+- ordered append-only log inside a topic; unit of parallelism and storage
+- message order guaranteed only within one partition
+- offset is monotonic within a partition
 
---- master partition
-- here producer writes and consumer reads
-- ideally one per broker
-- if 1 broker and 4 partitions, then all partitions are master
+-- Why
+- scale produce/consume: N partitions → up to N active consumers in a group
+- key locality: same key → same partition → order per key
 
---- slave partition
-- for creating replicas of master partition
-- for fault tolerance (will replace master if it fails)
+-- Leader / followers (replicas)
+-- leader
+- the only copy that accepts produce and fetch from consumers (usually)
+- ideally leaders are spread across brokers
+- 1 broker and 4 partitions → all 4 leaders on it (no HA)
 
---- Types
-- fixed\dynamic size
-- time-based - exists for certain time 
+-- followers (ISR)
+- leader replicas for fault tolerance
+- on leader failure → new one from ISR (if RF and min.insync allow)
+- don't confuse "slave" with a read-replica for consumers in the classic sense
+
+-- Size / retention
+- retention by time/bytes (delete) or compaction by key
+- "fixed" vs log growth until cleanup; time-based segments on disk
+- partitions aren't shrunk casually (data/order/consumers)
+
+-- Setup / practice
+- partitions ≈ target consumer group parallelism (with headroom)
+- RF=3, min.insync.replicas=2 typical prod baseline

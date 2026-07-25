@@ -1,12 +1,27 @@
---- Compare-And-Swap (CAS)
-- атомарная операция, для реализации синхронизации без блокировок 
-позволяет гарантировать, что значение переменной изменится только в том случае, если оно соответствует ожидаемому значению.
--- Алгоритм работы 
-- поток читает текущее значение counter и сохраняет его в oldValue
-- вычисляет newValue = oldValue + 1.
-- вызывает CAS(counter, oldValue, newValue).
-- yспех: Если counter не изменился с момента чтения (counter == oldValue), CAS устанавливает counter = newValue.
-- неудача: Если другой поток изменил counter, CAS не обновляет значение, и поток повторяет попытку.
--- Недостатки
-- работа только с одной переменной
-- могут часто случатся неудачи, если много потоков
+--- CAS (Compare-And-Swap)
+- атомарная CPU-операция: «если значение == expected → заменить на new»
+- база lock-free / optimistic concurrency
+- в HW: CMPXCHG (x86), LL/SC (ARM) и аналоги
+
+-- Алгоритм (типичный retry loop)
+- read current → old
+- compute new из old
+- CAS(addr, old, new)
+- success → done
+- fail → другой поток успел раньше → retry
+
+-- Пример: increment counter
+- old = load(counter)
+- CAS(counter, old, old+1) until success
+- без mutex на весь critical section
+
+-- Свойства
+- атомарность одной ячейки памяти (word/pointer-sized обычно)
+- не блокирует поток в kernel sense (но может spin retry)
+- ABA problem: A→B→A — CAS «успешен», логика сломана
+
+-- Где используется
+- lock-free queues, stacks
+- atomic counters, flags
+- реализация mutex внутри (flag + wait queue)
+- sync/atomic, java.util.concurrent.atomic

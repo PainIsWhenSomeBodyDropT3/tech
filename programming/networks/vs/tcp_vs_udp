@@ -1,10 +1,42 @@
--- TCP; UDP
-- установление соединения; нет
-- нет; fast & simple
-- гарантия доставки; нет
-- обнаружение ошибок; нет
-- критично если узел вышел из строя; нет
-- восстановление соединения; перестройка маршрута
-- каждый пакет идет по одному пути; динамическая маршрутизация
-- порядок пакетов сохраняется; порядок пакетов не гарантируется
-- звонки, денежные переводы; стриминговые платформы, онлайн игры
+--- TCP vs UDP
+- оба L4; разный контракт доставки
+
+-- TCP
+- connection-oriented (handshake + teardown)
+- reliable: ACK, retransmit, упорядочивание
+- congestion + flow control
+- stream байт (не «сообщения»)
+- дороже latency/CPU на setup и control
+
+-- UDP
+- connectionless datagrams
+- нет гарантии доставки / порядка / дубликатов
+- нет congestion control из коробки
+- простой, низкий overhead
+- app сам чинит reliability если нужно
+
+-- Сравнение (шпаргалка)
+- соединение: да / нет
+- доставка: гарантия / best-effort
+- порядок: да / нет
+- скорость старта: handshake / сразу send
+- контроль перегрузки: да / нет (обычно)
+- failover пути: state на ends / каждый пакет независим
+
+-- Когда TCP
+- деньги, RPC, файлы, HTTP, SSH
+- нужна корректность байт-стрима
+
+-- Когда UDP
+- realtime: VoIP, игры, video (с кодеком + jitter buffer)
+- DNS (часто), discovery, QUIC поверх UDP
+- custom reliability (QUIC, WebRTC)
+
+-- Маршрутизация
+- TCP не фиксирует path; state только на endpoints
+- UDP «проще» для middleboxes иногда наоборот (NAT timeouts)
+
+-- Подводные камни
+- «UDP всегда быстрее» — при loss TCP может выиграть goodput
+- TCP head-of-line blocking (HTTP/1; частично HTTP/2)
+- firewall: UDP часто жёстче фильтруют

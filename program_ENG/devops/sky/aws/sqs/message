@@ -1,5 +1,35 @@
---- Message
-- Main message content (up to 256 KB).
-- Metadata: Additional attributes (key-value) for message description.
-- Message ID: Unique identifier assigned by SQS.
-- any data format (no validation schema)
+--- SQS Message
+- unit of data in the queue: body + metadata + SQS system fields
+- body format is free (JSON/bytes/string) — no schema validation
+
+-- Body
+- main content up to 256 KB (together with attributes within request limit)
+- any format: JSON, protobuf, plain text
+- for large data: S3 object + link/key in body (claim check)
+
+-- Message attributes
+- key-value metadata (String / Number / Binary)
+- convenient for filtering, routing without parsing body
+- don't confuse with message system attributes (ApproximateReceiveCount etc.)
+
+-- System identifiers
+-- MessageId
+- unique id assigned by SQS on successful send
+- for tracing / producer logs
+
+-- ReceiptHandle
+- token for DeleteMessage / ChangeMessageVisibility
+- changes on every receive — old handle is invalid
+
+-- FIFO-specific
+- MessageGroupId — ordering group
+- MessageDeduplicationId — dedup (or content-based hash of body)
+
+-- Model pros
+- simplicity: no schema enforcement → fast start
+- attributes separate transport metadata from payload
+
+-- Cons
+- no validation → breaking changes silently break consumers
+- 256 KB — hard ceiling without S3 pattern
+- binary/compressed body complicates debugging in console

@@ -1,10 +1,29 @@
--- MAP + RWmutex vs sync.Map
-- we handle mutex operations ourselves; under the hood operations are already configured for concurrent access
-- if small load; if heavy load on multi-core systems
-- nothing; contains two maps (read only (first data is searched here, no read locks here) 
-and dirty map (here has mutex for read and write, but gradually data moves to read only))
+--- map+Mutex vs sync.Map
+- map is not concurrent-safe → need external sync
+- sync.Map — built-in concurrent access
+- choose by R/W pattern, not by hype
 
--- sync.Map is preferable
-- When most operations are reading, and writes happen rarely.
-- When keys are added once and then frequently read, for example, in caches that only grow.
-- When multiple goroutines work with different key sets, which reduces lock contention.
+-- map + Mutex / RWMutex
+- Lock yourself around access; full control of API/types
+- Mutex — simple; RWMutex — if read-heavy proven
+- usually faster on typical loads
+
+-- sync.Map
+- Store/Load/LoadOrStore/Delete/Range
+- read-only map (often lock-free Load) + dirty under mutex
+- dirty gradually promoted to read
+- not a universal map replacement
+
+-- When sync.Map
+- read-mostly, rare write
+- keys written once → then often read (cache)
+- different G on different keys; high core count in these patterns
+
+-- When map+mutex
+- frequent write/delete/update; complex iteration/invariants
+- low/medium load;
+
+-- Pros / cons
+- map+mutex: simple, type-safe, flexible section
+- sync.Map: convenient cache-like API; interface{} allocations
+- write-heavy sync.Map degrades; Range consistency weaker

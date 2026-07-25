@@ -1,4 +1,22 @@
--- Concurency vs Parallelism
-- есть разделяемый ресурс с которым работают; все работают с чем-то своим
-- сущесвует при одном ядре; сущесвует при многих ядрах
-- потоки; процессы
+--- Concurrency vs Parallelism
+- часто путают; это ортогональные понятия
+
+-- Concurrency (конкурентность)
+- структура: много задач «в прогрессе» одновременно с точки зрения программы
+- может быть на 1 ядре: interleaving / time-slicing
+- есть shared resource / coordination (locks, channels, queues)
+- про дизайн: как декомпозировать работу и синхронизацию
+
+-- Parallelism (параллелизм)
+- исполнение: несколько задач реально одновременно на разных cores/CPUs
+- требует hardware (multi-core) или distributed nodes
+- про throughput / latency за счёт одновременного compute
+
+-- Threads vs Processes (грубо)
+-- Threads
+- concurrent + легко parallel на shared memory
+- дешёвый share, дорогая sync
+
+-- Processes
+- сильнее isolation; parallel через IPC
+- чаще «своё» адресное пространство

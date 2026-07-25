@@ -1,16 +1,33 @@
---- Route 53
-- штука, которая управляет доменными именами
+--- Amazon Route 53
+- managed DNS AWS: домены, hosted zones, records, health checks, routing
+- отвечает на DNS-запросы (это не HTTP proxy / LB)
 
--- Доменная запись содрежит
-- domain name
-- ip address
-- ttl
-- record type A(ipv4) or AAAA(ipv6)
-- CNAME - мапит одно имя в другое
-- Zone - сервер, который хранит информацию о доменах верхних уровней и как к ним попаасть
+-- Зачем
+- делегировать домен и указывать куда идёт трафик
+- failover / latency / geo / weighted между endpoints
+- health checks → убрать unhealthy из DNS answers
 
--- Routing policy
-- simple
-- weight - можно как load balance использовать
-- latency - в зависимости от выбранного региона
-- geo
+-- Hosted zone
+- контейнер records для домена (public или private VPC)
+- NS/SOA — делегирование на Route 53 NS
+- private zone: DNS внутри VPC
+
+-- Record
+- name, type, value(s), TTL
+- низкий TTL = быстрее failover, больше DNS queries
+
+-- Типы (частые)
+- A / AAAA — имя → IPv4 / IPv6
+- CNAME — имя → имя (нельзя на apex в классическом DNS)
+- Alias (Route 53) — на ALB/CloudFront/S3/другой record, в т.ч. apex
+- MX, TXT, NS, SRV — почта, verification, делегирование
+
+-- Routing policies
+- Simple; Weighted (canary); Latency; Geo / Geoproximity
+- Failover (primary/secondary + health check)
+- Multivalue answer — несколько IP с checks (не полноценный LB)
+
+-- Health checks
+- HTTP/HTTPS/TCP или CloudWatch-based
+- DNS failover медленнее LB: зависит от TTL и кэшей резолверов
+

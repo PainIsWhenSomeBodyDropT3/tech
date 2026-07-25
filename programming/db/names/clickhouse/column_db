@@ -1,7 +1,50 @@
--- Column db
-- столбцы и строки транспонированы - т.е. физически в памяти рядом находятся значения одного столбца
-- быстрые запросы на SUM, AVG,COUNT - тк все они храняться в одной строке
-- возможность сжатия данных
-- быстрая агрегация и фильтрация
-- очень ресурсоемкие запросы на несколько полей (тип Select age,name, pidor,lox from some_table)
+--- Column DB (колоночное хранение)
+- значения одного столбца лежат подряд на диске/в блоках
+- строки «транспонированы» относительно row-oriented (Postgres/InnoDB)
+- фундамент ClickHouse, Redshift, BigQuery, Snowflake storage
 
+-- Зачем
+- аналитика читает мало колонок из широких таблиц
+- одинаковый тип данных рядом → отличное сжатие (RLE, dictionary, delta)
+- векторные CPU инструкции / SIMD на колонках
+
+-- Row vs Column
+-- Row store
+- строка целиком вместе → быстрый OLTP point get / UPDATE
+- SELECT * cheap per row, scan всех колонок дорогой для analytics
+
+-- Column store
+- SUM(price), фильтр по date — читаем 1–2 колонки
+- реконструкция полной строки из многих колонок дороже
+
+-- Что ускоряется
+- агрегации, GROUP BY, фильтры по нескольким метрикам
+- compression ratio → меньше I/O
+- поздняя материализация (late materialization) в движках
+
+-- Что тормозит
+- SELECT многих колонок / SELECT *
+- частые точечные UPDATE одной строки
+- transactional row-level workloads
+
+-- Плюсы
+- I/O и compression выигрыш на OLAP
+- масштабирование scan-запросов
+- дешевле хранить historical facts
+
+-- Минусы
+- update-in-place неудобен (часто mark + rewrite / merge)
+- point lookups хуже row store без доп. индексов/order key
+- wide projection дорогая
+
+-- Подводные камни
+- «колоночная = всегда быстрее» — нет, для OLTP часто медленнее
+- неправильная сортировка/order key сводит выгоду на нет
+- слишком много мелких кусков (parts) — overhead metadata
+- JSON как «свалка» без типизации колонок
+
+-- Практика в ClickHouse
+- выбирать колонки явно в SELECT
+- ORDER BY под фильтры и GROUP BY
+- LowCardinality / правильные типы для compression
+- не тащить 200 колонок «на всякий случай» в каждый запрос

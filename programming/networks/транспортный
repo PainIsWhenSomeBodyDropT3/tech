@@ -1,27 +1,32 @@
---- Транспортный уровень
-- мост между программами в пространстве пользователя и сетевым уровнем - предоставляет simple interface
-для прикладных программ в замен на сложность сетевого уровня
+--- Транспортный уровень (OSI L4 / TCP-IP Transport)
+- мост между приложением (сокеты) и сетевым уровнем (IP)
+- даёт процессам порты, мультиплексирование и (опционально) надёжность
+- end-to-end: логика между хостами, не hop-by-hop как L3 routing
 
---- задачи 
-- сжатие пакетов
-- переиспользование заголовков
-- управление потоком данных
-- обнаружение ошибок
-- установка\разрыв соединений
+-- Зачем
+- много приложений на одном IP → порты
+- скрыть фрагментацию/маршрутизацию IP за простым API send/recv
+- выбрать tradeoff: скорость (UDP) vs надёжность (TCP)
 
---- Протоколы 
--- UDP 
-- no connection
-- no guarantee
-- no err check
-- fast & simple
-- structure - source port, dest port, length, checksum
+-- Задачи уровня
+- мультиплексирование (src/dst port)
+- (TCP) установка/разрыв соединения, упорядочивание, ретрансмиты
+- (TCP) flow control (window), congestion control
+- обнаружение ошибок (checksum; у UDP опционально в IPv4 исторически)
+- не «сжатие пакетов» как главная роль — это скорее app/encoding; L4 фокус: сегменты/датаграммы
 
-- TCP 
-- connection
-- guarantee
-- err check
-- восстановление соединений
-- контроль потока данных
-- structure  - source port, dest port, sequence number, ack number, header len in 32 bits,
-8 flags, window size(сколько данных готов принять клиент), checksum, urgent pointer, options
+-- UDP
+- connectionless, datagram
+- нет гарантий доставки/порядка/дубликатов
+- минимальный header: src port, dst port, length, checksum
+- плюс: низкая latency, простая семантика, хорош для DNS/QUIC/realtime/media
+- минус: всё сам (reliability, congestion) на app
+
+-- TCP
+- connection-oriented, byte stream
+- handshake, seq/ack, ретрансмит, упорядочивание
+- flow control (window), congestion control (Cubic/BBR…)
+- header: ports, seq, ack, data offset, flags, window, checksum, urgent, options
+- плюс: «просто работает» для большинства приложений
+- минус: head-of-line, handshake RTT, сложнее realtime
+

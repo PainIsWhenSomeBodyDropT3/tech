@@ -1,4 +1,30 @@
--- Producer strategy
-- если обычные queue, тогда можно отсылать дубликаты
-- если fifo queueu, тогда дубликаты будут отсеиватся на самом sqs
-- т.е. по факту дубли будут отсылатся всегда, но будут ли они появляться в очереди зависит уже от настройки очереди
+--- SQS Producer
+- producer — кто вызывает SendMessage / SendMessageBatch в очередь
+- ответственность: сформировать payload, атрибуты, retry при transient errors
+
+-- Зачем отдельно думать о producer
+- дубликаты почти всегда возможны на стороне отправителя (retries)
+- от типа очереди зависит, отсечёт ли их SQS
+- idempotency key / dedup — часть контракта producer↔queue
+
+-- Standard queue
+- можно (и будут) дубликаты: at-least-once delivery end-to-end
+- порядок не гарантирован
+- producer должен слать идемпотентный payload или consumer должен дедупить
+
+-- FIFO queue
+- Content-Based Deduplication и/или MessageDeduplicationId
+- MessageGroupId обязателен (порядок внутри группы)
+- дубликаты с тем же dedup id в окне 5 мин отсекаются SQS
+- producer всё равно может «слать дубли» по сети — в очередь не попадут (если dedup ок)
+
+-- Практика отправки
+- SendMessage: body ≤ 256 KB
+- MessageAttributes — metadata без парсинга body
+- DelaySeconds — отложенная видимость (per-message или queue default)
+
+-- Настройка
+- IAM: sqs:SendMessage на ARN очереди
+- SDK client + retry config
+- correlation/trace id в attributes
+- метрики: NumberOfMessagesSent, age of oldest (со стороны queue)

@@ -1,22 +1,47 @@
--- Function
-- same as procedures, but can be used in SQL queries +
-they can also return values
+--- Functions in PostgreSQL / SQL
+- subroutine returning a value (scalar / set / table); called from SQL expressions
+- unlike PROCEDURE: has RETURN; can be in SELECT/WHERE/JOIN; different transaction model
 
--- types
-- built-in - UPPER(), LOWER(), GETDATE(), SUM(), AVG(), COUNT(), MAX(), MIN(), ISNULL(), COALESCE(), CONVERT(), CAST()
-- user-defined - created by user
-- table-valued - return result table
+-- Why
+- encapsulate repeated logic next to data
+- formatting, validation, computed fields
+- access restriction: GRANT EXECUTE without direct SELECT on tables (security definer — careful)
 
--- when to use
-- encapsulation of repeating logic
-- data formatting
-- restricting data access
+-- Types
+- built-in: UPPER/LOWER, COALESCE, CAST/CONVERT, aggregates SUM/AVG/COUNT/MAX/MIN
+- user-defined (UDF): SQL / PL/pgSQL / PL/Python etc.
+- scalar — one value
+- set-returning (RETURNS SETOF / TABLE) — "table-like"
+- window — separate story (OVER), don't confuse with ordinary UDF
+- IMMUTABLE / STABLE / VOLATILE — optimizer hint (cache/expression indexes)
 
--- pros
-- improved readability
-- performance improvement due to pre-compilation
+-- CREATE (idea)
+- CREATE FUNCTION f(x int) RETURNS int LANGUAGE sql AS $$ SELECT x + 1 $$;
+- PL/pgSQL: variables, IF, LOOP, EXCEPTION
 
--- cons
+-- Function vs Procedure (PG)
+- FUNCTION: return value; in expressions; until PG11 couldn't COMMIT inside
+- PROCEDURE: CALL; can COMMIT/ROLLBACK inside (PG11+)
+- both live in DB → vendor lock-in
+
+-- Pros
+- SQL readability; reuse across clients
+- for IMMUTABLE — expression indexes
+- security barrier / RLS helpers
+
+-- Cons
+- debugging harder than app code
+- business logic in DB → harder evolution and CI
+- bad VOLATILE in WHERE kills optimizations
 - DBMS dependency
-- debugging complexity
-- complexity in extending\changing business logic
+
+-- Pitfalls
+- SECURITY DEFINER without fixed search_path → privilege escalation
+- mark VOLATILE as IMMUTABLE → wrong cache/index
+- heavy function on every row of huge SELECT
+- duplicate same logic in app and DB
+
+-- Practice
+- pure computations → IMMUTABLE; read tables → STABLE
+- thick business logic in app; in DB — constraints + thin helpers
+- test SQL functions via migrations + integration tests

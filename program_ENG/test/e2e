@@ -1,0 +1,54 @@
+--- E2E (end-to-end) tests
+- verify full user scenario through the system as-is
+- UI/API → gateway → services → DB/broker — real (or staging-like) stack
+
+-- Why
+- confidence that "order placement" works end-to-end
+- catch bugs at service seams, auth, routing
+
+-- What we test
+- critical paths: login, checkout, payment happy path
+- smoke after deploy
+- NOT every edge case (expensive) — edge in unit/integration
+
+-- vs Unit / Integration
+- e2e: full path, slow, fragile
+- integration: inside service + deps
+- unit: isolated logic
+
+-- Pros
+- maximum closeness to prod behavior
+- catch "assembled wrong"
+
+-- Cons
+- slowest and most expensive
+- flaky (timings, eventual consistency, UI selectors)
+- hard to debug (many layers)
+
+-- Pitfalls
+- test everything via e2e — pyramid upside down
+- unstable UI selectors
+- shared staging without data isolation
+- wait for async without explicit poll/retry → flaky
+
+-- Where in CI/CD
+- after successful deploy to staging (or ephemeral preview env)
+- NOT instead of unit/integration on every PR as the only gate — too slow/flaky
+- typically: PR → unit (+ integration) → merge → deploy stage → e2e → (manual/auto) promote prod
+- smoke e2e — right after prod deploy (short happy path)
+- full e2e suite — staging / nightly / pre-release
+
+-- How they run in CI
+1. env already up: staging / docker-compose full stack / k8s preview
+2. job gets base URL, test user credentials, seed
+3. runner: Playwright / Cypress / Newman / REST client suite
+4. on fail — artifacts (video, screenshot, trace, service logs)
+5. gate: red e2e on stage blocks promote to prod
+
+-- How the test itself runs (typical scenario)
+1. Arrange: open UI/API client, log in (or get token), clean/isolated test data
+2. Act: full user flow — clicks/requests through gateway → several services
+3. Assert: UI shows success + (optionally) check final state via API/DB
+4. Cleanup: delete created entities / unique tenant id per run
+- example: login → add to cart → checkout → "order confirmed" + order id visible in /orders
+- async steps: explicit poll/wait by status, not blind sleep(5)

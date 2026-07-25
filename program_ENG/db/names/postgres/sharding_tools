@@ -1,14 +1,57 @@
---- Sharding tools
--- Partitioning (built into pg) + FDW (foreign data wrapper)
-- FDW - allows specifying external server for each partition where it's located
-- Create records on master about external servers through FDW where data will be stored
-- Then on master create foreign table (shard table) that is 100% structural
-copy of table on external server and specify on which server this table will be saved
-- Create partitioned table on master and connect partitions to foreign table
+--- Sharding tools (PostgreSQL)
+- Postgres out of the box — one primary data directory; shards = external solutions
+- options: declarative partitioning + FDW, Citus, forks/distributions
+- goal: scale storage/writes beyond one node
 
-- Citus – extension for PostgreSQL,
-allowing distribution of one logical database across multiple nodes (shards)
-with unified "coordinator".
+-- Partitioning + FDW (manual recipe)
+1. on "coordinator" declare foreign servers (FDW)
+2. foreign tables = mirror of remote shard tables
+3. partitioned table on coordinator; partitions = FOREIGN TABLE
+4. INSERT/SELECT go to the right node by partition key
+- pro: native, flexible
+- con: no transparent distributed tx like mature cluster product; manual ops; joins across — pain
 
-- Postgres-XL – this is PostgreSQL fork with distributed architecture (Coordinator, Datanode, GTM).
-Provides distributed transaction mechanism and sharding under the hood.
+-- Citus (extension)
+- distributed tables by shard key + coordinator
+- reference tables (replicated to workers)
+- distributed queries, rollups
+- strong for multi-tenant (tenant_id = distribution column)
+- cross-shard transactions/joins limited by model
+
+-- Postgres-XL / similar forks
+- Coordinator + Datanode + GTM (in XL)
+- built-in distributed transactions ideas
+- separate ecosystem/versions — assess project liveliness before choosing
+
+-- Other directions
+- Vitess-like proxies more about MySQL; for PG more often Citus/FDW/app sharding
+- application-level sharding (several DBs + router in code) — simple and honest
+
+-- When what
+-- FDW+partitions
+- few shards, control, custom routing
+
+-- Citus
+- SaaS multi-tenant, need SQL over shards
+
+-- App sharding
+- simple key, team doesn't want cluster product
+
+-- Pros of sharding
+- scale write/storage
+- blast radius per shard
+
+-- Cons
+- cross-shard JOIN/txn hard/slow
+- rebalance and resharding
+- operational complexity >> one PG
+
+-- Pitfalls
+- bad shard key (hot tenant) → one node burns
+- FDW without monitoring remote lag/availability
+- expecting "like single-node ACID" across the whole cluster
+
+-- Practice
+- first partitioning on one node; shard only by metrics
+- distribution key = almost every WHERE/JOIN
+- avoid cross-shard transactions in domain model

@@ -1,8 +1,26 @@
---- Producer strategies (все ожидания подтверждений - асинхронные)
--- можно настроить возврат подтвеждения о доставке сообщения - тогда мы будем уверены, что
-сообщение точно попало в очередь(возможны дубликаты)
-- если classic queue - тогда подтверждение идет от мастер queue
-- если quorum queue - тогда подтверждение идет от всего quorum
+--- RabbitMQ Producer (Publisher)
+- клиент, публикующий в exchange с routing key
+- гарантии зависят от confirms, mandatory и типа queue
 
--- можно не настраивать, в таком случае сообщение не будет доставлено, но зато самая 
-высокая производительность будет
+-- Зачем настройки
+- без confirms «запись в сокет» ≠ «брокер принял»
+- unroutable молча дропаются (без mandatory/AE)
+- retry после confirm timeout → возможны дубликаты
+
+-- Путь публикации
+1. basicPublish(exchange, routingKey, props, body)
+2. exchange маршрутизирует по bindings
+3. в queue(s) или unroutable
+4. опционально: publisher confirm / return
+
+-- Подтверждения
+-- без confirms — max throughput, min гарантии
+-- publisher confirms — broker ack/nack
+  - classic: confirm от master; quorum: после quorum replicate
+-- mandatory + return — unroutable → basic.return
+-- AMQP tx — тяжёлые; confirms обычно лучше
+
+-- Настройка
+- prod: confirms + durable topology + delivery_mode=2
+- quorum для критичных данных; AE/mandatory + метрики
+- limit outstanding confirms; monitor nacks/unroutable

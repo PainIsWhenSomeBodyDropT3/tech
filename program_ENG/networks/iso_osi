@@ -1,12 +1,36 @@
--- ISO\OSI
-- golden rule that any network system should follow (nobody follows
-because multiple levels are excessive)
+--- ISO/OSI model
+- reference: 7 layers of network interaction
+- "golden rule" of design — in practice TCP/IP won by simplification
+- value: shared language, where to look for the problem
 
--- Levels
-- application - application layer
-- presentation - data transformation layer to format understandable by application
-- session - establishment\destruction of connection session between applications
-- transport - ensuring data delivery between endpoints IN NETWORK
-- network - finding delivery route
-- data link - ensuring data delivery between endpoints IN HARDWARE
-- physical - transmission\reception of 0 and 1 through cables, waves, lasers, satellites etc 
+-- Layers (top to bottom)
+-- 7 Application
+- HTTP, DNS, SMTP, SSH — API for applications
+
+-- 6 Presentation
+- encodings, compression, encryption (in theory)
+- in practice often inside app/TLS
+
+-- 5 Session
+- setup/teardown of application dialog
+- rarely separated in the internet stack
+
+-- 4 Transport
+- end-to-end delivery: TCP / UDP
+- ports, reliability (TCP), multiplexing
+
+-- 3 Network
+- routing: IP, ICMP, routers
+- packet forwarding between networks
+
+-- 2 Data Link
+- frames within one segment: Ethernet, MAC, switches
+- CRC, ARP nearby
+
+-- 1 Physical
+- bits over the medium: cable, radio, optics
+
+-- OSI vs TCP/IP
+- OSI: 7 layers (theory/textbooks)
+- TCP/IP: Application / Transport / Internet / Link (+ Physical)
+- engineers think TCP/IP, speak in OSI words

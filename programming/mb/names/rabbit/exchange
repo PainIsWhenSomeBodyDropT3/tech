@@ -1,8 +1,24 @@
---- Exchange
-- точка входа для сообщений
-- определяет какие сообщения куда отправлять
--- types 
-- direct - key based
-- header - по заголовкам
-- fanout - отправляет сообщения во все связанные Q (broadcast)
-- topic - regex based
+--- RabbitMQ Exchange
+- точка входа publish: producer шлёт в exchange, не напрямую в queue
+- по bindings решает, в какие queues копировать сообщение
+
+-- Зачем exchange
+- развязка publishers и consumers
+- разные паттерны маршрутизации без смены consumer кода
+- одна публикация → много queues (fanout/topic)
+
+-- Типы
+-- direct — routing key == binding key (commands/work)
+-- fanout — broadcast во все bound queues
+-- topic — * / # patterns (order.created, order.*.eu)
+-- headers — x-match по headers (реже, тяжелее ops)
+-- default (nameless) — routing key = имя queue; только для простых кейсов
+
+-- Свойства
+- durable / auto-delete / internal (E2E)
+- alternate-exchange — куда слать unroutable
+
+-- Настройка
+- явное имя + type + durable=true в IaC
+- naming: events.topic / commands.direct
+- AE + метрики unroutable; проверить bindings до traffic

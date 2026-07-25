@@ -1,5 +1,29 @@
-- Network policy 
-- позволяет задавать правила для контроля входящего (ingress) и исходящего (egress) сетевого трафика между подами,
-а также между подами и внешними ресурсами.
-- помогает повысить безопасность приложений за счет ограничения нежелательного доступа
-- для работы нужен сторонний плагин (Calico, Weave Net)
+--- NetworkPolicy
+- firewall для pod: кто может говорить с кем (L3/L4)
+
+-- Зачем
+- zero-trust внутри кластера
+- изоляция namespace / tier (frontend → backend → db)
+- ограничить egress (только DNS + нужные CIDR)
+
+-- Модель
+- podSelector — к каким pod применяется policy
+- policyTypes: Ingress, Egress
+- from / to: podSelector, namespaceSelector, ipBlock
+- ports: protocol + port
+
+
+-- Требования
+- CNI с support: Calico, Cilium, Weave, Antrea…
+- AWS VPC CNI / Azure — зависят от версии/mode
+
+-- Плюсы
+- микросегментация без service mesh
+- compliance (PCI и т.п.)
+
+-- Настройка
+- начать с default-deny в ns
+- allow from ingress-controller ns к frontend
+- allow frontend → backend:8080
+- allow egress DNS + конкретные CIDR
+- тестировать: kubectl exec + curl/nc

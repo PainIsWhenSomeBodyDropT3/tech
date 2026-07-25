@@ -3,5 +3,14 @@
 
 --- TDD
 - red → green → refactor
-- плюсы/минусы
-- антипаттерны (код без тестов, неизолированные тесты, performance через TDD)
+- test-first vs test-after
+- BDD, characterization tests — когда что
+- плюсы/минусы, когда уместен / нет
+- антипаттерны: interdependent tests, fragile tests, big fixtures
+- behavior vs implementation testing
+- performance testing ≠ unit TDD
+
+--- Unit / Integration / E2E в CI
+- unit: каждый commit/PR, быстро, mocks
+- integration: PR/main, после unit; testcontainers + real deps; до deploy
+- e2e: после deploy на staging (+ smoke после prod); полный user flow

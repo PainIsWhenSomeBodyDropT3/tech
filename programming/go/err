@@ -1,13 +1,30 @@
--- error 
-- это интерфейс с одним методом Error() string
+--- Errors в Go
+- error — интерфейс с методом Error() string
+- значения, не исключения: if err != nil явно
+- sentinel + wrapping (fmt.Errorf %w) — стандартная модель
 
--- errgroups 
-- позволяет отслеживать ошибки в группе goroutines и если произошла ошибка, то сразу завершить все goroutines
 
--- error is 
-- проверяет является ли ошибка(или же обернутая ошибка) конкретной ошибкой
-- просто в if проверить была ли в цепочке ошибок, сравниваемая ошибка if errors.Is(err, sql.ErrNoRows)
+-- Создание
+- errors.New("msg") — sentinel / простая ошибка
+- fmt.Errorf("ctx: %w", err) — wrap с цепочкой
+- fmt.Errorf("ctx: %v", err) — без unwrap (Is/As ломаются)
+- custom type + Unwrap() для полей/кодов
 
--- errors as 
-- проверяет является ли ошибка(или же обернутая ошибка) экземпляром этой ошибки(т.е. можем ли мы ее скастить)
-- необходимо если хотим получить доступ к информации об ошибке
+-- errors.Is
+- target в цепочке unwrap? if errors.Is(err, sql.ErrNoRows)
+- == или метод Is(error) bool
+
+-- errors.As
+- найти typed error в цепочке: var e *MyErr; errors.As(err, &e)
+- когда нужны поля (код, retryable)
+
+-- errgroup (x/sync/errgroup)
+- группа G + первая ошибка → cancel context
+- Wait() → первая non-nil; fail-fast fan-out
+- не путать с WaitGroup (там нет error)
+
+
+-- Практика
+- wrap на границах: fmt.Errorf("repo.Get: %w", err)
+- логировать один раз наверху
+- тесты через Is/As, не exact string

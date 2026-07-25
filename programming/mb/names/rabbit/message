@@ -1,12 +1,26 @@
---- Message
-- body - тело, там любая инфа хранится, валидация тела идет на стороне consumer
--- properties
-- любые доп данные, которые важны для обработки этого сообщения ребитом
-- message.id
-- content type(json,avro,protobuf)
-- delivery mode (durable, not durable)
-- priority
-- expiration
-- exchange type
-- timestamp
-- headers - любая доп инфа, которая важна для потребителю
+--- RabbitMQ Message
+- единица доставки: body + properties (+ headers)
+- брокер не валидирует schema body — контракт на стороне приложений
+
+-- Зачем знать структуру
+- properties: persistence, TTL, priority, reply
+- headers: routing/metadata; message_id → idempotency/tracing
+
+-- Body
+- payload bytes (JSON/Avro/protobuf); гиганты → claim-check
+- валидация на consumer
+
+-- Properties (основные)
+- delivery_mode: 1 non-persistent / 2 persistent
+- content_type, message_id, correlation_id, reply_to
+- expiration (per-message TTL), priority (нужна priority queue)
+- timestamp / app_id — аудит
+
+-- Headers
+- произвольные key-value; x-* зарезервированы (x-death при DLX)
+- schema_version, traceparent, tenant
+
+-- Практика
+- persistent + durable queue для бизнес-событий
+- message_id = idempotency key; schema_version в headers
+- DLX policy; large payload → object storage + ссылка

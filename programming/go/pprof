@@ -1,11 +1,21 @@
--- pprof (верхне уровневое представление trace)
-- для профилирования приложения
-- показывает mem, cpu, mutex usage
-- можно сравнивать результаты профилирования
-- можно отдельно тестить функции или полное приложение
-- можно интегрировать прямиком в код и просмотреть результат через http
+--- pprof
+- профили: CPU, heap, allocs, goroutine, mutex, block
+- sampling aggregates; timeline детальнее в go tool trace
+- найти hot paths, утечки, contention, сравнить до/после
 
--- Sampling в pprof 
-— это процесс, при котором программа на Go периодически прерывается, 
-чтобы записать стек-трейсы всех активных goroutines.
-- Это помогает понять, где программа тратит больше времени или ресурсов, выявляя узкие места.
+-- Виды
+- cpu — где CPU time
+- heap — live memory; allocs — cumulative allocations
+- goroutine — стеки G
+- mutex/block — contention (нужны fraction/settings)
+
+-- Sampling
+- runtime семплирует стеки / alloc sites
+- статистика, не полный timeline
+- помогает найти узкие места по времени/памяти
+
+-- Как снять
+- import _ "net/http/pprof" → /debug/pprof/
+- runtime/pprof в файл; go test -cpuprofile/-memprofile
+- go tool pprof URL или файл; top/list/web; -diff_base
+

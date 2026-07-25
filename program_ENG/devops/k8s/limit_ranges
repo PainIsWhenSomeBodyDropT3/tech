@@ -1,5 +1,38 @@
--- Limit ranges 
-- allows setting resource usage limits min max (CPU, memory, RAM) 
-for specific pods, containers
-- here main thing is not to screw up, because troubles can arise with Resource Quotas and due to this
-pods may stop being created
+--- LimitRange
+- policy for default/min/max resources at namespace level
+- per container/pod/PVC — don't confuse with ResourceQuota (aggregate limits)
+
+-- Why
+- so you can't create a pod in the namespace without requests/limits
+- set sensible defaults for newcomers
+- forbid "give me 64 CPU" on one container
+
+-- What it sets
+- default — limits if not specified
+- defaultRequest — requests if not specified
+- min / max — bounds per container or pod
+- maxLimitRequestRatio — how much limit can exceed request
+- for PVC: min/max storage
+
+-- LimitRange vs ResourceQuota
+-- LimitRange
+- per-object constraints + defaults
+- "one container no more than X"
+
+-- ResourceQuota
+- aggregate namespace budget
+- "all pods together no more than Y CPU"
+
+-- Typical tandem
+- LimitRange: defaults + max per container
+- ResourceQuota: hard cap on namespace sum(requests/limits)
+
+-- Pros
+- protection from forgotten requests
+- predictable QoS defaults
+
+-- Setup
+- LimitRange in every team namespace
+- defaultRequest cpu/memory by app profile
+- max slightly above p99 needs
+- together with ResourceQuota and admission policies

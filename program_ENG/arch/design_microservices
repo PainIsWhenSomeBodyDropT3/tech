@@ -1,10 +1,51 @@
--- Design microservices
-- Learn functional and non-functional requirements
-- Microservice design principles (DDD approach)
-- Database selection for each service and selection criteria
-- Interaction mechanism between services - synchronous (rest, gRPC, graphql, websocket),
-asynchronous (any message broker - but need to explain the choice)
-- API endpoint design for each service (here close intersection with above point, but here request\response body is already developed)
-- Database schema design (here possible to add about index selection, mat view creation, sharding, replication, batch processing etc)
-- Architectural style selection inside microservices
-- Technology\library\framework selection in microservice
+--- Design microservices
+- checklist for designing a service before code
+- goal: boundaries, data, contracts, stack — deliberate, not "sliced Controllers"
+
+-- Why
+- avoid distributed monolith
+- lock non-functional early (latency, consistency, scale)
+
+-- Checklist
+-- Requirements
+- functional: what the service does
+- non-functional: RPS, latency SLO, availability, compliance
+
+-- Boundaries (DDD)
+- bounded context / business capability
+- what stays inside aggregate, what goes out via API/events
+- don't slice by layers (all "repositories" into one service)
+
+-- Data
+- own DB per service (Database per service)
+- selection criteria: SQL vs NoSQL, consistency, query patterns
+- replication, sharding, indexes, mat views — if you need scale
+
+-- Interaction
+- sync: REST, gRPC, GraphQL, WebSocket — when you need an answer now
+- async: Kafka/Rabbit/NATS/SQS — decouple, fan-out, buffer
+- explain broker choice (ordering, throughput, semantics)
+
+-- API
+- request/response contract, versioning, idempotency
+- errors, timeouts, retries from the client's point of view
+
+-- Internal architecture
+- layered / hexagonal / modular monolith inside the service
+- CQRS/ES — only if justified
+
+-- Stack
+- language, framework, libs — team + ops constraints
+- observability: metrics, logs, traces from day one
+
+-- Pros of the approach
+- fewer surprises in prod
+- explicit tradeoffs before implementation
+
+-- Cons
+- upfront analysis takes time
+- over-design for small CRUD
+
+-- Pitfalls
+- shared DB between services "temporarily"
+- services too small (nanoservice hell)

@@ -1,4 +1,48 @@
--- Memtable
-- там хранятся недавно записанные данные, т.е. при записи в commit log, данные также записываются сюда
-- это типо как буфер над SSTable
-- как только заполняется до определнного размера - сбрасывается на диск в SStable
+--- Memtable (Cassandra)
+- in-memory sorted buffer свежих writes
+- после CommitLog данные живут здесь до flush на диск
+- часть LSM write path: CommitLog → Memtable → SSTable
+
+-- Зачем
+- батчить random writes в sequential SSTable flush
+- быстрые reads свежих данных из RAM
+- контролировать давление на диск через порог размера/интервал
+
+-- Жизненный цикл
+1. write → CommitLog + Memtable
+2. Memtable растёт (по partition key / clustering)
+3. порог (heap / size / time) → flush
+4. создаётся новый immutable SSTable
+5. новая Memtable принимает writes
+
+-- Чтение
+- read path смотрит Memtable + SSTables (+ caches)
+- свежие данные часто hit Memtable без диска
+- несколько Memtables возможны при concurrent flush
+
+-- Связь с другими компонентами
+- CommitLog: durability до flush
+- SSTable: persistent форма после flush
+- Compaction: уже про SSTables, не Memtable
+- Cache: row/key cache — отдельно от Memtable
+
+-- Плюсы
+- высокая write throughput
+- низкая latency на recent reads
+- упорядоченный flush уменьшает fragmentation на диске
+
+-- Минусы
+- RAM давление — OOM / GC thrash при переразмере
+- большой Memtable → долгий flush, write stalls
+- данные в RAM до flush уязвимы без CommitLog (поэтому CommitLog обязателен)
+
+-- Подводные камни
+- memtable_heap_space слишком большой → long GC pauses
+- слишком маленький → частые мелкие SSTables → compaction storm
+- flush во время heavy read → latency spikes
+- путать Memtable с row cache (разные роли)
+
+-- Настройка
+- memtable_allocation_type, heap space fraction
+- мониторить MemtableOnHeapSize, PendingFlushes
+- flush thresholds под write profile, не «скопировать с туториала»

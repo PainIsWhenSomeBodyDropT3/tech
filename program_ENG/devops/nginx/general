@@ -1,2 +1,65 @@
---- Nginx 
-— high-performance web server
+--- Nginx
+- high-performance web server, reverse proxy, load balancer
+- event-driven model (not thread-per-request like Apache prefork)
+
+-- Why
+- reverse proxy in front of app (hide backend, TLS termination)
+- static files, caching
+- load balancing, rate limiting (nginx plus)
+- API gateway lite
+
+-- Worker processes / connections
+- master process + worker processes (usually = CPU cores)
+- worker_connections — max connections per worker
+- max clients ≈ worker_processes × worker_connections
+- async non-blocking I/O — little memory per connection
+- worker_rlimit_nofile — fd limit per worker
+
+-- server / location (routing)
+-- server block
+- virtual host: listen port, server_name (domain)
+- one nginx → many sites/APIs
+
+-- location block
+- match URI: = exact, ^~ prefix, ~ regex, / default
+- priority: exact > ^~ > regex (first) > prefix longest
+
+-- proxy_pass
+- proxying to upstream/backend
+- http://backend or unix socket
+- trailing slash matters: location /api/ + proxy_pass http://backend/ — strip /api/
+- headers: Host, X-Real-IP, X-Forwarded-For, X-Forwarded-Proto
+
+-- rewrite
+- change URI before proxy or static
+- rewrite ^/old/(.*)$ /new/$1 permanent|redirect|last|break
+- return 301/302/404 — faster than rewrite for redirects
+
+-- HTTPS / TLS termination
+- nginx accepts TLS, backend gets plain HTTP (or re-encrypt)
+- ssl_certificate, ssl_certificate_key
+- HTTP → HTTPS redirect (return 301 https://...)
+- TLS termination at edge — typical pattern behind K8s ingress
+
+-- Logging and debugging
+-- access log
+- who, when, status, bytes, request_time, upstream_response_time
+
+-- error log
+- levels: debug, info, notice, warn, error, crit
+- upstream errors, config issues
+
+-- typical errors
+- 502 Bad Gateway — upstream didn't respond / connection refused / upstream crashed
+- 504 Gateway Timeout — upstream too slow (proxy_read_timeout)
+- check: upstream alive, proxy_pass URL, firewall, app listen address
+
+-- Pros
+- fast, low RAM
+- flexible routing, LB, caching
+- de-facto standard reverse proxy
+
+-- Cons
+- complex location matching — easy to get wrong
+- dynamic upstream config needs nginx plus or lua/consul template
+- not a full API gateway (auth, rate limit — basic)

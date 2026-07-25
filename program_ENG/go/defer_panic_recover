@@ -1,16 +1,25 @@
--- defer 
-- works with anonymous functions
-- allows executing deferred call after return
-- executes ALL deferred calls in LIFO order (stack) - last added executes first
-- defer r.FOO().BAR() - first FOO triggers, then after return BAR
-- if multiple defer - they execute in stack order
+--- defer / panic / recover
+- three control flow mechanisms outside ordinary return err
+- defer — delayed call; panic — emergency unwind; recover — catch panic in the same goroutine
 
--- recover 
-- written mostly in anonymous function and often together with defer
-- allows stopping panic and resuming program execution
+-- defer
+- registers a call, runs on function exit (return / panic) in LIFO
+- arguments evaluated immediately at defer moment (careful with loop variables)
+- defer f().Close() — f() called now, Close — on exit
+- typically: unlock, Close, rollback, timing metrics
 
 -- panic
-- we can call ourselves through panic(), or it can happen if we wrote incorrect code 
-- caught as defer + recover
-- if happens in goroutine - panic goes up the goroutine chain to main goroutine 
-and crashes program 
+- stops normal flow, runs up the stack through defers
+- can call panic(v) yourself; runtime also (nil deref, out of range)
+- for expected errors — error, not panic
+- panic in goroutine ≠ auto-recover in main: without recover on that G — process dies (if it reaches)
+
+-- recover
+- only inside deferred function of the same goroutine: if r := recover(); r != nil { … }
+- returns panic argument or nil
+- after recover the function can continue (usually return err)
+
+-- Combo
+- defer + recover at the boundary: HTTP handler, worker job, middleware
+- don't swallow panic silently without log/metrics
+- re-panic if not your responsibility level

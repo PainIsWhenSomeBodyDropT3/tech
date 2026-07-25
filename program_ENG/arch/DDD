@@ -1,41 +1,82 @@
 --- DDD
-— is an approach to designing and developing software,
-where the domain or subject area is put at the forefront
+— is an approach to designing and developing software
+where the domain / subject area is put first
 
 -- Bounded context
-- the highest-level representation of our application
-- contains part of the domain area
-- most often 1 team handles 1 domain area (if the project is large)
-- if we take a sales platform as an example, there would be affiliate, finance, payment teams
+- the top-level representation of our application
+- contains a part of the domain
+- most often 1 team owns 1 domain area (if the project is large)
+- e.g. a sales platform: affiliate, finance, payment teams
 
 -- Ubiquitous Language
-- a dictionary of terms is created between teams and all participants that everyone will understand,
-so that there are no misunderstandings in the future
-- this is mandatory to document so that newcomers understand what is being discussed
-- affiliate, finance, payment teams - agree that VIP is a payment without commission, for example
+- teams and all participants build a shared glossary everyone understands,
+so there are no misunderstandings later
+- must be documented so newcomers know what is being discussed
+- affiliate, finance, payment teams agree that VIP = payment without commission, for example
 
 -- Aggregates
-- a cluster of interconnected entities and value objects
-- to put it simply, these are literally our entities with a set of fields, sometimes another entity
-can act as a field
-- in general, this is just a structure with fields through which we work with the database, for example
+- a cluster of related entities and value objects
+- simply: our entities with a set of fields; sometimes another entity is a field
+- in short, a structure with fields through which we work with the DB, for example
 
 -- Entity
-- I would say this is just an aggregate, but already with some lifetime,
-like this object in code that was created and has its own lifetime
+- I'd say it's just an aggregate, but already with a lifetime —
+the object in code that was created and has its own lifetime
 
 -- Object value
-- something immutable, like a constant or any other entity that remains unchanged
-- for example, a map that stores that access to the application is prohibited from such IPs
+- something immutable: a constant or any other entity that stays unchanged
+- e.g. a map storing that login from these IPs is forbidden
 
 --- Context map
-- shows how Bounded contexts are interconnected
-- good when systems grow, and you need to clearly understand
-how parts relate to each other, who depends on whom and where potential conflicts may be
+- shows how Bounded contexts relate to each other
+- useful when systems grow and you need to clearly see
+how parts relate, who depends on whom, and where conflicts may appear
 -- types
-- Partnership — equal interaction of two contexts jointly solving one task.
+- Partnership — equal interaction of two contexts solving one task together.
 - Shared Kernel — two contexts share a common "core" (module, library).
+
+-- Anticorruption Layer (ACL)
+- adapter between external/legacy model and your domain
+- inbound: DTO external → domain entity
+- outbound: domain → external format
+- don't drag foreign terms into ubiquitous language
+
+--- Layers (DDD)
+-- Domain
+- entities, aggregates, value objects, domain events, domain services
+- zero infra dependencies
+
+-- Application
+- use cases, orchestration, transaction boundaries
+- calls domain + ports (repos, gateways)
+
+-- Infrastructure
+- persistence, messaging, external API clients
+- port implementations
+
+-- Presentation
+- HTTP, gRPC, CLI, consumers
+- DTO in/out, validation at the boundary
+
+--- Hexagonal + DDD
+- domain/application in the center
+- ports = repository interfaces, event publisher
+- adapters = postgres repo, kafka producer, REST controller
+- see arch/hexagonal
+
+--- Code structure (common mistakes)
+-- correct
+- package/folder by bounded context, not by layer globally
+- domain does not import infrastructure
+- one aggregate = one transaction boundary
+
+-- mistakes
+- anemic domain (all logic in service, entity = data bag)
+- one giant "models" package for the whole app
+- shared entity across contexts without ACL
+- ORM entities = domain entities without mapping
+- cross-context direct DB join
 
 -- Aggregation managers
 - a thing that manages several aggregates at once
-- used in saga orchestration 
+- used in saga orchestration

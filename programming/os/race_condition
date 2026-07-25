@@ -1,13 +1,35 @@
---- Состязательная ситуация(data race; race condition; гонка данных)
-- когда 2 и более потока работают параллельно с одним ресурсом и результат зависит от порядка исполнения потоков
+--- Race condition / data race
+- результат зависит от порядка исполнения concurrent threads
+- data race (строгий): concurrent write+write или write+read без sync → UB (C/C++/Go race detector)
 
---- To prevent data race use:
-- мьютекс 
-- atomic
-- Monitor
-- Futex(linux)
--- все эти механизмы безопасного доступа к ресурсам используют
-- TSL(test set lock) - использует активное ожидание(spinlock); на уровне аппаратуры
-- EXCG(exchange) - использует активное ожидание(spinlock); на уровне аппаратуры
-- CAS(compare and swap) - без блокировок, но есть шанс получить ошибку и тогда нужно повторить операцию
+-- Когда возникает
+- shared mutable state без синхронизации
+- check-then-act: if (!exists) create — два потока оба создают
+- init once без Once/call_once
 
+-- Пример
+- counter++ не атомарный: read-modify-write разъезжается
+- map write без mutex в Go → panic / corruption
+
+-- Как предотвращать
+-- Mutex / RWMutex
+- exclusive critical section
+
+-- Atomic / CAS
+- для простых счётчиков и flags
+
+-- Channels / message passing
+- share memory by communicating (Go style)
+
+-- Immutable / copy-on-write
+- нет shared writes
+
+-- Hardware primitives под капотом
+- TSL / test-and-set — spinlock building block
+- XCHG — atomic exchange
+- CAS — compare-and-swap без «блокировки объекта» на уровне API
+
+-- Детекция
+- ThreadSanitizer (C/C++), go test -race
+- stress tests под load
+- code review: кто владеет записью?

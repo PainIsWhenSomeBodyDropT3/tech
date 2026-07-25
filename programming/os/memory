@@ -1,5 +1,33 @@
--- Память по быстродействию делят на:
-- регистры - 4 - 8 байт
-- кэш(L1,L2,L3) 1kb - 64kb 
-- оперативная память - 4gb - 32gb и более
-- жесткий диск - 500gb - 2tb и более
+--- Memory hierarchy
+- память иерархична по скорости и цене: чем ближе к CPU — тем быстрее и меньше
+- цель OS: держать hot data в быстрых уровнях, cold — на диске
+
+-- Уровни (сверху вниз)
+-- Registers
+- единицы байт, latency ~1 цикл CPU
+- хранят операнды текущей инструкции
+
+-- Cache L1 / L2 / L3
+- L1: per-core, KB, самый быстрый
+- L2: per-core, больше L1
+- L3: shared между cores, MB
+- cache miss → обращение к следующему уровню / RAM
+
+-- RAM (оперативная)
+- GB, latency ~100ns
+- volatile — после reboot пусто
+- virtual memory: процесс видит VA, OS+MMU → PA
+
+-- Secondary storage (SSD/HDD)
+- сотни GB–TB, latency ms (HDD) / μs (SSD)
+- persistent; page/swap при нехватке RAM
+
+-- Virtual memory basics
+- page / frame — единица отображения VA→PA
+- page fault — страницы нет в RAM → OS подгружает
+- TLB — кэш переводов VA→PA
+
+-- Flashcard
+- register → cache → RAM → disk
+- быстрее = дороже = меньше
+- VA ≠ PA; MMU + page tables

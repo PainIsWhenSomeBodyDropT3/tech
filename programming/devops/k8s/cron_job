@@ -1,0 +1,56 @@
+--- CronJob
+- Job по расписанию (cron syntax)
+- типично: бэкапы, отчёты, cleanup, batch sync
+
+-- Job vs CronJob
+-- Job
+- одноразовая или N раз параллельно (completions, parallelism)
+- ручной запуск или из CI
+
+-- CronJob
+- создаёт Job objects по schedule
+- те же поля Job + schedule, concurrencyPolicy, startingDeadlineSeconds
+
+-- restartPolicy (на уровне pod template)
+- Never — pod не перезапускается при fail (default для Job)
+- OnFailure — перезапуск контейнера в том же pod
+- Always — не для Job (только для обычных workload)
+
+-- Ключевые поля
+- schedule: "0 2 * * *" (min hour dom month dow)
+- concurrencyPolicy:
+  - Allow — несколько Job одновременно (default)
+  - Forbid — пропустить если предыдущий ещё идёт
+  - Replace — убить старый, запустить новый
+- startingDeadlineSeconds — сколько секунд CronJob может опоздать и всё ещё запустить
+- successfulJobsHistoryLimit / failedJobsHistoryLimit — сколько Job хранить
+- suspend: true — временно выключить расписание
+
+-- Наследует от Job
+- backoffLimit — сколько retry pod'а
+- activeDeadlineSeconds — max время выполнения Job
+- ttlSecondsAfterFinished — автоудаление завершённых Job
+
+-- Use cases
+- nightly ETL, DB vacuum, cert renewal check
+- scale-to-zero cron tasks (cheaper than always-on)
+- не для long-running сервисов — для batch
+
+-- Плюсы
+- native scheduling без внешнего cron на ноде
+- history, retry, concurrency control
+
+-- Минусы
+- cron на control plane — не sub-minute precision
+- пропущенный schedule (cluster down) — startingDeadlineSeconds решает частично
+- timezone = UTC в spec (K8s 1.25+ timeZone field)
+
+-- Подводные камни
+- не задан ttlSecondsAfterFinished → копятся completed Job
+- тяжёлый Job на всех нодах — нужны nodeSelector/tolerations
+
+-- Настройка
+- CronJob → Job template → Pod spec
+- Forbid если задача не должна overlap
+- ttlSecondsAfterFinished: 86400
+- backoffLimit: 3, activeDeadlineSeconds по SLA задачи

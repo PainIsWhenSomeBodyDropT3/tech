@@ -1,6 +1,55 @@
--- SStable(Sort string table)
-- неизменяемый файлик, в котором хранятся отсортированные по partition key данные
-- index.db - инфа для быстрых поисков(типа индекса)
-- data.db - данные
-- filter.db - позволяет понять, есть ли ключ в данном SStable
+--- SSTable (Cassandra)
+- Sorted String Table — immutable файл(ы) на диске после flush Memtable
+- данные отсортированы по partition key (+ clustering)
+- основа LSM storage: пишем новые файлы, не update-in-place
 
+-- Зачем
+- sequential write при flush → высокая write throughput
+- предсказуемый on-disk layout + indexes для point lookups
+- immutable → проще concurrency, compaction = merge файлов
+
+-- Компоненты (типичный набор)
+-- Data.db
+- сами данные (partition / cells)
+
+-- Index.db (Partition Index)
+- offset'ы partition keys в Data — быстрый seek
+
+-- Filter.db (Bloom filter)
+- вероятностно: «ключа точно нет» → skip файла
+- false positive возможен, false negative — нет
+
+-- CompressionInfo / Summary / TOC / Digest
+- метаданные сжатия, summary index, checksums, список компонентов
+
+-- Жизненный цикл
+1. Memtable flush → новый SSTable set
+2. reads мержат Memtable + релевантные SSTables
+3. Compaction сливает несколько SSTables → новые
+4. старые удаляются после
+
+-- Чтение
+- Bloom filter → Index → Data
+- несколько SSTables на один ключ → merge by timestamp / reconciliation
+- больше файлов = выше read amplification
+
+-- Плюсы
+- crash-friendly (immutable files)
+- отличный sequential I/O на write
+- Bloom filters режут лишние disk reads
+
+-- Минусы
+- space amplification до compaction
+- много мелких SSTables → медленные reads
+- tombstones занимают место до grace + compaction
+
+-- Подводные камни
+- считать SSTable «одной таблицей SQL» — это файлы одной column family
+- отключать compression «для скорости» без бенчмарка
+- bloom filter слишком маленький → много лишних seeks
+- ручное удаление файлов SSTable — коррупция
+
+-- Практика
+- следить за SSTables per table / level
+- правильная compaction strategy
+- отдельные data disks, мониторинг disk latency

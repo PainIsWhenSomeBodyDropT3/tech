@@ -1,17 +1,23 @@
--- struct
-- to compare structures need all fields, types, names - to be the same
-- also need to cast structures to same type if we want to compare through ==
-- if we compare with shadow structure then casting is not needed
+--- struct in Go
+- composite type: named fields; foundation of domain models and APIs
+- value semantics: assignment/pass copies fields (shallow)
 
--- empty structure struct{}{}
-- takes no space
-- no memory allocated for it
-- used for signals instead of bool
-- compiler, if sees struct{}{}, then compiler reduces number of machine code commands,
-especially memory allocation commands
-- compiler just takes type info and metadata about struct{}{} and places them in corresponding program segments
+-- Comparison
+- == allowed if all fields comparable (no slice/map/func)
+- different named types with same fields — need different identifiers; cast possible if underlying identical
+- anonymous / "shadow" struct literal with same fields can compare/assign without type name in some cases
+- reflect.DeepEqual — for tests, not production logic
 
-var p struct{}
-var p1 struct{}
-p1 = struct{}{}
-fmt.Println(p == struct{}{}) 
+-- struct{}{}
+- empty struct: size 0, often no allocation per element
+- signals in chan struct{} — "event without data"
+- map[K]struct{} as set
+- compiler/runtime optimize zero size (one zerobase address etc.)
+
+-- Tags
+- `json:"name,omitempty"` — metadata for encoding, orm, validate
+- read via reflect; typo in tag = silent bug
+
+-- Embedding
+- embedding anonymous field promotes methods/fields
+- JSON/embedding semantics depend on encoder

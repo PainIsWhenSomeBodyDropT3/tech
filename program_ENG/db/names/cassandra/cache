@@ -1,7 +1,53 @@
---- Caches
--- Row Cache 
-- Stores completely read rows.
-- Allows avoiding re-reading from disk, but requires significantly more memory.
+--- Caches (Cassandra)
+- in-memory accelerators for read path over Memtable/SSTables
+- two main ones: Row Cache and Key Cache
+
+-- Why
+- reduce disk I/O on hot keys
+- Key Cache is cheap on RAM, Row Cache — expensive but faster hit
+- tunability for read-heavy workload
+
+-- Row Cache
+- stores fully deserialized partition/row (or part — depends on version/settings)
+- hit → response without reading SSTable data
+- expensive on memory, stale risk on frequent updates (invalidate/refresh)
+- useful for small hot partitions that rarely change
+
 -- Key Cache
-- Keeps frequently used keys and offsets of their location in SSTable in memory.
-- Helps faster finding needed data on disk.
+- caches location: partition key → offset in SSTable (index position)
+- hit → skip Index.db seek, still read Data (but faster)
+- compact, often enabled by default / wide hit rate
+- safer for update-heavy than full row cache
+
+-- Chunk Cache / OS page cache (context)
+- compressed chunks / OS cache also help reads
+- Cassandra caches ≠ the only caching layer
+
+-- When what
+-- Key Cache
+- almost always makes sense on read path
+- large dataset, point lookups
+
+-- Row Cache
+- tiny hot set, read-mostly, stable rows
+- careful with frequent overwrites
+
+-- Pros
+- lower latency and disk load
+- Key Cache — good ROI on RAM
+
+-- Cons
+- Row Cache eats heap/off-heap
+- wrong sizing → GC / eviction thrash
+- cache miss storm after restart (cold cache)
+
+-- Pitfalls
+- row_cache_size "bigger" on huge partitions — OOM
+- caching everything instead of modeling wide partitions
+- forgetting warm-up after rolling restart
+- confusing with Memtable (fresh writes) and OS cache
+
+-- Tuning
+- key_cache_size_in_mb / save period
+- row_cache only pointwise on tables with proven hot set
+- metrics: hit rate, capacity, eviction; watch together with SSTable reads

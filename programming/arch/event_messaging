@@ -1,0 +1,68 @@
+--- Event messaging (≠ Event Sourcing)
+- асинхронный обмен сообщениями/событиями через broker
+- event sourcing — хранение state как log событий; event messaging — transport между сервисами
+
+-- Зачем
+- decouple сервисов (producer не знает consumers)
+- async processing, buffering peaks
+- fan-out (один event → много подписчиков)
+
+-- Типы событий
+-- Domain event
+- «OrderCreated», «PaymentFailed» — факт в предметной области
+- past tense, immutable, business meaning
+
+-- Integration event
+- событие для другого bounded context / внешней системы
+- может быть subset domain event (не всё наружу)
+
+-- Broker vs Bus
+-- Message broker (Kafka, Rabbit, NATS)
+- центральная infra, topics/queues, persistence (зависит от брокера)
+
+-- Event bus (in-process или lightweight)
+- Guava EventBus, MediatR — внутри monolith
+- не замена distributed broker
+
+-- Publish / Subscribe
+- publisher → topic → N subscribers (consumer groups в Kafka)
+- subscriber не знает кто publisher
+- filtering по topic/routing key/schema
+
+-- Event-based synchronization
+- сервис A emit event → B, C обновляют свои read models
+- eventual consistency — норма
+- outbox для reliable publish
+- idempotent consumers (inbox / dedup by event_id)
+
+-- Идемпотентность потребителей
+- at-least-once → duplicates неизбежны
+- dedup: event_id in processed table
+- handler должен быть safe при повторной доставке
+
+-- Плюсы
+- loose coupling, scale independently
+- resilience (broker buffers при падении consumer)
+
+-- Минусы
+- eventual consistency, сложнее debug/trace
+- schema evolution, ordering guarantees per key
+- нужна observability (correlation_id, tracing)
+
+-- Подводные камни
+- «fire and forget» без outbox → потеря events
+- fat event vs notification:
+  - fat — весь payload в event → consumer автономен, но schema жирная и дубли данных
+  - notification — только id → consumer ходит за данными (например gRPC/REST в другой сервис)
+  - notification минусы: sync coupling, latency, producer должен быть доступен
+  - чаще гибрид: ключевые поля в event + id для дозапроса деталей по gRPC/REST при необходимости
+- ordering: только в рамках partition/key
+- синхронный RPC замаскированный под events — антипаттерн
+- путать с event sourcing (хранить log ≠ слать в Kafka)
+
+-- Настройка (checklist)
+- define event schema (Avro/JSON + registry)
+- outbox для publish
+- consumer: idempotency + dead letter queue
+- correlation_id в headers для tracing
+- retry + backoff policy

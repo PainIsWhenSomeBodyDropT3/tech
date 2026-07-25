@@ -1,5 +1,18 @@
--- os thread vs goroutine
-- slow;fast
-- const stack; dynamic stack
-- system call for context switch; no sys call
-- managed by os scheduler; go scheduler 
+--- Goroutine vs OS thread
+- goroutine — лёгкая единица конкурентности Go runtime
+- OS thread (M) — поток ядра; много G на меньше M (GMP)
+
+-- OS thread
+- тяжёлый: большой fixed stack (часто MB)
+- create/switch через ядро — дорого
+- планирует OS scheduler
+
+-- Goroutine
+- лёгкая: маленький dynamic stack (~KB, растёт)
+- switch в user-space — без syscall в типичном случае
+- планирует Go scheduler (GOMAXPROCS P); N:M модель
+
+-- Stack / switch
+- thread: const большой → лимит по числу threads
+- G: grow/shrink → дешевле спавнить
+- blocking syscall: G занимает M → runtime может добавить M

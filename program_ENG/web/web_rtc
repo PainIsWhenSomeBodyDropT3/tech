@@ -1,9 +1,33 @@
--- WebRTC 
-- for transmitting data streams (audio and media) with minimal latency and synchronization
-- built-in work with audio and video formats (generally their synchronization, encoding, decoding and all this is not available
-in WebSockets)
-- SRTP - secure real-time transport protocol
-- persistent connection
-- for 1-on-1 calls good, listening to music, watching movies also excellent
-- bad for conferences
-- scales poorly 
+--- WebRTC
+- peer-to-peer realtime media/data in the browser (and native)
+- low latency: audio/video + DataChannel
+- built-in media pipelines: capture, encode, sync, jitter buffer
+
+-- Stack (simplified)
+- signaling (outside the bundle): who calls whom — via your WS/HTTP
+- ICE + STUN/TURN: NAT traversal
+- DTLS-SRTP: media encryption
+- SRTP — secure realtime transport
+
+-- vs WebSocket
+-- WebRTC
+- media + sync + congestion for realtime
+- often P2P (or SFU), not "just a TCP stream to your API"
+
+-- WebSocket
+- arbitrary messages over TCP to the server
+- no native A/V pipeline
+
+-- When good
+- 1:1 calls, screen share
+- low-latency data channel (games, sync cursors)
+
+-- When bad / painful
+- large conferences without SFU/MCU — mesh O(N²)
+- corporate NAT without TURN — calls do not connect
+- scaling TURN/SFU = separate infra
+
+-- Topologies
+- mesh: each to each
+- SFU: selective forwarding unit
+- MCU: mix on the server (CPU heavy)

@@ -4,6 +4,57 @@
 - .gitmodules file (in the parent repo) lists all submodules along with their URLs and local paths.
 - у каждого саб модуля есть свой .git (поэтому для него доступны все операции как с обычным git)
 
+-- Submodule vs Subtree vs Vendoring
+-- Submodule
+- parent хранит pointer на commit submodule
+- submodule = отдельный repo, отдельная история
+- clone parent не тянет submodule автоматом
+
+-- Subtree
+- код другого repo merge'ится в дерево parent (prefix folder)
+- проще для consumers (обычный clone)
+- history может быть messy при updates
+
+-- Vendoring (go mod vendor, npm copy)
+- копия зависимости в repo, без git link
+- проще CI, но ручной update
+
+-- Module management
+- git submodule add <url> path — добавить
+- git submodule deinit -f path && git rm path — удалить
+- .gitmodules: path, url, branch (optional)
+- parent commit фиксирует SHA submodule — reproducible builds
+
+-- Working with submodules
+-- clone
+- git clone --recurse-submodules
+- или: git submodule init && git submodule update
+
+-- pull/update
+- git submodule update --remote — взять latest commit tracked branch
+- или cd submodule && git pull, потом commit pointer в parent
+
+-- commit flow
+- изменения в submodule: cd sub → commit → push submodule repo
+- в parent: git add submodule_path → commit (новый SHA pointer)
+- два commit'а в двух repo — часто забывают parent
+
+-- detached HEAD
+- submodule checkout на конкретный commit (не branch)
+- нормально для parent pointer, но новые commits в submodule → detached
+- fix: cd submodule && git checkout main && pull
+
+-- merge conflicts
+- conflict в parent когда две ветки обновили submodule на разные SHA
+- resolve: выбрать нужный SHA, cd submodule && git checkout <sha>
+- не merge'ить .git/modules вручную
+
+-- типичные проблемы
+- forgot submodule update после pull parent
+- CI без --recurse-submodules → empty folder
+- parent на другой ветке → другой SHA submodule
+- developer committed in submodule but not parent pointer
+
 -- плюсы
 - удобное переиспользование( хотя опять же легче каким нибудь пакетным manager пользоваться типа pip, npm, go mod)
 - точное понимание версии саб модуля, тк есть ссылка на коммит
@@ -13,3 +64,4 @@
 либо выполнять git submodule init && git submodule update
 - submodule не привязывается к parent ветке, т.е. если на parent поменять ветку, то 
 там может быть уже другая версия саб модуля
+- двухфазный commit/push — operational overhead

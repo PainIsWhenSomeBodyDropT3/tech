@@ -3,5 +3,14 @@
 
 --- TDD
 - red → green → refactor
-- pros/cons
-- antipatterns (code without tests, non-isolated tests, performance via TDD)
+- test-first vs test-after
+- BDD, characterization tests — when what
+- pros/cons, when appropriate / not
+- antipatterns: interdependent tests, fragile tests, big fixtures
+- behavior vs implementation testing
+- performance testing ≠ unit TDD
+
+--- Unit / Integration / E2E in CI
+- unit: every commit/PR, fast, mocks
+- integration: PR/main, after unit; testcontainers + real deps; before deploy
+- e2e: after deploy to staging (+ smoke after prod); full user flow

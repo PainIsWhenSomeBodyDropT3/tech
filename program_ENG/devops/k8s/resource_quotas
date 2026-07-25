@@ -1,4 +1,28 @@
--- Resource quotas 
-- sets limits on all resources in namespace
-- this way possible to configure dev qa and prod environments
-- works together with limit ranges
+--- ResourceQuota
+- hard limits on aggregate resource consumption in a namespace
+- admission control: create/update rejected if it would exceed quota
+
+-- Why
+- multi-tenant: dev/qa/prod won't eat the whole cluster
+- force requiring requests/limits (via scope)
+
+-- What is quota'd
+- cpu / memory: requests and/or limits
+- pods, services, configmaps, secrets, pvc, loadbalancers…
+- ephemeral-storage
+- hugepages, GPU (extended resources) — if configured
+
+-- Scopes
+- BestEffort / NotBestEffort / Terminating / PriorityClass
+- ScopeSelector — quota only for a specific PriorityClass
+- Quota with "require requests" scope — otherwise object without requests isn't created
+
+-- ResourceQuota vs LimitRange
+- Quota = sum across namespace
+- LimitRange = default/min/max on one object
+- usually set both
+
+-- Pitfalls
+- quota on limits while people set only requests — confusion
+- count/services.loadbalancers — easy to hit cloud $$
+- changing quota doesn't evict already-created objects beyond new soft sense — only blocks new ones

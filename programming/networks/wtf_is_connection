@@ -1,4 +1,28 @@
--- Что значит "с установкой соединения"
-- это значит что все наши передаваемые данные по сети, ВСЕГДА будут идти по одному
-и тому же маршруту, с момента установки, до момента разрыва. Чаще всего это можно узнать
-поискав connectionId
+--- Что значит «с установкой соединения»
+- connection-oriented: перед данными — фаза setup, в конце — teardown
+- state на обеих сторонах: sequence numbers, buffers, timers
+
+-- Миф vs реальность маршрута
+- «всегда один и тот же путь пакетов» — НЕ гарантия TCP
+- IP routing динамический: пакеты одного TCP flow могут идти разными путями
+- connection = логический end-to-end state (4-tuple), не фиксированный кабель
+
+-- 4-tuple (обычно)
+- src IP, src port, dst IP, dst port
+- (+ protocol) идентифицирует connection на хосте
+- connectionId в app/proxy — удобная метка поверх
+
+-- Connection-oriented (TCP)
+- handshake → data с ACK/retransmit → FIN/RST
+- reliability, ordering, congestion control — на connection state
+
+-- Connectionless (UDP)
+- нет setup; каждый datagram сам по себе
+- «сессия» если нужна — на уровне приложения
+
+-- Где ещё есть «connection»
+- HTTP/1.1 keep-alive — TCP connection reuse
+- TLS session ≠ TCP connection (может resume)
+- DB connection pool — app-level + TCP underneath
+- LB sticky session — affinity к backend, не «один маршрут в internet»
+

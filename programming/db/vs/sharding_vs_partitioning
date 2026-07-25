@@ -1,2 +1,63 @@
--- Партиционирование отличается от шардирования только тем, что она разделяется на ресурсы в рамках одной машины,
-а шардирование разделяет ресы на несколько машин
+--- Sharding vs Partitioning
+- оба делят большой dataset на куски
+- отличие: граница машины / единый query engine / кто маршрутизирует
+
+-- Зачем сравнивать
+- «партиции» ≠ «шарды» — путают на собесах и в дизайне
+- wrong choice → complexity без выигрыша или наоборот bottleneck
+
+-- Partitioning (секционирование)
+- логическое/физическое деление таблицы внутри одной БД/кластера
+- обычно один query planner видит всю таблицу
+- ключ: RANGE (даты), LIST, HASH, COMPOSITE
+- цель: prune partitions, vacuum/архив по кускам, ILM
+
+-- Sharding (шардирование)
+- горизонтальное деление по нескольким независимым узлам/БД
+- каждый шард — отдельный store (+ часто отдельный connection)
+- маршрутизация: app, proxy (ProxySQL, Vitess), coordinator (Citus)
+- цель: scale write/storage beyond one machine
+
+-- Ключевое отличие
+-- Partitioning
+- одна машина/один instance (или shared-nothing внутри одного продукта)
+- SQL остаётся «одной таблицей» для клиента
+
+-- Sharding
+- несколько машин, cross-shard join/txn — боль
+- app часто знает shard key
+
+-- Когда partitioning
+- огромная таблица на одном мощном инстансе
+- time-series, логи, заказы по месяцам
+- нужно detach/drop старых партиций быстро
+
+-- Когда sharding
+- vertical scale упёрся (CPU/IO/disk)
+- multi-tenant isolation по tenant_id
+- geo-распределение данных
+
+-- Можно вместе
+- shard = узел, внутри шарда — partitions по дате
+- типичный паттерн больших OLTP/OLAP
+
+-- Плюсы partitioning
+- прозрачность для SQL, partition pruning
+- проще backup/drop старых данных
+
+-- Минусы partitioning
+- не снимает single-node ceiling
+- слишком много партиций → planner/catalog overhead
+
+-- Плюсы sharding
+- linear(ish) scale write/storage
+- blast radius меньше при падении узла
+
+-- Минусы sharding
+- cross-shard queries, rebalancing, hot keys
+- operational hell без зрелого tooling
+
+-- Подводные камни
+- hash shard без hotspot analysis (celebrity key)
+- партиции «на каждый день навсегда» без retention
+- считать FDW+partitions полноценным managed sharding

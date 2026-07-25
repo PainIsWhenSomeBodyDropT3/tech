@@ -1,4 +1,32 @@
--- Replication tools
-- WAL (logical or streaming or archival) Master-slave
-- Patroni - for Master-slave replications
-- BDR (Bi-Directional Replication) - Master-master
+--- Replication tools (PostgreSQL)
+- built-in replication on WAL + HA/multi-master ecosystem
+- goal: high availability, read scale, geo, zero-downtime upgrades
+- tool choice = RPO/RTO + topology (primary-standby vs multi-primary)
+
+-- Why tooling over "just WAL"
+- auto failover, fencing, VIP/DNS
+- lag monitoring, split-brain protection
+- convenient standby bootstrap
+
+-- Built-in (PG core)
+-- Streaming replication
+- physical: WAL bytes → hot standby (usually read-only)
+- sync / async; replication slots
+
+-- File-based / archive
+- restore_command, WAL archive → PITR and delayed standby
+
+-- Logical replication
+- publication / subscription at table level
+- major version upgrades, selective replicate
+- limits: DDL, sequences, large objects — know the docs
+
+-- Patroni
+- HA-controller primary/replicas (usually with etcd/consul/zk)
+- auto failover, DCS lock = source of truth
+- de-facto standard for Postgres HA in k8s/VMs
+
+-- BDR / Postgres Distributed (ex-BDR)
+- multi-primary / active-active ideas
+- conflicts, ops complexity — not "turn on and forget"
+- for specific geo write cases

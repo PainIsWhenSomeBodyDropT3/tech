@@ -1,5 +1,40 @@
--- deployment 
-- управление жизненным циклом подов
-- через него можно также задать кол-во реплик подов, т.е. по сути с помощью него и создается replica set
-- поды можно обновлять как Rolling Update так и Recreate
-- revisionHistoryLimit - чтобы не хранить большую историю прошлых обновлений
+--- Deployment
+- декларативный контроллер для stateless приложений
+- управляет ReplicaSet'ами: replicas, rolling update, rollback
+
+-- Зачем
+- деплоить/обновлять app без ручного RS
+- zero-downtime rollout (при правильных probes)
+- история ревизий и откат
+
+-- Стратегии
+-- RollingUpdate (default)
+- постепенно поднимает новый RS, гасит старый
+- maxUnavailable / maxSurge — темп rollout
+
+-- Recreate
+- убивает все старые → поднимает новые
+- downtime; нужно когда нельзя 2 версии сразу (schema lock)
+
+-- Ключевые поля
+- replicas, selector, template
+- revisionHistoryLimit — сколько старых RS хранить
+- progressDeadlineSeconds — таймаут прогресса → ProgressDeadlineExceeded
+- minReadySeconds — pod Ready N сек до считания available
+- strategy.rollingUpdate.maxSurge / maxUnavailable
+
+-- Плюсы
+- стандарт для stateless
+- rollback, pause/resume rollout
+- совместим с HPA (HPA меняет replicas)
+
+-- Минусы
+- не для stateful с identity/storage (→ StatefulSet)
+- Recreate = downtime
+- сложный canary/blue-green — обычно поверх (Argo, Flagger) или 2 Deployment
+
+-- Настройка
+- Deployment + Service + readiness/liveness
+- maxUnavailable: 0, maxSurge: 1 для осторожного prod
+- revisionHistoryLimit: 5–10
+- probes обязательны для безопасного RollingUpdate

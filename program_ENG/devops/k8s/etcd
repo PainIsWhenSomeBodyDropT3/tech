@@ -1,11 +1,32 @@
---- ETCD
-- distributed k8s database
-- current actual cluster state
-- used in Kubernetes for storing all cluster data, including configuration and state
-- distributed system, ensuring consistency through Raft algorithm
-- stores data in binary format, so communication only through API
-- recommended to deploy them separately on other machines where only
-etcd process will run
-- recommended to take 3, 5, 7 etcd for prod systems
-- for optimization possible to do disk defragmentation
-- also better to set up backup
+--- etcd
+- distributed key-value store — brain of Kubernetes control plane
+- stores all API state: pods, secrets, RS, config…
+
+-- Why
+- single source of truth for cluster state
+- watch/API consistency for controllers
+
+-- Model
+- Raft consensus: quorum on write
+- typical size: 3 or 5 members (odd)
+- majority: 3 → tolerates 1 fail; 5 → 2 fail
+
+-- Data
+- everything via API server (clients don't talk to etcd directly)
+- compact + defrag — mandatory hygiene
+- DB size limit (often alert at 2–8 Gi)
+
+-- HA / reliability
+- odd number of members
+- separate low-latency disks (SSD), not shared noisy
+- backups: etcdctl snapshot save on schedule
+- restore — rehearsed runbook, not "first time in an incident"
+
+-- Pros
+- strong consistency (linearizable reads/writes with proper settings)
+- proven store for K8s
+
+-- Pitfalls
+- etcd on the same disk as heavy IO
+- no snapshot → losing the cluster = losing state
+- 2 members — no proper quorum HA (don't do it)

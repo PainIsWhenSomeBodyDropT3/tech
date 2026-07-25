@@ -1,0 +1,47 @@
+--- Kafka Replication
+- каждая partition реплицируется на N брокеров (replication factor = RF)
+- один leader + (RF-1) followers на partition
+
+-- Leader / Follower
+-- Leader
+- принимает write от producer
+- обслуживает read consumer (по умолчанию)
+- один leader на partition
+
+-- Follower (replica)
+- pull данных с leader (replicate)
+- не принимает write/read от клиентов (кроме preferred leader election)
+- при падении leader — один follower становится leader
+
+-- ISR (In-Sync Replicas)
+- replicas которые не отстают от leader больше чем на replica.lag.time.max.ms
+- только ISR members могут стать leader (если unclean.leader.election.enable=false)
+- min.insync.replicas — минимум ISR для acks=all write
+
+-- replication factor
+- RF=3 — industry default для prod
+- RF=1 — dev only, потеря брокера = потеря данных
+- RF > brokers count — невозможно
+
+-- Producer acks / durability
+-- acks=0
+- fire and forget, no guarantee
+
+-- acks=1
+- leader записал → ok; follower может не успеть → потеря при crash leader до replicate
+
+-- acks=all (-1)
+- leader + все ISR подтвердили → strongest durability
+- fail если ISR < min.insync.replicas
+
+-- Что при падении брокера
+- partitions где брокер был leader → controller elects new leader из ISR
+- partitions где follower → другие replicas продолжают, under-replicated until recovery
+- broker вернулся → catch-up replicate → back in ISR
+- если все ISR lost + unclean election — риск data loss
+
+-- Настройка (prod checklist)
+- RF=3, min.insync.replicas=2, acks=all
+- unclean.leader.election.enable=false
+- мониторить under-replicated partitions, offline replicas
+- replica.fetch.max.bytes, num.replica.fetchers tuning

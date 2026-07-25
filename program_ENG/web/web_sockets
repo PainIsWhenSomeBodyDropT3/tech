@@ -1,10 +1,34 @@
--- WebSockets 
-- protocol working over TCP
-- Initially client (most often browser) sends HTTP-request with headers Upgrade: websocket and Connection: Upgrade.
-Server, if knows how to work with WebSocket, responds with status 101 Switching Protocols
-- for data transmission with minimal latency
-- persistent connection (because works over TCP)
-- possible to transmit any data of any format
-- data is transmitted as frames, if needed, data is split into multiple frames
-and last frame is marked with flag FIN=1, number of frames can be learned from header
-- scales poorly
+--- WebSocket
+- full-duplex channel over TCP after HTTP Upgrade
+- persistent connection: server can push without a new HTTP request
+
+-- Handshake
+- client: HTTP GET + Upgrade: websocket, Connection: Upgrade, Sec-WebSocket-Key
+- server: 101 Switching Protocols + Sec-WebSocket-Accept
+- then — binary framing, not HTTP request/response
+
+-- Framing
+- data is cut into frames
+- opcode: text / binary / ping / pong / close
+- FIN=1 — last fragment of the message
+- masking on client→server (spec)
+
+-- Why
+- chats, live UI, online presence, collaborative editors
+- lower overhead than a new HTTP for every small message
+
+-- Limitations
+- stateful connections → harder to scale (sticky / pubsub bus)
+- proxies/LB must support Upgrade + long-lived
+- no auto-reconnect in the protocol — client does it
+- backpressure: slow consumer fills buffers
+
+-- vs HTTP polling / SSE
+- WS: bidirectional
+- SSE: server→client over HTTP
+- polling: simpler ops, higher latency/traffic
+
+-- Scaling
+- Redis/NATS pubsub between nodes
+- connection limit per instance
+- heartbeat / idle timeout aligned with LB

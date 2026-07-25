@@ -1,16 +1,45 @@
--- Streaming
-- когда сервер отправляет клиенту данные чатями, т.е. неизвестно сколько нужно отправить
-- Сервер посылает заголовок Transfer-Encoding: chunked
-- Когда сервер готов завершить передачу, он шлёт чанк нулевого размера и закрывает соединение
+--- HTTP Streaming (chunked response)
+- сервер отдаёт тело ответа кусками, размер заранее неизвестен
+- один долгий HTTP response вместо многих poll'ов
 
--- плюсы
-- вместо множества запросов используется один долгий ответ
-- работа с данными неизвестного размера
+-- Механика
+- Transfer-Encoding: chunked (HTTP/1.1)
+- каждый chunk: size + data
+- завершение: chunk размера 0 → дальше можно trailers / close
 
--- минусы
-- CDN может кешировать или буферизировать запрашиваемый ответ и в итоге получится
-так, что ответ доставиться, только когда соберется целиков. Это также грозит тем
-что будет проблема с timeout request
+-- Зачем
+- генерация больших файлов / export на лету
+- LLM token stream, logs tail (иногда)
+- progressive download: клиент начинает читать раньше EOF
 
--- использование
-- скачивание картинок, файлом и тд
+-- Плюсы
+- один request — много данных по мере готовности
+- не нужно буферизовать весь результат на сервере
+- работает в рамках обычного HTTP
+
+-- Минусы
+- промежуточные прокси/CDN могут буферизовать → «стрим» приедет целиком
+- timeouts на LB/client при долгой генерации
+- сложнее retry посередине (частичный ответ уже ушёл)
+- backpressure и cancel надо продумывать
+
+-- vs SSE / WebSocket
+-- Chunked download/stream
+- обычно один response на запрос; произвольные байты
+
+-- SSE
+- text/event-stream, события server→client, auto-reconnect семантика
+
+-- WebSocket
+- duplex после Upgrade; не «HTTP body stream»
+
+-- Практика
+- отключить buffering на nginx (X-Accel-Buffering, proxy_buffering)
+- Heartbeat/comments чтобы LB не резал idle
+- Content-Type правильный; не обещать Content-Length если chunked
+
+-- Подводные камни
+- CDN «оптимизация» убивает realtime chunks
+- клиентский http lib буферит до complete
+- путать streaming upload (client body) с response streaming
+- нет идемпотентного resume без Range/checkpoint

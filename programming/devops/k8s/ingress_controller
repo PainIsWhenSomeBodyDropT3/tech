@@ -1,4 +1,34 @@
--- Ingress Controller 
-- работает как обратный прокси
-- маршрутизация трафика на основе правил Ingress ресурса
-- обычно используется Nginx, HAProxy
+--- Ingress Controller
+- реальный reverse proxy/LB, который читает Ingress объекты и конфигурирует себя
+- без controller Ingress — просто CRD/API запись в etcd
+
+-- Зачем
+- реализовать правила Ingress (routing, TLS, rewrites)
+- дать кластеру единый HTTP edge
+
+-- Популярные
+- ingress-nginx (Kubernetes community)
+- Traefik, HAProxy, Contour
+- cloud: AWS ALB Ingress Controller, GCE Ingress
+- Gateway API — следующий стандарт (Gateway/HTTPRoute), постепенно заменяет Ingress
+
+-- Как работает
+- controller watch Ingress (+ Secrets, Endpoints)
+- генерит nginx.conf / dynamic config
+- Service type LoadBalancer (или NodePort + external LB) перед controller pods
+- IngressClass связывает Ingress ↔ конкретный controller
+
+-- IngressClass
+- ingressClassName в Ingress
+- несколько controllers в одном кластере (internal vs public)
+
+-- Плюсы
+- один внешний IP / LB на много apps
+- богатые L7 фичи (rate limit, auth, WAF — зависит от реализации)
+
+-- Настройка (типично)
+- helm install ingress-nginx
+- Service LoadBalancer → EXTERNAL-IP
+- IngressClass nginx
+- Ingress с ingressClassName: nginx + TLS
+- replicas ≥ 2, PDB, resources

@@ -1,5 +1,14 @@
-- DML (Data Manipulation Language) is used for working with data in tables 
-(insertion, update, deletion, data selection).
+--- DML / DDL
+- two classes of SQL operations: data vs schema
 
-- DDL (Data Definition Language) is used for creating and modifying database structure 
-(creating and modifying tables, indexes, schemas and other objects).
+-- DML (Data Manipulation Language)
+- work with data in tables
+- SELECT, INSERT, UPDATE, DELETE, MERGE/UPSERT
+- usually inside BEGIN…COMMIT
+- affects rows, not object structure
+
+-- DDL (Data Definition Language)
+- define/change DB schema
+- CREATE / ALTER / DROP TABLE, INDEX, VIEW, SCHEMA, TYPE
+- TRUNCATE — often counted as DDL (or DDL-like): fast clear + reset identity
+- changes catalog / metadata

@@ -1,6 +1,25 @@
---- Elastic cache
-- same as rds manages sql databases, only this thing manages Redis or memcached
-- autoscaling
-- automatic backups
-- built-in monitoring
-- vertical and horizontal scaling
+--- Amazon ElastiCache
+- managed in-memory cache/store: Redis or Memcached
+- analog of "RDS for SQL", but for Redis/Memcached in AWS
+- speeds up reads, session, rate-limit, pub/sub (Redis)
+
+-- Why
+- reduce load on primary DB (cache-aside / read-through)
+- low latency for hot keys
+- Redis: data structures, locks, streams; Memcached: simple KV
+
+-- Redis vs Memcached (in ElastiCache)
+-- Redis
+- persistence (AOF/RDB options), replication, cluster mode
+- rich data types, pub/sub, Lua, transactions
+- more often the default choice
+
+-- Memcached
+- simple distributed cache, multithreaded
+- no Redis rich features; simpler to shard objects horizontally
+
+-- Managed capabilities
+- patching, monitoring (CloudWatch), backups (Redis snapshots)
+- vertical scale (node type) + horizontal (shards / replicas)
+- Multi-AZ / failover for Redis replication groups
+- encryption in-transit / at-rest, AUTH / IAM (depends on engine version)

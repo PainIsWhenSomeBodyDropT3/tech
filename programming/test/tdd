@@ -3,15 +3,53 @@
 - направлен на функциональную корректность
 - по фазам "красная" - пишем тест, "зеленая" - пишем код, рефакторинг
 
+-- Main ideas
+- test first — тест до production code
+- Red-Green-Refactor цикл
+- минимальный код чтобы тест прошёл, потом refactor
+- отличие от test-after: design через tests, coverage by construction
+
+-- TDD vs test-after vs alternatives
+-- test-after
+- код сначала, тест потом — часто skipped под deadline
+- tests отражают implementation, не behavior
+
+-- BDD (Behavior Driven Development)
+- Given-When-Then, specs на языке domain
+- Cucumber, Gherkin — collaboration с бизнесом
+- TDD на уровне behavior, BDD на уровне scenarios
+
+-- Characterization tests
+- фиксируют текущее поведение legacy code без spec
+- «golden master» — refactor safety net
+- не TDD, но полезно при legacy
+
+-- когда TDD уместен
+- domain logic, algorithms, parsers
+- long-lived codebase, high regression cost
+- library/API с чётким contract
+
+-- когда TDD не уместен / overkill
+- spike/prototype, UI layout
+- часто меняющиеся requirements без stable API
+- integration-heavy без abstractions (но можно TDD на unit level с mocks)
+
 -- плюсы
 - Высокая надёжность кода
 - хорошо работает в долгосрок тк снижает кол-во дефектов при большом приложении
+- design feedback (hard to test = bad design)
+- living documentation
 
 -- минусы
-- долго
+- долго на старте
 - начинаются проблемы если часто изменяются требования
+- можно написать тесты на implementation details
 
 -- антипатерны
-- писать сначала код, а потом тестить
-- писать тесты которые не изолированы друг от друга
-- использование TDD для performance тестов
+- писать сначала код, а потом тестить (не TDD)
+- interdependent tests — порядок выполнения matters, shared mutable state
+- тесты как performance testing — unit tests != load tests
+- хрупкие тесты (fragile) — ломаются при любом refactor (assert internal calls, exact mock setup)
+- слишком большие фикстуры — setup 100 строк, непонятно что тестируется
+- testing implementation instead of behavior — assert private methods, mock everything
+- 100% coverage obsession — тестируют getters/setters без value

@@ -8,15 +8,23 @@
 - CP/AP и переход к EC/EL без разделения сети
 
 --- CQRS, Event Sourcing
-- CQRS: зачем, writer/read, подписки, минусы
+- CQRS: command vs query, write/read models
+- отличие от «просто разделённого API»
 - Event Sourcing: лог событий, snapshot, брокер, типовые проблемы
+
+--- Event-Driven (messaging)
+- domain vs integration events, pub/sub
+- outbox/inbox, idempotent consumers
+- event messaging ≠ event sourcing
 
 --- DDD
 - Bounded context
 - Ubiquitous Language
 - Aggregates, Entity, Value Object
-- Context map, Partnership, Shared Kernel
-- Aggregation managers
+- Context map: Partnership, Shared Kernel; ACL
+- Layers: domain, application, infrastructure, presentation
+- Hexagonal / ports & adapters
+- типичные ошибки структуры кода
 
 --- Монолит / микросервисы
 - плюсы/минусы монолита и микросервисов
@@ -43,10 +51,11 @@
 - оркестрация vs хореография
 
 --- Паттерны
-- Rate limiter
-- Circuit breaker
+- Rate limiter: token bucket, sliding window; где ставить
+- Circuit breaker: Closed/Open/Half-Open; vs retry/timeout
 - Sidecar
 - Orchestration vs Choreography (процессы)
+- Outbox / Inbox
 
 --- Load balancer
 - Round Robin, Random

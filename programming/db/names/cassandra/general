@@ -1,20 +1,46 @@
--- Cassandra 
-- widecolumn db
-- OLTP
-- BASE
-- use CQL(Cassandra query lang) чем то схож с SQL
-- no Join, no Triggers, no FK
-- вместо транзакций LWT(light weight transactoin)
-- быстрые записи
+--- Cassandra — wide-column NoSQL
+- распределённая OLTP-ориентированная БД (AP/BASE по CAP)
+- язык CQL ≈ SQL по синтаксису, но другая модель (нет JOIN/FK/triggers)
+- проектирование от запросов (query-first), не от нормализации
 
--- Быстрые записи тк
-- пишет быстро в commit log и паралельно с этим в memtable)
-- нет сложный индексов, которые нужно обновлять после операций CUD
-- настриваемая eventual constency(ONE, QUORUM)
-- неизменяемость SSTable(при записи всегда формируются новые SStable)
-- при записи создаются лишь новые версии строк, старые версии потом чистятся при compaction
+-- Модель данных
+- keyspace → table → partition key (+ clustering columns)
+- wide-row: много ячеек под одним partition key
+- primary key определяет и уникальность, и физическое размещение (hash partition)
 
--- Этапы чтения
-- проверить значение в cache row, затем в cache key(что бы понять где ключ находится)
-- проверить memtable
-- узнаем по каким SStable нужно бегать чтобы достать данные
+-- Consistency / транзакции
+- BASE + tunable consistency: ONE / LOCAL_ONE / QUORUM / ALL на R и W
+- нет классических multi-row ACID; LWT (lightweight transactions) = Paxos на partition
+- LWT дорогой — только для rare critical paths (unique username)
+
+-- Почему быстрые записи
+- append в commit log + запись в memtable (память)
+- SSTable immutable: write = новый файл, не update-in-place
+- нет тяжёлых secondary indexes на каждый write (secondary — отдельная боль)
+- старые версии чистятся compaction'ом
+
+-- Путь чтения (упрощённо)
+- row cache → key cache (где key в SSTable)
+- memtable
+- bloom filter / index summary → нужные SSTable → merge по timestamp
+
+-- Плюсы
+- линейный scale-out, высокая write throughput
+- multi-DC replication из коробки
+- tunable consistency под SLA
+
+-- Минусы
+- нет JOIN → денормализация и дубли
+- hot partitions (один partition key на весь мир)
+- secondary indexes / ALLOW FILTERING — антипаттерны
+- repair / compaction / tombstones нужно админить
+
+-- Подводные камни
+- проектировать «как в SQL» с FK → провал
+- tombstones от DELETE/TTL убивают read latency
+- LWT everywhere = потеря преимуществ Cassandra
+
+-- Setup / практика
+- RF=3, LOCAL_QUORUM в multi-AZ
+- partition key с хорошим cardinality; избегать unbounded wide rows
+- мониторить pending compaction, tombstone warnings, read latency

@@ -1,24 +1,46 @@
 --- NATS
-- light-weight baby message broker\queue
+- лёгкий messaging system: pub/sub, request-reply, queue groups
+- «baby broker» по ресурсам и latency; core NATS ≠ тяжёлый log как Kafka
 
--- Режимы работы
-- standalone - на локалке развернуть и потестить что-нибдудь
-- cluster - объединяет несколько серверов, автоматическая load balance + отказоустойчивать
-- super cluster - как cluster только еще в разных регионах
+-- Режимы
+-- standalone
+- один сервер: локалка, тесты, простой сервис
 
--- JetStream - типа плагин для NATS
-- добавляет понятие Stream
-- появляется at least once + сохранние на диск
-- появляется возможность сделать pull\push consumer
+-- cluster
+- несколько серверов: маршрутизация, balance, устойчивость к падению узла
 
--- плюсы
-- маштабируемость
-- отказоустойчивость
-- идеально подходит для распределенных систем, для передачи сообщений в реальном времени
+-- supercluster / gateway
+- кластеры в разных регионах/DC связаны gateway’ями
+- geo-распределение с контролем интересов (interest-based)
 
--- минусы(не учитывая наличие JetStream)
-- только at most once семантика (никакой гарантии доставки + если нет подпищика - сообщение исчезает)
-- нет гарантии доставки
-- нет сохранения сообщений в брокере и отложенной доставки(когда сообщение может повисеть в брокере и ждать пока подпищик подключится)
-- нет порядка следования сообщений
-- нет транзакций
+-- Core NATS (без JetStream)
+- at-most-once по сути: нет персистентности «подождать offline consumer»
+- нет подписчика → сообщение не копится (fire-and-forget)
+- нет жёсткого порядка/транзакций как у «тяжёлых» брокеров
+
+-- JetStream (надстройка)
+- Stream + Consumer; persist на диск/память
+- at-least-once через ack; pull/push consumers
+- replay, retention, replicas (Raft)
+
+-- Плюсы
+- низкая latency, простой ops, отличный realtime/fan-out
+- request-reply из коробки; горизонтальный cluster
+- JetStream добавляет persistence без ухода в Kafka-сложность (до поры)
+
+-- Минусы (core)
+- at-most-once; нет durable queue «из коробки»
+- нет гарантии доставки/отложенного хранения без JetStream
+- нет строгого global order; нет тяжёлых транзакций
+
+-- Подводные камни
+- строить «очередь задач» на core NATS — потеряешь jobs при offline
+- ждать Kafka-семантику от core — разочарование
+- JetStream без мониторинга disk/ack pending → backpressure сюрпризы
+- слишком большие payloads без claim-check
+
+-- Настройка / практика
+- core для ephemeral signals; JetStream для work queues/events
+- cluster с достаточным N; TLS/NKeys/accounts для multi-tenant
+- лимиты message size, slow consumer policy; метрики connections/lag
+- явно выбрать ack/policy на consumer — не оставлять default «наугад»

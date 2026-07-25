@@ -1,9 +1,32 @@
--- pod 
-- minimal unit in k8s, consists of containers (usually 1) that work together
-- also kubernetes itself controls pod state - running its own container on it
-- minreadySeconds - this is time that pod should be in "Ready" state
-before it's considered available for traffic processing
-- progressDeadlineSeconds - this is maximum time during which Deployment should make progress when updating
-- liveness - determines if container is alive
-- readiness - determines if container is ready to accept traffic
-- startup probe - determines if process inside container is started 
+--- Pod
+- minimal deployable unit in Kubernetes
+- 1+ containers sharing network namespace and volumes
+- usually 1 app container (+ sidecar: proxy, log shipper)
+
+-- Why
+- atomic scheduling unit: live together, die together on one node
+- localhost between containers of one pod
+- shared volumes for data exchange
+
+-- Lifecycle
+- Pending → Running → Succeeded/Failed
+- restartPolicy: Always | OnFailure | Never
+
+-- Key fields
+- containers / initContainers / ephemeralContainers
+- resources.requests/limits → QoS
+- probes: liveness, readiness, startup (see probes)
+- volumes, env, securityContext
+- nodeSelector / affinity / tolerations / priorityClassName
+
+-- Init containers
+- sequentially before main containers
+- for migrations, wait-for-deps, setup permissions
+
+-- Don't create bare pods in prod
+- no self-heal when the node dies
+- use Deployment / StatefulSet / DaemonSet / Job
+
+-- Practice
+- 1 process = 1 container = 1 responsibility
+- sidecar only when really needed (mesh, logs)

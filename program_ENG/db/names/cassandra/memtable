@@ -1,4 +1,48 @@
--- Memtable
-- stores recently written data, i.e. when writing to commit log, data is also written here
-- this is like a buffer over SSTable
-- once filled to certain size - flushed to disk as SSTable
+--- Memtable (Cassandra)
+- in-memory sorted buffer of fresh writes
+- after CommitLog data lives here until flush to disk
+- part of LSM write path: CommitLog → Memtable → SSTable
+
+-- Why
+- batch random writes into sequential SSTable flush
+- fast reads of fresh data from RAM
+- control disk pressure via size threshold/interval
+
+-- Lifecycle
+1. write → CommitLog + Memtable
+2. Memtable grows (by partition key / clustering)
+3. threshold (heap / size / time) → flush
+4. new immutable SSTable created
+5. new Memtable accepts writes
+
+-- Reads
+- read path looks at Memtable + SSTables (+ caches)
+- fresh data often hits Memtable without disk
+- multiple Memtables possible during concurrent flush
+
+-- Link to other components
+- CommitLog: durability until flush
+- SSTable: persistent form after flush
+- Compaction: about SSTables, not Memtable
+- Cache: row/key cache — separate from Memtable
+
+-- Pros
+- high write throughput
+- low latency on recent reads
+- ordered flush reduces disk fragmentation
+
+-- Cons
+- RAM pressure — OOM / GC thrash if oversized
+- large Memtable → long flush, write stalls
+- data in RAM until flush vulnerable without CommitLog (so CommitLog is mandatory)
+
+-- Pitfalls
+- memtable_heap_space too large → long GC pauses
+- too small → frequent tiny SSTables → compaction storm
+- flush during heavy read → latency spikes
+- confusing Memtable with row cache (different roles)
+
+-- Tuning
+- memtable_allocation_type, heap space fraction
+- monitor MemtableOnHeapSize, PendingFlushes
+- flush thresholds for write profile, not "copy from tutorial"

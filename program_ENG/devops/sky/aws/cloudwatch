@@ -1,0 +1,71 @@
+--- AWS CloudWatch
+- AWS monitoring and observability service: metrics, logs, alerts, dashboards
+- collects data from AWS services and custom applications
+
+-- Why
+- see health of infrastructure and applications
+- alert before users notice
+- store and search logs (CloudWatch Logs)
+- automatic actions via alarms (SNS, Auto Scaling, Lambda)
+
+-- Components
+-- Metrics
+- time-series data (CPU, latency, custom counters)
+- namespace / metric name / dimensions (InstanceId, FunctionName, etc.)
+- standard AWS metrics + PutMetricData for custom
+- retention: 15 months max for older datapoints (aggregation over time)
+
+-- Logs
+- log groups / log streams
+- ingestion from Lambda, ECS, EC2 (CloudWatch Agent), VPC Flow Logs, etc.
+- Logs Insights — SQL-like queries over logs
+- subscription filters → Lambda/Kinesis/Firehose
+
+-- Alarms
+- threshold on a metric (CPU > 80% for N minutes)
+- actions: SNS, Auto Scaling, EC2 recover, Systems Manager
+- composite alarms — combination of several
+
+-- Dashboards
+- metric visualization, widgets
+
+-- CloudWatch Agent
+- installed on EC2/on-prem
+- collects system metrics (disk, mem) and file logs → sends to CW
+
+-- CloudWatch vs CloudTrail
+-- CloudWatch
+- operational monitoring: metrics, logs, alerts, performance
+- «what's happening with the resource right now»
+
+-- CloudTrail
+- audit trail of AWS API calls (who, when, what was done via AWS API)
+- compliance, security forensics
+- «who created/deleted an instance, changed an IAM policy»
+
+-- Alternatives / complements
+- see vs/cloudwatch_vs_prometheus_grafana_elk
+- Datadog, New Relic
+- X-Ray — distributed tracing (separate service, often together with CW)
+
+-- Pros
+- native integration with AWS without an extra agent for many services
+- alarms + auto actions out of the box
+- Logs Insights is convenient for ad-hoc search
+
+-- Cons
+- expensive at large log volumes and custom metrics
+- retention and cardinality limits
+- dashboards/alerts less powerful than Grafana for complex cases
+
+-- Pitfalls
+- default metrics with delay (EC2 basic — 5 min without detailed monitoring)
+- log ingestion cost skyrockets if you log everything
+- alarm on average can hide spikes — look at p99 separately
+
+-- Setup (typical flow)
+- enable detailed monitoring where needed
+- CloudWatch Agent on EC2 → config (metrics + log paths)
+- create log group, retention policy
+- metric filter on log group → custom metric → alarm → SNS
+- dashboard for on-call

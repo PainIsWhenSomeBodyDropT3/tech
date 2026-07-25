@@ -1,6 +1,55 @@
--- SSTable (Sorted String Table)
-- immutable file that stores data sorted by partition key
-- index.db - info for fast searches (like index)
-- data.db - data
-- filter.db - allows understanding if key exists in given SSTable
+--- SSTable (Cassandra)
+- Sorted String Table — immutable file(s) on disk after Memtable flush
+- data sorted by partition key (+ clustering)
+- LSM storage foundation: write new files, not update-in-place
 
+-- Why
+- sequential write on flush → high write throughput
+- predictable on-disk layout + indexes for point lookups
+- immutable → easier concurrency, compaction = merge files
+
+-- Components (typical set)
+-- Data.db
+- the data itself (partition / cells)
+
+-- Index.db (Partition Index)
+- offsets of partition keys in Data — fast seek
+
+-- Filter.db (Bloom filter)
+- probabilistic: "key definitely absent" → skip file
+- false positive possible, false negative — no
+
+-- CompressionInfo / Summary / TOC / Digest
+- compression metadata, summary index, checksums, component list
+
+-- Lifecycle
+1. Memtable flush → new SSTable set
+2. reads merge Memtable + relevant SSTables
+3. Compaction merges several SSTables → new ones
+4. old ones deleted after
+
+-- Reads
+- Bloom filter → Index → Data
+- several SSTables for one key → merge by timestamp / reconciliation
+- more files = higher read amplification
+
+-- Pros
+- crash-friendly (immutable files)
+- excellent sequential I/O on write
+- Bloom filters cut unnecessary disk reads
+
+-- Cons
+- space amplification until compaction
+- many small SSTables → slow reads
+- tombstones occupy space until grace + compaction
+
+-- Pitfalls
+- treating SSTable as "one SQL table" — these are files of one column family
+- disabling compression "for speed" without benchmark
+- bloom filter too small → many extra seeks
+- manually deleting SSTable files — corruption
+
+-- Practice
+- watch SSTables per table / level
+- correct compaction strategy
+- separate data disks, monitor disk latency

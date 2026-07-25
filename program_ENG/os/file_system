@@ -1,24 +1,43 @@
 --- File systems
-- set of rules for structuring\storing data
+- rules for organizing data on a block device: names, metadata, block placement
+- OS provides a VFS abstraction; underneath — concrete FS (ext4, NTFS, …)
 
--- Fat 
-- linked list
-- simple
-- bad for large files
-- no recovery
+-- Why
+- store files/directories with permissions, metadata atomicity
+- journaling → faster recovery after crash
+- different FS — different tradeoffs: compatibility, size, features
 
--- NTFS 
-- linked list
-- journaling
-- encryption
-- compression
-- windows only
+-- FAT / FAT32
+- File Allocation Table (cluster chains) — essentially linked allocation
+- simple, readable everywhere (USB sticks)
+- bad for large volumes/files (limits), no journal, weak permissions/ACL
+- fragmentation and fragility on power loss
 
--- ext4 
-- linked list
-- journaling
-- recovery
-- linux only
+-- exFAT
+- successor for large USB/SD; Windows + Linux + macOS
+- no rich POSIX ACL/journal like "grown-up" FS
+- convenient for removable media, not for a server system disk
 
-- exFat 
-- for windows and linux
+-- NTFS
+- Windows-native: MFT, journaling, ACL, compression, encryption (EFS), hardlinks/reparse
+- linked/extent-like placement in practice is more complex than a simple FAT chain
+- excellent on Windows; on Linux — via ntfs3/ntfs-3g (permissions/perf carefully)
+
+-- ext4
+- default on many Linux: extents, journaling (ordered/writeback), online resize
+- POSIX permissions, xattr; good for servers
+- recovery via journal + fsck; not "Linux-only" as an idea, but Linux ecosystem
+
+-- Others (brief)
+- XFS — large files, parallelism; Btrfs/ZFS — snapshots, checksums (complexity cost)
+- tmpfs — in RAM; overlayfs — containers
+
+-- Pros of journaling FS
+- fewer fsck hours after crash
+- metadata more consistent
+- ACL/extended attributes for security
+
+-- Cons
+- journal ≠ full protection of user data (depends on mode)
+- wrong FS on USB → incompatibility
+- CoW FS without tuning → fill disk surprises

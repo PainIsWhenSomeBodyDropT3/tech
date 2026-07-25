@@ -1,5 +1,43 @@
--- Serverless 
-- develop locally, deploy in cloud and don't worry about scaling, fault tolerance etc
-- cold start problem - when function hasn't been used for long time, can require more time to start,
-need support for warm functions (Using Provisioned Concurrency)
-- vendor lock-in problem
+--- Serverless
+- model: code on event, cloud provides compute without managing servers
+- typical AWS: Lambda + API GW + SQS/SNS/EventBridge + DynamoDB
+
+-- Why
+- scale to zero / autoscaling; pay-per-use instead of idle VMs
+- fast time-to-prod for event-driven / API / glue
+
+-- Ideas
+- FaaS: unit = function; triggers: HTTP, queue, cron, S3, stream
+- cold start after idle / scale-out
+- Provisioned Concurrency — warm instances for money
+
+-- Cold start
+- runtime + init + deps (+ VPC was worse before)
+- worse: Java/.NET, fat images; better: Go/Node lean, SnapStart, provisioned
+
+-- Vendor lock-in
+- triggers, IAM, limits are tied to the cloud
+- mitigation: thin domain core + adapters (not "rewrite to Knative and forget")
+
+-- Pros
+- no server ops; spiky traffic; native cloud events
+
+-- Cons
+- cold start; timeout/payload/concurrency limits
+- distributed debug harder; high steady RPS can be more expensive than containers
+
+-- Pitfalls
+- retry storms → unexpected bill
+- state in /tmp/instance memory — no guarantee
+- VPC without a plan → latency; need idempotent handlers
+
+-- When it fits
+- variable API load, webhooks, cron, async pipelines
+
+-- When it's bad
+- 24/7 heavy CPU; jobs longer than timeout; strict low-latency without warm budget
+
+-- Setup
+- function + IAM least privilege + trigger
+- logs/metrics/tracing; DLQ / on-failure; concurrency caps + alarms
+- infra: SAM / CDK / Terraform / Serverless Framework

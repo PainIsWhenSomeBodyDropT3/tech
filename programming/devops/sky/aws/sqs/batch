@@ -1,5 +1,36 @@
---- Batch
-- Отправка до 10 сообщений в одном запросе (общий размер до 256 КБ).
-- Получение до 10 сообщений за один запрос.
-- Обработка если одно сообщение в пакете не удалось обработать, поведение зависит от настроек:
-- Неуспешные сообщения могут быть отправлены в Dead-Letter Queue (DLQ).
+--- SQS Batch
+- batch API: до 10 сообщений за один запрос Send/Receive/Delete
+- суммарный размер batch до 256 KB
+- снижает latency и cost (меньше API calls), повышает throughput
+
+-- Зачем
+- high-throughput producers/consumers
+- уложиться в FIFO TPS эффективнее (1 batch ≈ до 10 msgs)
+- уменьшить SDK/network overhead
+
+-- SendMessageBatch
+- до 10 entries, у каждого свой Id в запросе
+- partial success: часть ok, часть failed — смотреть BatchResultErrorEntry
+- нельзя считать «весь batch ok» по HTTP 200 без разбора ответа
+
+-- ReceiveMessage
+- MaxNumberOfMessages = 1..10
+- long polling (WaitTimeSeconds > 0) + batch = меньше empty receives
+- Visibility Timeout применяется к полученным сообщениям
+
+-- DeleteMessageBatch / ChangeMessageVisibilityBatch
+- после успешной обработки — batch delete по ReceiptHandle
+- partial failure: retry только failed handles
+- неудалённые → снова видимы после timeout → дубли обработки
+
+-- Подводные камни
+- игнорировать failed entries в batch response
+- слишком большой visibility timeout на весь batch slow messages
+- FIFO: разные MessageGroupId в одном batch — ок, но порядок только per group
+- DLQ: убедиться что maxReceiveCount адекватен batch retries
+
+-- Настройка / практика
+- producer: chunk по 10, проверять Successful/Failed
+- consumer: long poll + MaxNumberOfMessages=10
+- delete batch только успешно обработанных
+- метрики: NumberOfMessagesReceived/Deleted, ApproximateAgeOfOldestMessage

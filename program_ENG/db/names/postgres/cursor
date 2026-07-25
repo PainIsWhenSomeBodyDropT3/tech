@@ -1,19 +1,42 @@
---- Cursor
--- allows iterating through records and processing them sequentially
+--- Cursor in SQL / PostgreSQL
+- named pointer to query result; iterate rows sequentially (FETCH)
+- not "speed magic" — a way of streaming processing without loading the whole result set into the client
 
--- types 
-- unidirectional - moves only in one direction (consumes few resources)
-- bidirectional - moves in both directions (flexible to navigate data)
-- static - takes data snapshot and if there were data changes, they won't be reflected in cursor
-- dynamic - takes data snapshot and always synchronizes with current data
-- read only
-- update only
+-- Why
+- process huge selections row-by-row (migrations, ETL, reports)
+- when app/procedure can't hold millions of rows in RAM
+- server procedures with DECLARE … CURSOR / FETCH
 
--- when to use (pros)
-- processing large data volumes without memory overload
-- data migration with structure or content changes
-- report generation
+-- Types (conceptually)
+- forward-only — cheaper on resources
+- bidirectional (scroll) — SCROLL; can BACKWARD (more expensive)
+- static / snapshot — sees a snapshot; outer changes not reflected
+- dynamic / sensitive — sees current data (depends on DBMS/mode)
+- WITH HOLD — lives after COMMIT of transaction (while session)
+- FOR UPDATE — cursor with ability to update current row
 
--- cons
-- low performance because engine cannot optimize queries
-- long cursor holding can lead to table blocking and deadlocks
+-- Lifecycle (PG)
+- BEGIN → DECLARE cur CURSOR FOR SELECT … → FETCH n FROM cur → CLOSE cur → COMMIT
+- client-side: driver cursors / server-side portals (libpq cursor name)
+
+-- Pros
+- controlled memory consumption on client
+- convenient for batch migration with row transform
+- can FETCH in small batches
+
+-- Cons
+- usually slower than set-based SQL (engine optimizes FETCH loop worse)
+- long open cursor holds snapshot / resources → bloat, locks, idle-in-transaction
+- easy to hit deadlock with FOR UPDATE + long processing
+
+-- Pitfalls
+- hold cursor for hours in a transaction → VACUUM can't clean, table bloat
+- process one row at a time what one UPDATE … WHERE does
+- forget CLOSE / roll back transaction
+- SCROLL + huge result without need
+
+-- Practice / setup
+- short transactions; FETCH 100–1000; process; COMMIT in batches
+- for read-only heavy exports: DECLARE … WITH HOLD outside long lock
+- prefer set-based / COPY / batch SQL, cursor — when set-based is inconvenient
+- monitor idle_in_transaction_session_timeout

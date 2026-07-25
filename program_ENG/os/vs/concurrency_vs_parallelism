@@ -1,4 +1,22 @@
--- Concurrency vs Parallelism
-- there's shared resource they work with; everyone works with their own thing
-- exists with one core; exists with many cores
-- threads; processes 
+--- Concurrency vs Parallelism
+- often confused; these are orthogonal concepts
+
+-- Concurrency
+- structure: many tasks "in progress" at once from the program's point of view
+- can be on 1 core: interleaving / time-slicing
+- there is shared resource / coordination (locks, channels, queues)
+- about design: how to decompose work and synchronization
+
+-- Parallelism
+- execution: several tasks truly simultaneous on different cores/CPUs
+- requires hardware (multi-core) or distributed nodes
+- about throughput / latency via simultaneous compute
+
+-- Threads vs Processes (roughly)
+-- Threads
+- concurrent + easily parallel on shared memory
+- cheap share, expensive sync
+
+-- Processes
+- stronger isolation; parallel via IPC
+- more often "own" address space

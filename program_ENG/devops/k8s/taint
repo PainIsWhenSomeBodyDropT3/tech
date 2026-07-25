@@ -1,3 +1,35 @@
--- Taint & toleration 
-- sets rules - on which nodes possible to place pods
-- also possible to do through affinity or nodeSelector
+--- Taint & Toleration
+- taint on node: "don't place pods here without toleration"
+- toleration on pod: "I'm allowed on a node with this taint"
+- together with affinity/nodeSelector — full placement control
+
+-- Why
+- reserved nodes (GPU, high-mem, system)
+- control-plane nodes (master taint)
+- quarantine / dedicated workloads
+
+-- Taint format
+- key=value:Effect
+- Effects:
+  - NoSchedule — new pods without toleration aren't scheduled
+  - PreferNoSchedule — soft: tries not to place
+  - NoExecute — new ones aren't placed + existing without toleration are evicted
+
+-- Toleration
+- key, operator (Equal/Exists), value, effect
+- tolerationSeconds — for NoExecute: how long to tolerate before eviction
+
+-- Relation to affinity
+- taint = repulsion (who should NOT)
+- nodeAffinity / nodeSelector = attraction (who SHOULD)
+- typical pattern: taint GPU nodes + toleration + nodeAffinity gpu=true
+
+-- Built-in
+- control-plane: node-role.kubernetes.io/control-plane:NoSchedule
+- NotReady/Unreachable — NoExecute (kubelet)
+
+
+-- Setup
+- kubectl taint nodes node1 dedicated=gpu:NoSchedule
+- remove: kubectl taint nodes node1 dedicated=gpu:NoSchedule-
+- pod.spec.tolerations + affinity in one manifest

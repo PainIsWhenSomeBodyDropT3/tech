@@ -1,8 +1,31 @@
---- Message 
-- like row in database
-- consists of key;value;metadata;
-- for key and value possible to choose own serializer and deserializer
--- types
-- structured (json, avro, protobuf)
-- unstructured
+--- Kafka Message (Record)
+- unit of data in Kafka: like a "row" in an append-only log partition
+- producer writes record → broker append → consumer reads by offset
 
+-- Why understand structure
+- key affects partition and ordering
+- headers — metadata without parsing value
+- serializer/deserializer must match on producer and consumer
+
+-- Record structure
+-- key
+- optional bytes; null → sticky/round-robin partitioner
+- same key → same partition → order within key
+
+-- value
+- payload (bytes); main business content
+- null value + compaction = tombstone (key deletion)
+
+-- headers / timestamp / offset
+- headers: trace-id, schema version (don't affect partition)
+- timestamp: CreateTime or LogAppendTime
+- offset/partition assigned by broker on append
+
+-- Value formats
+- JSON — simple, large size; Avro/Protobuf — compact + Registry
+- raw bytes — max control, zero contract
+
+-- Practice
+- key = business entity id; correlation_id in headers
+- value ≤ hundreds KB; large blobs → claim-check (S3)
+- Avro/Protobuf + Schema Registry for prod

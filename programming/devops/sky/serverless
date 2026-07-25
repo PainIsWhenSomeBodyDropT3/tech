@@ -1,5 +1,43 @@
--- Serverless 
-- разработать локально, развернуть в облаке и не париться насчет масштабирования, отказоустойчивости и тд
-- cold start problem - когда функция давно не использовалась, может потребоваться больше времени на запуск,
-нужна поддержка теплых функций(Использование Provisioned Concurrency)
-- lock in vendor problem
+--- Serverless
+- модель: код по событию, облако даёт compute без управления серверами
+- типичный AWS: Lambda + API GW + SQS/SNS/EventBridge + DynamoDB
+
+-- Зачем
+- scale to zero / автоскейл; pay-per-use вместо idle VMs
+- быстрый time-to-prod для event-driven / API / glue
+
+-- Идеи
+- FaaS: unit = функция; triggers: HTTP, queue, cron, S3, stream
+- cold start после idle / scale-out
+- Provisioned Concurrency — тёплые инстансы за деньги
+
+-- Cold start
+- runtime + init + deps (+ VPC раньше боль)
+- хуже: Java/.NET, жирные образы; лучше: Go/Node lean, SnapStart, provisioned
+
+-- Vendor lock-in
+- триггеры, IAM, лимиты привязаны к облаку
+- mitigation: тонкий domain core + adapters (не «переписать на Knative и забыть»)
+
+-- Плюсы
+- нет ops серверов; spiky traffic; нативные cloud events
+
+-- Минусы
+- cold start; timeout/payload/concurrency limits
+- debug distributed сложнее; high steady RPS может быть дороже containers
+
+-- Подводные камни
+- retry storms → неожиданный bill
+- state в /tmp/памяти инстанса — не гарантия
+- VPC без плана → latency; нужны идемпотентные handlers
+
+-- Когда уместно
+- переменный API load, webhooks, cron, async pipelines
+
+-- Когда плохо
+- 24/7 heavy CPU; jobs дольше timeout; жёсткий low-latency без warm budget
+
+-- Настройка
+- function + IAM least privilege + trigger
+- logs/metrics/tracing; DLQ / on-failure; concurrency caps + alarms
+- infra: SAM / CDK / Terraform / Serverless Framework

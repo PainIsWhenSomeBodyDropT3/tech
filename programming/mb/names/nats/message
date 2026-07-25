@@ -1,7 +1,23 @@
---- Message - то что будет отправлено в NATS
-- subject - куда будет отправлено сообщение
-- payload - что будет отправлено(любой формат данных)
-- reply - куда будет отправлен ответ, после обработки сообщения
--- headers - дополнительные данные, которые могут быть использованы при обработке сообщения
-- message_id
-- timestamp
+--- NATS Message
+- единица передачи: subject + payload + optional headers/reply
+- lightweight: нет обязательной schema, нет offset как в Kafka
+
+-- Зачем понимать структуру
+- subject = routing; reply = request-reply
+- headers для metadata; message_id → idempotency (JetStream)
+
+-- Поля
+-- subject — куда публикуем (полный path, без wildcards)
+-- payload — raw bytes (JSON/protobuf/…); лимит ~1MB default
+-- reply — inbox для ответа; пустой = fire-and-forget
+-- headers — Content-Type, Nats-Msg-Id, trace (NATS 2.2+)
+-- JetStream meta — sequence, timestamp при receive (для ack)
+
+-- Core vs JetStream
+- Core: ephemeral, at-most-once; нет subscriber → drop
+- JetStream: durable, ack, replay; Msg-Id → dedup window
+
+-- Практика
+- schema_version + Content-Type в headers
+- JetStream: Nats-Msg-Id = business idempotency key
+- large data → object store + ссылка; короткий request timeout

@@ -1,10 +1,42 @@
--- TCP; UDP
-- connection establishment; no
-- no; fast & simple
-- delivery guarantee; no
-- error detection; no
-- critical if node failed; no
-- connection recovery; route reconstruction
-- each packet goes by one path; dynamic routing
-- packet order preserved; packet order not guaranteed
-- calls, money transfers; streaming platforms, online games 
+--- TCP vs UDP
+- both L4; different delivery contract
+
+-- TCP
+- connection-oriented (handshake + teardown)
+- reliable: ACK, retransmit, ordering
+- congestion + flow control
+- byte stream (not "messages")
+- more expensive latency/CPU on setup and control
+
+-- UDP
+- connectionless datagrams
+- no delivery / order / duplicate guarantee
+- no congestion control out of the box
+- simple, low overhead
+- app fixes reliability itself if needed
+
+-- Comparison (cheat sheet)
+- connection: yes / no
+- delivery: guarantee / best-effort
+- order: yes / no
+- start speed: handshake / send immediately
+- congestion control: yes / no (usually)
+- path failover: state on ends / each packet independent
+
+-- When TCP
+- money, RPC, files, HTTP, SSH
+- need correctness of the byte stream
+
+-- When UDP
+- realtime: VoIP, games, video (with codec + jitter buffer)
+- DNS (often), discovery, QUIC over UDP
+- custom reliability (QUIC, WebRTC)
+
+-- Routing
+- TCP does not fix a path; state only on endpoints
+- UDP is "simpler" for middleboxes — sometimes the opposite (NAT timeouts)
+
+-- Pitfalls
+- "UDP is always faster" — under loss TCP may win on goodput
+- TCP head-of-line blocking (HTTP/1; partly HTTP/2)
+- firewall: UDP is often filtered harder

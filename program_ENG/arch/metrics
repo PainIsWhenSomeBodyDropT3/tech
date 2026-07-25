@@ -1,10 +1,47 @@
--- Metrics
-- useful information based on which it's possible to observe system behavior
--- We collect
-- CPU
-- RAM
-- DISK I/O
-- Network
-- errors
-- Latency (response time; tracing)
-- using exporters - stats from databases, message brokers, google analytics
+--- Metrics
+- numeric measurements of system behavior over time
+- basis for monitoring, alerts, capacity planning
+
+-- Why
+- see degradation before user complaints
+- SLI/SLO: latency, error rate, saturation
+- post-incident: what broke and when
+
+-- What we collect
+- CPU, RAM, disk I/O, network
+- latency (p50/p95/p99), throughput (RPS)
+- errors (5xx, app exceptions)
+- business: orders/min, checkout success rate
+- deps: DB connections, broker lag, cache hit ratio
+- tracing — latency by spans (linked to metrics via exemplars)
+
+-- How we collect
+- exporters / agents (node_exporter, mysqld_exporter, CloudWatch Agent)
+- app instrumentation (Prometheus client, OpenTelemetry)
+- pull (Prometheus scrape) vs push (Pushgateway, CW PutMetricData)
+
+-- Metric types
+- counter — only grows (requests_total)
+- gauge — up/down (queue_depth, goroutines)
+- histogram / summary — latency distribution
+
+-- Pros
+- quantitative decisions, not "feels slow"
+- alerts and auto-scaling on numbers
+
+-- Cons
+- cardinality explosion (labels on user_id)
+- noise without proper SLI
+- storage cost (CW, TSDB)
+
+-- Pitfalls
+- average hides spikes — look at percentiles
+- no RED/USE method → holes in observability
+- metrics without owner and runbook
+- confuse metrics with logs and traces
+
+-- Practice
+- RED: Rate, Errors, Duration per service
+- USE: Utilization, Saturation, Errors on resources
+- alert on SLO burn, not every CPU spike
+- dashboards: golden signals + drill-down

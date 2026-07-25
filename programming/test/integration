@@ -1,0 +1,37 @@
+--- Integration tests
+- проверяют взаимодействие нескольких реальных компонентов
+- БД, broker, cache, HTTP client — обычно настоящие (или testcontainers)
+
+-- Зачем
+- ловят ошибки контрактов: SQL, schema, serialization, timeouts
+- unit этого не видит
+
+-- Что тестируем
+- repository + real Postgres
+- consumer + real Kafka/NATS (или embedded)
+- API handler + DB end-to-end внутри сервиса
+- НЕ весь user journey через UI (это e2e)
+
+-- vs Unit / E2E
+- unit: изоляция, mocks
+- integration: 2+ real deps, один сервис / модуль
+- e2e: полный путь пользователя, несколько сервисов
+
+-- Практика
+- testcontainers / docker-compose для deps
+- уникальная schema/DB per test или transaction rollback
+- отдельный CI job, кэш образов
+- меньше по числу чем unit, больше чем e2e
+
+-- Где в CI/CD
+- после unit (unit всегда на каждый commit/PR)
+- на PR / merge в main — обязательный job (блокирует merge)
+- обычно ДО deploy в stage/prod (проверка сервиса + его deps)
+- не на каждый push мелкой ветки если очень тяжёлые — тогда nightly + required на PR
+
+-- Как запускаются в CI
+1. job поднимает deps: testcontainers / compose (Postgres, Redis, Kafka…)
+2. миграции schema на test DB
+3. `go test ./... -tags=integration` / `pytest -m integration` / аналог
+4. тесты ходят в реальные порты deps (не mocks)
+5. teardown: stop containers / drop schema; кэш docker layers между job'ами

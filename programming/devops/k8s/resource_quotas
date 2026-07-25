@@ -1,4 +1,29 @@
--- Resource quotas 
-- задает лимиты на все ресурсы в namespace
-- таким образом можно конфигурировать dev qa и prod среды
-- работает в связке с limit ranges
+--- ResourceQuota
+- hard limits на суммарное потребление ресурсов в namespace
+- admission control: create/update отклоняется если превысит quota
+
+-- Зачем
+- multi-tenant: dev/qa/prod не съедят весь кластер
+- принудительно требовать requests/limits (через scope)
+
+-- Что квотируется
+- cpu / memory: requests и/или limits
+- pods, services, configmaps, secrets, pvc, loadbalancers…
+- ephemeral-storage
+- hugepages, GPU (extended resources) — если настроено
+
+-- Scopes
+- BestEffort / NotBestEffort / Terminating / PriorityClass
+- ScopeSelector — квота только на определённый PriorityClass
+- Quota с scope «требуй requests» — иначе object без requests не создаётся
+
+-- ResourceQuota vs LimitRange
+- Quota = сумма по namespace
+- LimitRange = default/min/max на один объект
+- обычно ставят оба
+
+-- Подводные камни
+- квота на limits при том что люди ставят только requests — путаница
+- count/services.loadbalancers — легко упереться в cloud $$ 
+- изменение quota не выселяет уже созданные объекты сверх нового soft sense — только блокирует новые
+

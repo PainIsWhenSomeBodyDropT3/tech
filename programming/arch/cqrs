@@ -1,9 +1,41 @@
 --- CQRS (Command query resource segregation)
+- разделение модели записи (commands) и чтения (queries)
 - хорошо сочетается с event sourcing
 - решает проблему запроса ресурса с разных сервисов
 - это будет еще один доп сервис, который нужно администрировать
 - везде где можно лучше исп. объединение API(просто опрашиваем нужные сервисы),
 если неэффективно в виду задержки - то пишем CQRS service
+
+-- Command vs Query
+-- Command
+- изменяет state: CreateOrder, CancelPayment
+- side effects, validation, business rules
+- write model / write DB
+- может emit domain events
+
+-- Query
+- только чтение: GetOrderById, SearchOrders
+- no side effects, idempotent
+- read model / read DB (может быть denormalized)
+
+-- Write / Read models
+- write model — normalized, aggregate-centric, source of truth
+- read model — denormalized под конкретные экраны/отчёты
+- sync: events → projections обновляют read DB (eventual consistency)
+
+-- Плюсы
+- read/write scale independently (read replicas, different DB)
+- оптимизированные read models под UI
+- чёткое разделение ответственности
+
+-- Минусы
+- eventual consistency на read side
+- сложность: 2 models, sync, projections
+- overkill для простого CRUD
+
+-- Отличие от «просто разделённого API»
+- CQRS = разные models и часто разные storage
+- REST GET/POST split без separate read DB — это не CQRS, это normal API
 
 -- Реализация
 - подписываемся на события сервисов, которые неэффективно дают нам запрошенные ресурсы

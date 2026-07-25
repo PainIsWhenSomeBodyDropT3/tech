@@ -1,15 +1,33 @@
---- REST 
-- архитектурный стиль проектирования сетевых приложений с набором ограничений, 
-которые делают систему масштабируемой, гибкой и устойчивой к изменениям
--- REST ограничения 
-- client-server - клиент и сервер должны быть независимы друг от друга
-- кэширование на стороне сервера 
-- единый интерфейс взаимодействия по HTTP
-- Слоистая система - наличие промежуточных слоев(load balancer, proxy, gateway) о которых клиент не знает
-- code on demand - сервер может отправлять клиенту код для выполнения на стороне клиента
+--- REST
+- архитектурный стиль сетевых API (Roy Fielding), не «JSON over HTTP»
+- набор ограничений → кэш, масштабируемость, эволюция
 
--- RESTful 
-- приложение следующее принципам REST
+-- Ограничения REST
+-- Client–Server
+- UI и data/storage разделены; независимый evolve
+
+-- Stateless
+- каждый request содержит всё для обработки (часто + auth)
+- session на сервере ослабляет это ограничение
+
+-- Cache
+- ответы явно cacheable / non-cacheable
+- снижает latency и load
+
+-- Uniform interface
+- ресурсы, представления, self-descriptive messages, HATEOAS (в теории)
+- на практике: HTTP verbs + resource URLs + media types
+
+-- Layered system
+- клиент не знает о LB / gateway / proxies за ними
+
+-- Code on Demand (optional)
+- сервер отдаёт код клиенту (JS) — редко обсуждают в API design
+
+-- RESTful vs RESTlike
+-- RESTful
+- реально следует ограничениям (хотя бы stateless + uniform + cache)
 
 -- RESTlike
-- приложение ПОЧТИ следующее принципам REST
+- «HTTP + JSON CRUD» без кэша/гипермедиа — рынок так говорит чаще всего
+

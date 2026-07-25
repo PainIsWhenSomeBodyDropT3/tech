@@ -1,0 +1,68 @@
+--- Event messaging (≠ Event Sourcing)
+- asynchronous exchange of messages/events via broker
+- event sourcing — storing state as an event log; event messaging — transport between services
+
+-- Why
+- decouple services (producer doesn't know consumers)
+- async processing, buffering peaks
+- fan-out (one event → many subscribers)
+
+-- Event types
+-- Domain event
+- «OrderCreated», «PaymentFailed» — a fact in the domain
+- past tense, immutable, business meaning
+
+-- Integration event
+- event for another bounded context / external system
+- may be a subset of a domain event (not everything goes outside)
+
+-- Broker vs Bus
+-- Message broker (Kafka, Rabbit, NATS)
+- central infra, topics/queues, persistence (depends on the broker)
+
+-- Event bus (in-process or lightweight)
+- Guava EventBus, MediatR — inside a monolith
+- not a replacement for a distributed broker
+
+-- Publish / Subscribe
+- publisher → topic → N subscribers (consumer groups in Kafka)
+- subscriber doesn't know who the publisher is
+- filtering by topic/routing key/schema
+
+-- Event-based synchronization
+- service A emits event → B, C update their read models
+- eventual consistency — normal
+- outbox for reliable publish
+- idempotent consumers (inbox / dedup by event_id)
+
+-- Consumer idempotency
+- at-least-once → duplicates are inevitable
+- dedup: event_id in processed table
+- handler must be safe on redelivery
+
+-- Pros
+- loose coupling, scale independently
+- resilience (broker buffers when consumer is down)
+
+-- Cons
+- eventual consistency, harder to debug/trace
+- schema evolution, ordering guarantees per key
+- need observability (correlation_id, tracing)
+
+-- Pitfalls
+- «fire and forget» without outbox → lost events
+- fat event vs notification:
+  - fat — full payload in event → consumer is autonomous, but schema is fat and data is duplicated
+  - notification — only id → consumer fetches data (e.g. gRPC/REST to another service)
+  - notification cons: sync coupling, latency, producer must be available
+  - hybrid is more common: key fields in event + id to fetch details via gRPC/REST when needed
+- ordering: only within a partition/key
+- synchronous RPC disguised as events — antipattern
+- confusing with event sourcing (storing a log ≠ sending to Kafka)
+
+-- Setup (checklist)
+- define event schema (Avro/JSON + registry)
+- outbox for publish
+- consumer: idempotency + dead letter queue
+- correlation_id in headers for tracing
+- retry + backoff policy

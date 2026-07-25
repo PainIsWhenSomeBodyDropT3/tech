@@ -1,4 +1,30 @@
--- Producer strategy
-- if regular queue, then possible to send duplicates
-- if fifo queue, then duplicates will be filtered on sqs itself
-- i.e. in fact duplicates will always be sent, but whether they appear in queue depends on queue configuration
+--- SQS Producer
+- producer — who calls SendMessage / SendMessageBatch on the queue
+- responsibility: form payload, attributes, retry on transient errors
+
+-- Why think about producer separately
+- duplicates are almost always possible on the sender side (retries)
+- queue type decides whether SQS will cut them off
+- idempotency key / dedup — part of producer↔queue contract
+
+-- Standard queue
+- duplicates can (and will) happen: at-least-once delivery end-to-end
+- order not guaranteed
+- producer must send idempotent payload or consumer must dedup
+
+-- FIFO queue
+- Content-Based Deduplication and/or MessageDeduplicationId
+- MessageGroupId required (order within group)
+- duplicates with same dedup id in 5 min window are cut by SQS
+- producer can still "send dupes" over the network — they won't enter the queue (if dedup is ok)
+
+-- Send practice
+- SendMessage: body ≤ 256 KB
+- MessageAttributes — metadata without parsing body
+- DelaySeconds — delayed visibility (per-message or queue default)
+
+-- Setup
+- IAM: sqs:SendMessage on queue ARN
+- SDK client + retry config
+- correlation/trace id in attributes
+- metrics: NumberOfMessagesSent, age of oldest (from queue side)

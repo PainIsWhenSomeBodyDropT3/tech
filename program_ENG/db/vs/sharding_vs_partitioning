@@ -1,2 +1,63 @@
--- Partitioning differs from sharding only in that it divides resources within one machine,
-while sharding divides resources across multiple machines
+--- Sharding vs Partitioning
+- both split a large dataset into pieces
+- difference: machine boundary / unified query engine / who routes
+
+-- Why compare
+- "partitions" ≠ "shards" — confused in interviews and design
+- wrong choice → complexity without win or bottleneck instead
+
+-- Partitioning
+- logical/physical table split inside one DB/cluster
+- usually one query planner sees the whole table
+- key: RANGE (dates), LIST, HASH, COMPOSITE
+- goal: prune partitions, vacuum/archive by pieces, ILM
+
+-- Sharding
+- horizontal split across several independent nodes/DBs
+- each shard — separate store (+ often separate connection)
+- routing: app, proxy (ProxySQL, Vitess), coordinator (Citus)
+- goal: scale write/storage beyond one machine
+
+-- Key difference
+-- Partitioning
+- one machine/one instance (or shared-nothing inside one product)
+- SQL stays "one table" for the client
+
+-- Sharding
+- several machines, cross-shard join/txn — pain
+- app often knows shard key
+
+-- When partitioning
+- huge table on one powerful instance
+- time-series, logs, orders by month
+- need detach/drop old partitions fast
+
+-- When sharding
+- vertical scale hit wall (CPU/IO/disk)
+- multi-tenant isolation by tenant_id
+- geo data distribution
+
+-- Can combine
+- shard = node, inside shard — partitions by date
+- typical pattern of large OLTP/OLAP
+
+-- Pros partitioning
+- transparency for SQL, partition pruning
+- easier backup/drop of old data
+
+-- Cons partitioning
+- doesn't remove single-node ceiling
+- too many partitions → planner/catalog overhead
+
+-- Pros sharding
+- linear(ish) scale write/storage
+- smaller blast radius on node failure
+
+-- Cons sharding
+- cross-shard queries, rebalancing, hot keys
+- operational hell without mature tooling
+
+-- Pitfalls
+- hash shard without hotspot analysis (celebrity key)
+- partitions "every day forever" without retention
+- treating FDW+partitions as full managed sharding

@@ -1,11 +1,32 @@
--- Поток 
-- наименьшая единица исполнения, которая может быть запланирована ядром OS
-- фиксированный размер стека
-- нужен системный вызов для переключения контекста между потоками
-- для них доступно общее адресное пространство в рамках одного процесса
+--- Thread
+- наименьшая единица scheduling в kernel (OS thread)
+- внутри процесса: shared address space + FD + heap
 
--- Каждому потоку присуще
-- регистры
-- стек
-- состояние
-- приоритет 
+-- Per-thread state
+- registers (включая PC/SP)
+- свой stack (обычно фиксированный размер)
+- thread-local storage (TLS)
+- priority / affinity / state (running, blocked…)
+
+-- Shared в процессе
+- heap, globals, code, open files
+- → нужна синхронизация при concurrent writes
+
+-- Context switch
+- сохранить regs/stack pointer потока A → загрузить B
+- OS thread switch = syscall/kernel path (дороже user-level)
+- cache/TLB effects — скрытая цена
+
+-- Модели
+-- 1:1 (NPTL / modern Linux)
+- user pthread ↔ kernel task
+
+-- M:N
+- много user threads на меньше OS threads (Go runtime, green threads)
+- свой scheduler в userspace
+
+-- Риски
+- data race на shared mutable state
+- deadlock / livelock / starvation
+- stack overflow (маленький stack + deep recursion)
+- too many threads → memory + scheduling overhead

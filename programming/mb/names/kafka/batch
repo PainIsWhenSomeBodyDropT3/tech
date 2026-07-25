@@ -1,9 +1,27 @@
---- Batch
-- для отправки нескольких сообщений сразу - формируется батч
-- когда Batch прилетает в Topic, то Message распределяется среди партиций по опред. правилу(round robin, key based, custom)
-- if one message in the batch fails, then the entire batch fails for that partition
-- можно их компресовать(только это увеличит проиводительность, если в батче будет несколько сообщений)
+--- Kafka Batch
+- группа сообщений, которую producer собирает и шлёт на брокер одним запросом
+- цель: меньше network round-trips → выше throughput
 
---- Виды
-- фиксированный\динамический размер
-- time-based - батч отправляеся через какой-то промежуток
+-- Зачем batch
+- один ProduceRequest на N records вместо N запросов
+- compression эффективна только на нескольких messages
+- снижает CPU/network overhead на high-load
+
+-- Как формируется
+- producer копит records в RecordAccumulator по partition
+- flush когда: batch.size достигнут ИЛИ linger.ms истёк ИЛИ buffer полный / flush()
+- на брокере batch пишется в partition log как последовательность records
+
+-- Ключевые параметры
+-- batch.size
+- max bytes на batch per partition (default 16KB)
+- слишком маленький → почти нет batching
+- слишком большой → latency + memory pressure
+
+-- linger.ms
+- сколько ждать накопления batch (default 0 = send ASAP)
+- >0 — trade latency for throughput
+
+-- compression.type
+- none | gzip | snappy | lz4 | zstd
+- compression на уровне batch, не message

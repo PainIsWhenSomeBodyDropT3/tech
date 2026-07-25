@@ -1,17 +1,42 @@
---- Triggers - set of actions (often SQL queries) on specific event
+--- Triggers — DB reaction to an event
+- set of actions (usually SQL/PL) that fires on DML/DDL/event
+- "invisible" logic: calling UPDATE doesn't see what else happened
 
--- types
-- Before, After for DML, DDL 
+-- Why
+- audit (who/when changed a row)
+- denormalized fields, derived columns
+- complex invariants that constraint can't express
+- legacy: emulate FK/cascade where ordinary FK can't
 
--- level 
-- row - triggered when row changes
-- statement - triggered on query that can change many rows
+-- Types by moment
+- BEFORE — can change NEW; cancel operation (RETURN NULL in row trigger)
+- AFTER — data already written; convenient for audit / notify
+- INSTEAD OF — for VIEW (replace behavior)
+- DDL / event triggers (PG) — on CREATE/DROP etc.
 
--- when to use (pros)
-- maintain audit logs
-- additional logic over data (cascade deletion, synchronization with other tables)
+-- Level
+- ROW (FOR EACH ROW) — for each affected row
+- STATEMENT (FOR EACH STATEMENT) — once per command (even if 0 rows — depends on DBMS)
 
--- cons
-- significantly slow down queries, especially terrible if these queries are frequent
-- additional logic that needs debugging if something goes wrong
-- additional load on database
+-- Pros
+- centralized rules next to data
+- can't "forget" audit from one of the clients
+- BEFORE — validation/normalization before write
+
+-- Cons
+- heavily slow frequent CUD (especially trigger chains)
+- hidden control flow → debug hell ("why did the row change?")
+- trigger recursion / mutating tables (in some DBMS)
+- extra load on DB instead of app/workers
+
+-- Pitfalls
+- heavy trigger on hot table (orders) → latency spike
+- business logic only in triggers → nobody understands the system
+- AFTER + external HTTP from trigger — antipattern (keep outbox)
+- forget DISABLE on bulk load → hours instead of minutes
+
+-- Practice (PG)
+- CREATE FUNCTION … RETURNS trigger; CREATE TRIGGER … BEFORE INSERT ON t FOR EACH ROW EXECUTE FUNCTION …
+- for audit: separate audit table, thin trigger
+- bulk: session_replication_role / disable triggers deliberately
+- prefer constraints + app events; trigger — when otherwise impossible

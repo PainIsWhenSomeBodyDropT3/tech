@@ -1,0 +1,50 @@
+--- API Gateway vs custom gateway
+- API Gateway (AWS) — managed entrypoint для HTTP/WebSocket/REST API
+- custom gateway — свой reverse proxy / BFF / gateway (nginx, Envoy, Kong, самописный)
+
+-- Зачем gateway вообще
+- единая точка входа: routing, auth, rate limit, TLS, observability
+- скрыть внутренние сервисы от клиента
+
+-- AWS API Gateway (что даёт)
+- REST / HTTP API / WebSocket API
+- интеграция: Lambda, HTTP (ALB/NLB/ECS), AWS services
+- JWT/Cognito / IAM / Lambda authorizers
+- usage plans, API keys, throttling, caching (REST)
+- request/response mapping, stages, custom domains
+- WAF можно повесить спереди
+
+-- Custom gateway (nginx / Envoy / Kong / BFF)
+- полный контроль над routing и middleware
+- service mesh edge (Envoy), API management (Kong)
+- BFF: агрегация под конкретный клиент (mobile/web)
+
+-- Сравнение по осям
+-- Ops
+- API GW: zero servers, AWS managed scaling
+- Custom: сам HA, upgrades, certs, capacity
+
+-- Features
+- API GW: быстрый auth+throttle+Lambda glue; лимиты payload/timeout (особенно REST→Lambda)
+- Custom: любые плагины, gRPC, сложный L7, долгие стримы — гибче
+
+-- Cost
+- API GW: per-million requests + data transfer — на высоком RPS дорого
+- Custom на EC2/ECS/EKS: предсказуемее при огромном трафике, но платишь ops
+
+-- Vendor lock-in
+- API GW: mapping templates, authorizers, stages — AWS-specific
+- Custom: portable конфиг (особенно Envoy/nginx)
+
+-- Когда API Gateway
+- serverless (Lambda) как основные backends
+- мало/средний RPS, нужна скорость запуска API
+- Cognito JWT authorizer «из коробки»
+- несколько стейджей (dev/stage/prod) без своей инфры
+
+-- Когда custom gateway
+- высокий RPS / cost-sensitive
+- gRPC, сложный traffic shaping, service mesh
+- нужны фичи, которых нет/криво в API GW
+- уже есть k8s + Ingress/Gateway API / Envoy
+

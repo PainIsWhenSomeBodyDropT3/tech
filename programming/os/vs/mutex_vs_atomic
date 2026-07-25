@@ -1,11 +1,36 @@
--- Mutex vs Atomic
-- защита блока кода\нескольких ресурсов; защита одной переменной
-- блокирует поток; не блокирует поток 
-- deadlock; нет такого
-- медленнее; быстрее
+--- Mutex vs Atomic
+- оба про безопасный concurrent доступ; разный scope и цена
 
---- mutex internal
-- есть очередь, в которую потоки попадают при попытке взять мьютекс
-- есть атомик, который устанавливает флаг что мьютекс занят\свободен
-- если мьютекс взят, то поток может поместиться в спинлок(бесконечный цикл, хорошо когда недолгая блокировка)
-либо же переведен в состояние ожидания освобождая ресурсы процессора для дальнейших целей
+-- Mutex
+- защищает critical section / несколько ресурсов как одно целое
+- поток блокируется (sleep или spin→sleep) пока lock занят
+- риск deadlock при неправильном порядке locks
+- медленнее atomic на коротких ops из-за kernel/futex path под contention
+
+-- Atomic
+- атомарная операция над одной ячейкой (load/store/CAS/add)
+- поток не «владеет» секцией — нет lock object
+- deadlock на atomic «как на mutex» нет (но retry livelock возможен)
+- быстрее на low contention simple ops
+
+-- Внутренности mutex (упрощённо)
+- atomic flag: locked / unlocked
+- при contest: spin коротко → park в очередь waiters (futex)
+- unlock → wake waiter
+- unfair vs fair — политика выбора следующего владельца
+
+-- Когда mutex
+- инвариант из нескольких полей
+- сложная логика, I/O внутри секции (лучше минимизировать)
+- map + struct updates
+
+-- Когда atomic
+- counters, flags, sequence numbers
+- lock-free структуры (осторожно)
+- once-flag patterns с CAS
+
+-- Сравнение (шпаргалка)
+- scope: block/resources vs one variable
+- blocking: да vs обычно нет (spin retry)
+- deadlock: возможен vs нет (классический)
+- speed: медленнее vs быстрее (простые случаи)

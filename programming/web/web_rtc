@@ -1,9 +1,39 @@
--- WebRTC 
-- для передачи потоков данных(аудио и медиа) с минимальной задержкой и синхронизацией
-- встроенная работа с аудио и видео форматом(в общем их синхронизация, кодирование, декодирование и всего этого нет
-в WebSockets)
-- SRTP - secure real-time transport protocol
-- постоянное соединение
-- для звонков 1 на 1 норм, слушать музыку, смотреть фильм тоже отлично
-- плохо для конференций
-- плохо масштабируется 
+--- WebRTC
+- peer-to-peer realtime media/data в браузере (и native)
+- низкая latency: аудио/видео + DataChannel
+- встроенные медиапайплайны: capture, encode, sync, jitter buffer
+
+-- Стек (упрощённо)
+- signaling (вне бандла): кто куда звонит — через ваш WS/HTTP
+- ICE + STUN/TURN: пробой NAT
+- DTLS-SRTP: шифрование медиа
+- SRTP — secure realtime transport
+
+-- vs WebSocket
+-- WebRTC
+- медиа + sync + congestion для realtime
+- часто P2P (или SFU), не «просто TCP stream к вашему API»
+
+-- WebSocket
+- произвольные сообщения поверх TCP к серверу
+- нет нативного A/V pipeline
+
+-- Когда хорош
+- 1:1 звонки, screen share
+- низколатентный data channel (игры, sync cursors)
+
+-- Когда плох / больно
+- большие конференции без SFU/MCU — mesh O(N²)
+- корпоративный NAT без TURN — звонки не встают
+- масштабирование TURN/SFU = отдельная infra
+
+-- Топологии
+- mesh: каждый с каждым
+- SFU: selective forwarding unit
+- MCU: mix на сервере (CPU heavy)
+
+-- Подводные камни
+- «WebRTC = без сервера» — signaling + TURN почти всегда нужны
+- забытый TURN в prod = 30% звонков fail за NAT
+- путать WebRTC media с записью на ваш CDN (нужен ingest)
+- батарея/CPU на мобиле при многих tracks

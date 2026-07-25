@@ -1,7 +1,40 @@
--- TCP установка соединения(трехстороннее рукопожатие)
-- клиент отправляет серверу сегмент с установленным флагом SYN (synchronize),
-инициируя запрос на установление соединения.
-- сервер отвечает сегментом с флагами SYN и ACK (acknowledgment),
-подтверждая получение запроса и готовность установить соединение.
-- клиент отправляет подтверждающий сегмент с установленным флагом ACK,
-завершая процесс установления соединения.
+--- TCP handshake (трёхстороннее)
+- цель: согласовать initial sequence numbers и установить connection state
+- до handshake данных приложения нет (обычно)
+
+-- Шаги
+-- 1. SYN (client → server)
+- клиент: SYN=1, seq=ISN_c
+- «хочу соединиться, вот мой начальный seq»
+
+-- 2. SYN-ACK (server → client)
+- сервер: SYN=1, ACK=1, seq=ISN_s, ack=ISN_c+1
+- «принял, вот мой ISN, подтверждаю твой»
+
+-- 3. ACK (client → server)
+- клиент: ACK=1, ack=ISN_s+1
+- соединение ESTABLISHED с обеих сторон
+
+-- Зачем 3 way, не 2
+- обе стороны узнают, что peer жив и готов
+- согласованы seq в обе стороны (full duplex)
+
+-- Состояния (упрощённо)
+- client: SYN_SENT → ESTABLISHED
+- server: LISTEN → SYN_RCVD → ESTABLISHED
+- listen backlog / SYN queue — лимиты под SYN flood
+
+-- Teardown (для контраста)
+- FIN/ACK четырёхстороннее (или FIN+ACK комбинации)
+- TIME_WAIT — защита от delayed segments
+
+-- Безопасность / атаки
+- SYN flood — исчерпание half-open
+- SYN cookies — защита без хранения всего state
+- ISN prediction (исторически) — сейчас сложнее
+
+-- Практика
+- tcpdump/wireshark: SYN, SYN-ACK, ACK
+- connect() timeout = handshake не завершился
+- RST — отказ / нет listener
+

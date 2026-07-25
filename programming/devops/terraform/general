@@ -1,20 +1,32 @@
 --- Terraform
-- IaC(infrostructure as code)
-- uses HCL (hashicorp config language- balance between human and machine readability), but also can use json and xml
-- HCL поддерживает функции, переменные вообщем функциональный стиль программирования
-- есть свое terraform registry
+- IaC (Infrastructure as Code): желаемое состояние инфраструктуры в коде
+- язык: HCL (human+machine); также JSON; XML почти не используют на практике
+- HCL: переменные, locals, functions, modules — declarative + expressions
+- Terraform Registry — готовые providers/modules
 
+-- Зачем
+- воспроизводимые env (dev/stage/prod); review через PR
 
---- main.tf example
-provider "aws" { // could be gcp\azure an etc
-region = "us-west-2" // some region where resource would be created
+-- Базовый цикл
+- write .tf → init (providers/modules) → plan → apply
+- state хранит mapping resource address → real IDs/attrs
+
+-- Пример main.tf
+```
+provider "aws" {
+  region = "us-west-2"
 }
 
-resource "aws_instance" "helloworld" { // element "type" "name"
-ami = "ami-09dd2e08d601bff67" // amazon machine image to run ec2 instance
-instance_type = "t2.micro"
-  tags = {
-  Name = "HelloWorld"
-  }
+resource "aws_instance" "helloworld" {
+  ami           = "ami-09dd2e08d601bff67"
+  instance_type = "t2.micro"
+  tags = { Name = "HelloWorld" }
 }
+```
+- resource "TYPE" "NAME" → адрес TYPE.NAME в state
+
+-- Providers / modules
+- provider = плагин облака/API (aws, gcp, azurerm, k8s…)
+- module = переиспользуемый кусок конфига с inputs/outputs
+- pin versions (required_providers, module source version)
 

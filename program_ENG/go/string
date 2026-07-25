@@ -1,18 +1,24 @@
---- string
-- set of sequential bytes, UTF-8 encoding
-- immutable for GO
-- visually mutable for developer
-- also mutable if applying Write Process Memory
+--- string in Go
+- immutable sequence of bytes, usually UTF-8
+- for the developer "can reassign" the variable; the byte array itself is not mutated
+- range iteration yields runes; indexing s[i] — byte
 
---- internal struct
-- *buf - pointer to first byte of data
-- len - string length
+-- Internal representation
+- header: pointer to data + len (in bytes)
+- no \0 terminator; len stored explicitly
+- string ↔ []byte copies data (except unsafe / special compiler optimizations)
 
---- how to calculate string length
-- len(str) - number of bytes
-- utf8.RuneCountInString(str) - number of characters
-- len([]rune(str)) - number of characters
+-- Length
+- len(s) — bytes, not "letters"
+- utf8.RuneCountInString(s) — number of runes (code points)
+- len([]rune(s)) — same, but with allocation
 
---- ascii vs utf-8
-- 128 characters (1 byte); 1-4 bytes
-- supports only its characters; supports most characters 
+-- ASCII vs UTF-8
+- ASCII: 0–127, 1 byte = 1 character
+- UTF-8: 1–4 bytes per code point; compatible with ASCII as subset
+- Russian/emoji → multi-byte runes; s[i] mid-rune — broken slice
+
+-- Concatenation / builder
+- s = s + x in a loop — quadratic (new allocations)
+- strings.Builder / bytes.Buffer — amortized
+- strings.Join for slices

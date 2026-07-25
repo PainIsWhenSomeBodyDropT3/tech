@@ -1,4 +1,45 @@
--- Ingress 
-- описывает правила маршрутизации внешнего HTTP/HTTPS-трафика к сервисам внутри кластера
-- Path-based и host-based маршрутизация: перенаправление запросов в зависимости от URL или домена
-- TLS/SSL шифрование
+--- Ingress
+- API-объект: правила маршрутизации HTTP/HTTPS снаружи → Service
+- сам по себе ничего не слушает — нужен Ingress Controller
+
+-- Зачем
+- один entrypoint (LB/IP) на много сервисов
+- host-based и path-based routing
+- TLS termination на edge
+
+-- Правила
+-- host-based
+- api.example.com → api-svc
+- app.example.com → app-svc
+
+-- path-based
+- /api → api-svc
+- / → frontend-svc
+- pathType: Exact | Prefix | ImplementationSpecific
+
+-- TLS
+- secretName с tls.crt / tls.key (тип kubernetes)
+- SNI: один IP — много сертификатов
+- cert-manager часто выпускает cert автоматически
+
+-- Что Ingress НЕ делает
+- не L4 TCP/UDP routing (есть exceptions у некоторых controllers / Gateway API)
+- не заменяет Service внутри кластера
+
+-- Ingress vs Service LoadBalancer
+- LB на каждый Service = дорого / много IP
+- Ingress = один LB + virtual hosts
+
+-- Плюсы
+- централизованный HTTP edge
+- TLS, rewrite, canary (через annotations controller)
+
+-- Минусы
+- поведение annotations vendor-specific (nginx ≠ traefik)
+- сложные L7 фичи → vendor lock на controller
+
+-- Настройка
+- Ingress resource + IngressClassName
+- TLS secret или cert-manager Certificate
+- backend: Service name + port
+- см. также ingress_controller

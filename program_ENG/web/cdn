@@ -1,24 +1,28 @@
---- CDN - content delivery network
-- set of servers located in different geographical points
+--- CDN — Content Delivery Network
+- geographically distributed edge servers caching/proxying content closer to the user
+- goal: latency, origin offload, partial protection
 
--- pros
-- caching
-- latency reduction
-- load distribution between CDN nodes (improves performance)
-- DDoS protection
+-- Why
+- static (JS/CSS/img/video) with low RTT
+- reduce load on origin
+- absorb some spikes / primitive DDoS shield from the CDN provider
+- TLS termination at the edge (often)
 
--- cons
-- cache invalidation
-- additional component in architecture
+-- Models
+-- Pull (origin fetch)
+- client → edge; cache miss → origin → cache → client
+- convenient for relatively dynamic / not pre-uploaded content
+- risk: stampede on origin on miss; need negative caching / request collapsing
 
---- CDN models
+-- Push (preload)
+- content is uploaded to the CDN in advance (API/upload)
+- classic for static releases / large media
+- version control is yours; no "surprise" cold miss (if rolled out)
 
--- pull 
-- for dynamic content
-- client requests resource from CDN
-- CDN redirects request to server
-- caches response
+-- What gets cached
+- Cache-Control / CDN-specific headers (s-maxage, stale-while-revalidate)
+- cache key: URL + sometimes Vary (Accept-Encoding, Cookie — carefully)
+- HTML often short TTL or bypass; assets — long TTL + fingerprint in the name
 
--- push 
-- for static content
-- need to upload this static content to CDN in advance
+-- Practice / setup
+- Cloudflare/Fastly/CloudFront — choose by DNS/WAF/pricing

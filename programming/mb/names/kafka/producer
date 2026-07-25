@@ -1,5 +1,38 @@
---- Producer strategies (все ожидания подтверждений - асинхронные)
-- acks=0: Отправить сообщение без ожидания подтверждения. Это обеспечивает максимальную скорость, но без гарантии доставки.
-- acks=1: Отправить сообщение и получить подтверждение от лидера партиции. Обеспечивает баланс между скоростью и надежностью.
-- acks=all: Отправить сообщение и получить подтверждение от лидера и всех слейвов. Гарантирует наибольшую надежность доставки.
+--- Kafka Producer
+- клиент, который публикует records в topics/partitions
+- асинхронный pipeline: serialize → partition → batch → send → ack
 
+-- Зачем настройки producer
+- trade-off: throughput vs latency vs durability
+- неправильные acks/retries = silent data loss или дубликаты
+
+-- Путь записи
+1. serialize key/value
+2. partitioner выбирает partition (key hash / sticky)
+3. RecordAccumulator копит batch
+4. NetworkThread шлёт ProduceRequest лидеру partition
+5. ждёт ack по политике acks
+
+-- acks (подтверждения)
+-- acks=0
+- fire-and-forget; max speed; no delivery guarantee
+
+-- acks=1
+- leader записал в local log → ok
+- crash leader до replicate → возможна потеря
+
+-- acks=all (-1)
+- leader + все ISR подтвердили
+- strongest durability; требует min.insync.replicas
+
+-- Надёжность
+- enable.idempotence=true — dedup на broker (PID + seq)
+- transactional.id — exactly-once across partitions/topics
+- retries + delivery.timeout.ms — сколько пытаться до fail
+
+-- Настройка (prod)
+- acks=all, enable.idempotence=true
+- linger.ms + batch.size под нагрузку
+- compression.type=lz4/zstd
+- delivery.timeout.ms согласован с retries
+- мониторить record-error-rate, request-latency, buffer-exhausted

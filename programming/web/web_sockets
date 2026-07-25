@@ -1,10 +1,35 @@
--- WebSockets 
-- протокол, работающий поверх TCP
-- Изначально клиент (чаще всего браузер) посылает HTTP-запрос с заголовками Upgrade: websocket и Connection: Upgrade.
-Сервер, если умеет работать по WebSocket, отвечает статусом 101 Switching Protocols
-- для передачи данных с минимальной задержкой
-- постоянное соединение(тк работает поверх TCP)
-- можно передавать любые данные любого формата
-- данные передаются в виде frame(кадров), если что, то данные разбиваются на несколько кадров
-и последний кадр помечается флагом FIN=1, кол-во кадров можно узнать из заголовка
-- плохо масштабируется
+--- WebSocket
+- полнодуплексный канал поверх TCP после HTTP Upgrade
+- постоянное соединение: server может push без нового HTTP request
+
+-- Handshake
+- клиент: HTTP GET + Upgrade: websocket, Connection: Upgrade, Sec-WebSocket-Key
+- сервер: 101 Switching Protocols + Sec-WebSocket-Accept
+- дальше — бинарный framing, не HTTP request/response
+
+-- Framing
+- данные режутся на frames
+- opcode: text / binary / ping / pong / close
+- FIN=1 — последний fragment сообщения
+- masking на клиент→сервер (спека)
+
+-- Зачем
+- чаты, live UI, online presence, collaborative editors
+- ниже overhead, чем новый HTTP на каждое мелкое сообщение
+
+-- Ограничения
+- stateful connections → сложнее scale (sticky / pubsub bus)
+- прокси/LB должны поддерживать Upgrade + long-lived
+- нет авто-reconnect в протоколе — делает клиент
+- backpressure: медленный consumer забивает buffers
+
+-- vs HTTP polling / SSE
+- WS: двусторонний
+- SSE: server→client поверх HTTP
+- polling: проще ops, выше latency/traffic
+
+-- Масштабирование
+- Redis/NATS pubsub между node'ами
+- connection limit per instance
+- heartbeat / idle timeout согласовать с LB
+

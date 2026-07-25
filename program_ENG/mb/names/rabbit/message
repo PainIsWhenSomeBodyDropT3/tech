@@ -1,12 +1,26 @@
---- Message
-- body - body where any info is stored, body validation is done on consumer side
--- properties
-- any additional data that is important for processing this message by rabbit
-- message.id
-- content type (json, avro, protobuf)
-- delivery mode (durable, not durable)
-- priority
-- expiration
-- exchange type
-- timestamp
-- headers - any additional info that is important for consumer
+--- RabbitMQ Message
+- delivery unit: body + properties (+ headers)
+- broker doesn't validate body schema — contract is on the app side
+
+-- Why know the structure
+- properties: persistence, TTL, priority, reply
+- headers: routing/metadata; message_id → idempotency/tracing
+
+-- Body
+- payload bytes (JSON/Avro/protobuf); giants → claim-check
+- validation on consumer
+
+-- Properties (main)
+- delivery_mode: 1 non-persistent / 2 persistent
+- content_type, message_id, correlation_id, reply_to
+- expiration (per-message TTL), priority (needs priority queue)
+- timestamp / app_id — audit
+
+-- Headers
+- arbitrary key-value; x-* reserved (x-death on DLX)
+- schema_version, traceparent, tenant
+
+-- Practice
+- persistent + durable queue for business events
+- message_id = idempotency key; schema_version in headers
+- DLX policy; large payload → object storage + link

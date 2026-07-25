@@ -1,0 +1,47 @@
+--- Kafka Replication
+- each partition is replicated to N brokers (replication factor = RF)
+- one leader + (RF-1) followers per partition
+
+-- Leader / Follower
+-- Leader
+- accepts writes from producer
+- serves reads to consumer (by default)
+- one leader per partition
+
+-- Follower (replica)
+- pulls data from leader (replicate)
+- does not accept write/read from clients (except preferred leader election)
+- on leader failure — one follower becomes leader
+
+-- ISR (In-Sync Replicas)
+- replicas that don't lag the leader more than replica.lag.time.max.ms
+- only ISR members can become leader (if unclean.leader.election.enable=false)
+- min.insync.replicas — minimum ISR for acks=all write
+
+-- replication factor
+- RF=3 — industry default for prod
+- RF=1 — dev only, broker loss = data loss
+- RF > brokers count — impossible
+
+-- Producer acks / durability
+-- acks=0
+- fire and forget, no guarantee
+
+-- acks=1
+- leader wrote → ok; follower may not have caught up → loss if leader crashes before replicate
+
+-- acks=all (-1)
+- leader + all ISR confirmed → strongest durability
+- fail if ISR < min.insync.replicas
+
+-- What on broker failure
+- partitions where broker was leader → controller elects new leader from ISR
+- partitions where follower → other replicas continue, under-replicated until recovery
+- broker returns → catch-up replicate → back in ISR
+- if all ISR lost + unclean election — data loss risk
+
+-- Setup (prod checklist)
+- RF=3, min.insync.replicas=2, acks=all
+- unclean.leader.election.enable=false
+- monitor under-replicated partitions, offline replicas
+- replica.fetch.max.bytes, num.replica.fetchers tuning

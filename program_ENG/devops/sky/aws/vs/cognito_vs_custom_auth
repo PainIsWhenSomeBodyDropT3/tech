@@ -1,0 +1,57 @@
+--- Cognito vs custom auth + user service
+- Cognito User Pool — managed identity/auth (signup, login, MFA, JWT)
+- custom auth + user service — your own user DB + your own endpoints (login/register/refresh)
+
+-- What lives where
+-- Cognito
+- user directory inside User Pool (you don't create a SQL table for passwords)
+- JWT (id/access/refresh) issued by Cognito
+- business profile usually still in your own DB by `sub`
+
+-- Custom auth + user service
+- users table (email, password_hash, roles…) — yours
+- you own: hashing (argon2/bcrypt), sessions/JWT, reset password, MFA, rate limit
+- user service = profile CRUD + sometimes auth in one service
+
+-- Comparison by axes
+-- Time-to-market / ops
+- Cognito: fast, no own auth infra, AWS patches
+- Custom: long to write and maintain (security forever)
+
+-- Flexibility
+- Cognito: custom attributes limited; flows via Lambda triggers — awkward
+- Custom: any UX, any fields, any protocols
+
+-- Security
+- Cognito: MFA, SRP, lockout patterns out of the box (if configured)
+- Custom: easy to mess up (timing attacks, reset tokens, refresh rotation)
+
+-- Cost
+- Cognito: MAU pricing — cheap at start, calculate at large MAU
+- Custom: compute + DB + your time; «free» only until incidents
+
+-- Vendor lock-in
+- Cognito: stronger (migrating hashes/users — painful)
+- Custom: portable, but you carry compliance
+
+-- When Cognito
+- standard B2C/B2B login, little auth customization
+- need federation (Google/SAML) without reinventing
+- team doesn't want to own crypto/session edge-cases
+
+-- When custom
+- strict requirements for auth UX/flows missing in Cognito
+- multi-cloud / on-prem without AWS
+- already have a mature user service and security expertise
+
+-- Hybrid (common)
+- Cognito = identity + tokens
+- your user/profile service = domain data, app RBAC
+- link: JWT `sub` → row in app DB
+- Post-confirmation Lambda creates profile on signup
+
+-- Pitfalls
+- «everything in Cognito custom attributes» — hit schema limits
+- custom JWT without refresh rotation / blacklist — holes
+- duplicating source of truth (Cognito email ≠ app_users.email) without sync
+- confusing User Pool (app users) and Identity Pool (AWS credentials)

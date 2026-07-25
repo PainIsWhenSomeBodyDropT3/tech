@@ -1,8 +1,28 @@
---- Topic
-- как бд для Message
-- настроить можно размеры топиков и общий размер всех топиков
--- Виды
-- компактными(хранят только ласт сообщение)
-- лог(хранят все сообщения в порядке их поступления)
-- реплика-топик(хранят копии сообщений)
+--- Kafka Topic
+- именованный поток сообщений; логическая «таблица» для records
+- физически = набор partitions (ordered logs) на брокерах
 
+-- Зачем topic
+- изоляция потоков (orders vs payments)
+- единица ACL, retention, replication config
+- consumer groups читают независимо (pub/sub log)
+
+-- Структура
+- topic → N partitions; каждая = append-only log + offset
+- RF копий на разных brokers; leader обслуживает R/W
+
+-- cleanup.policy
+-- delete — retention.ms/bytes (классический event log)
+-- compact — последнее value per key + tombstones
+-- compact+delete — оба вместе
+
+-- Конфиги topic-level
+- num.partitions — parallelism (уменьшать почти нельзя)
+- replication.factor, min.insync.replicas
+- retention.ms/bytes, max.message.bytes
+
+-- Настройка
+- naming: domain.entity.event
+- prod: RF=3, min.insync.replicas=2
+- partitions ≈ целевой parallelism consumers
+- мониторить UnderReplicatedPartitions, disk, rates

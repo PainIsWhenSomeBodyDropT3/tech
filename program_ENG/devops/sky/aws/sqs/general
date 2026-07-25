@@ -1,13 +1,47 @@
---- SQS simple queue service
+--- Amazon SQS (Simple Queue Service)
+- managed queue in AWS: decouple producer/consumer
+- load buffer, async, retry via visibility + DLQ
 
--- pros
-- autoscaling
-- integration with aws services
-- has exactly once delivery guarantee 
-- has message order guarantee
-- encryption support
+-- Why
+- smooth spikes; reliable delivery without your own broker
+- glue Lambda/ECS/EC2/Step Functions
 
--- cons
-- max message size 256 kb
-- no message validation schema
-- no consumer group (so 1 message can be processed by multiple consumers, if not deleted after processing)
+-- Queue types
+-- Standard
+- high throughput; at-least-once; order best-effort; duplicates possible
+
+-- FIFO
+- order per MessageGroupId; exactly-once within dedup
+- lower TPS (batch / high-throughput mode help)
+
+-- Key settings
+- Retention: 1 min … 14 days (default 4 days)
+- Visibility Timeout: 0 … 12 hours
+- Redrive → DLQ after maxReceiveCount
+- Delay; SSE (SQS-managed / KMS)
+
+-- Integrations
+- Lambda event source, SNS→SQS, EventBridge Pipes
+- IAM on queue ARN; CloudWatch: messages*, AgeOfOldest
+
+
+-- Pros
+- fully managed, autoscaling, IAM/encryption
+- FIFO when you need order/dedup
+- simpler ops than self-hosted broker for simple cases
+
+-- Cons
+- 256 KB; no schema; no real consumer groups
+- "exactly-once" only in AWS FIFO sense, not magic for the whole system
+
+-- Pitfalls
+- Standard + promising exactly-once — a lie
+- DLQ without alert = silent dumpster
+- short visibility → duplicate storm
+- retention expired → data gone
+- confuse with Kafka (no long retention replay as primary model)
+
+-- Setup
+- queue (+ FIFO?) + DLQ; IAM least privilege
+- long polling + SSE; alarms DLQ>0 and AgeOfOldest>SLA
+- fix payload contract + idempotency key

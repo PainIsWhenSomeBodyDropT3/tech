@@ -1,16 +1,32 @@
---- Route 53
-- thing that manages domain names
+--- Amazon Route 53
+- managed AWS DNS: domains, hosted zones, records, health checks, routing
+- answers DNS queries (this is not an HTTP proxy / LB)
 
--- Domain record contains
-- domain name
-- ip address
-- ttl
-- record type A(ipv4) or AAAA(ipv6)
-- CNAME - maps one name to another
-- Zone - server that stores information about top-level domains and how to reach them
+-- Why
+- delegate a domain and point where traffic goes
+- failover / latency / geo / weighted between endpoints
+- health checks → remove unhealthy from DNS answers
 
--- Routing policy
-- simple
-- weight - possible to use as load balance
-- latency - depending on selected region
-- geo
+-- Hosted zone
+- container of records for a domain (public or private VPC)
+- NS/SOA — delegation to Route 53 NS
+- private zone: DNS inside VPC
+
+-- Record
+- name, type, value(s), TTL
+- low TTL = faster failover, more DNS queries
+
+-- Types (common)
+- A / AAAA — name → IPv4 / IPv6
+- CNAME — name → name (can't be on apex in classic DNS)
+- Alias (Route 53) — to ALB/CloudFront/S3/other record, including apex
+- MX, TXT, NS, SRV — mail, verification, delegation
+
+-- Routing policies
+- Simple; Weighted (canary); Latency; Geo / Geoproximity
+- Failover (primary/secondary + health check)
+- Multivalue answer — several IPs with checks (not a full LB)
+
+-- Health checks
+- HTTP/HTTPS/TCP or CloudWatch-based
+- DNS failover is slower than LB: depends on TTL and resolver caches

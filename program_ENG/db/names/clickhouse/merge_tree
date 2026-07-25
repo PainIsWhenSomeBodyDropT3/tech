@@ -1,22 +1,52 @@
--- MergeTree
-- family of engines for data processing in ClickHouse
+--- MergeTree — ClickHouse engine family
+- main engine for analytics: huge INSERT, columnar storage, background merge
+- almost no OLTP transactions / row-level locks; optimized for append + batch
 
--- allows processing very large data inserts
-- no redundant checks on indexes and constraints
-- no or almost no transactional model
-- large data portions are split into several threads where data compression occurs
-- each processed portion forms a part that database works with directly
+-- Why
+- ingest millions of rows/sec in batches
+- fast aggregations on columns with compression
+- partitioning + primary key = sparse index (not B-tree like in PG)
+
+-- How writes work
+- INSERT → data split into chunks → compression in streams → new part (directory on disk)
+- no redundant FK/uniqueness checks per row (uniqueness — via Replacing/Collapsing etc.)
+- weak transactional model: atomicity at part/insert-block level, not row-update
 
 -- Part
-- with each insert new part directory with files is created
-- background process can merge several parts into one
-- parts themselves contain info on indexes, columns, rows, checksums
+- on each INSERT (or chunk) a part is created: columns, indexes, checksums, min/max
+- background merge glues small parts → fewer files, better compression
+- too many small parts = "too many parts" → degradation (tiny inserts are evil)
 
---- compression algorithms
--- dictionary
-- Source data: ["Paris", "London", "Paris", "Berlin", "London"]
-- Dictionary: {"Paris" = 0, "London" = 1, "Berlin" = 2}
-- Main sequence: [0, 1, 0, 2, 1]
--- Run-length encoding
-- Source sequence: AAABBBAAA
-- Encoded (RLE): (A, 3), (B, 3), (A, 3)
+-- Primary key / ORDER BY
+- defines data sort order in part and sparse primary index
+- good: frequent filter columns at start of ORDER BY
+- bad: high-cardinality UUID first in key
+
+-- Compression (typical)
+-- Dictionary encoding
+- repeated strings → dictionary {Paris:0, London:1} + indexes [0,1,0,…]
+-- Run-length (RLE)
+- AAABBBAAA → (A,3)(B,3)(A,3) — great on sorted low-cardinality
+
+-- Family
+- MergeTree — base
+- ReplacingMergeTree — dedup by versions (not instant!)
+- Summing / Aggregating — pre-agg on merge
+- Collapsing / VersionedCollapsing — "deletes" via sign
+- ReplicatedMergeTree — ZooKeeper/Keeper for replicas
+
+-- Pros
+- insane scan/agg throughput
+- cheap storage via columns + compression
+- partitions easily DROP old data
+
+-- Cons
+- UPDATE/DELETE expensive (mutations)
+- tiny inserts → parts explosion
+- "uniqueness" eventual with Replacing — not like UNIQUE in PG
+
+-- Pitfalls
+- INSERT one row at a time from the app
+- expecting instant dedup after ReplacingMergeTree
+- wrong ORDER BY → full scan instead of index
+- forgetting PARTITION BY date → can't cheaply clean history

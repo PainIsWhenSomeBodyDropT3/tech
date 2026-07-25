@@ -1,3 +1,22 @@
--- imperative language vs declarative language
-- C, Go, Java; SQL, HTML, CSS
-- description of sequence of actions; description of desired result
+--- Imperative vs Declarative
+- two styles of telling the computer "what to do"
+
+-- Imperative
+- describe the SEQUENCE of steps (how)
+- language/style examples: C, Go, Java (typical code), bash scripts
+- flow control: loops, if, variable mutations
+- easy to reason about step-by-step algorithm
+- easy to drown accidentally in detail / side effects
+
+-- Declarative
+- describe the DESIRED RESULT (what), engine decides how
+- examples: SQL, HTML, CSS, Terraform, Kubernetes YAML, regex
+- less "how to walk" boilerplate
+- harder to debug when engine does non-obvious things
+
+-- Same-task examples
+-- Imperative
+- for rows: if cond: append — manual list filtering
+
+-- Declarative
+- SELECT ... WHERE cond — DB engine picks the plan

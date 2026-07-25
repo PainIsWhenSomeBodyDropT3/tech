@@ -1,0 +1,57 @@
+--- Cognito vs custom auth + user service
+- Cognito User Pool — managed identity/auth (signup, login, MFA, JWT)
+- custom auth + user service — своя БД пользователей + свои endpoints (login/register/refresh)
+
+-- Что где лежит
+-- Cognito
+- каталог юзеров внутри User Pool (ты не создаёшь SQL-таблицу для паролей)
+- JWT (id/access/refresh) выдаёт Cognito
+- бизнес-профиль обычно всё равно в своей БД по `sub`
+
+-- Custom auth + user service
+- таблица users (email, password_hash, roles…) — твоя
+- сам: hashing (argon2/bcrypt), sessions/JWT, reset password, MFA, rate limit
+- user service = CRUD профиля + иногда auth в одном сервисе
+
+-- Сравнение по осям
+-- Time-to-market / ops
+- Cognito: быстро, без своей auth-инфры, AWS patches
+- Custom: долго писать и сопровождать (security forever)
+
+-- Гибкость
+- Cognito: custom attributes ограничены; flows через Lambda triggers — криво
+- Custom: любой UX, любые поля, любые протоколы
+
+-- Security
+- Cognito: MFA, SRP, lockout patterns из коробки (если настроил)
+- Custom: легко накосячить (timing attacks, reset tokens, refresh rotation)
+
+-- Cost
+- Cognito: MAU pricing — дёшево на старте, на больших MAU считать
+- Custom: compute + DB + твоё время; «бесплатно» только пока нет инцидентов
+
+-- Vendor lock-in
+- Cognito: сильнее (миграция хешей/юзеров — боль)
+- Custom: portable, но сам тащишь compliance
+
+-- Когда Cognito
+- стандартный B2C/B2B login, мало кастома auth
+- нужен federation (Google/SAML) без велосипеда
+- команда не хочет владеть crypto/session edge-cases
+
+-- Когда custom
+- жёсткие требования к auth UX/flows, которых нет в Cognito
+- multi-cloud / on-prem без AWS
+- уже есть зрелый user service и security expertise
+
+-- Гибрид (частый)
+- Cognito = identity + tokens
+- свой user/profile service = domain данные, RBAC приложения
+- связка: JWT `sub` → строка в app DB
+- Post-confirmation Lambda создаёт профиль при signup
+
+-- Подводные камни
+- «всё в Cognito custom attributes» — упрёшься в лимиты schema
+- custom JWT без ротации refresh / blacklist — дыры
+- дублировать источник правды (Cognito email ≠ app_users.email) без sync
+- путать User Pool (юзеры приложения) и Identity Pool (AWS credentials)

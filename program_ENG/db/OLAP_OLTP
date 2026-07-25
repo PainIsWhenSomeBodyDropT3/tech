@@ -1,29 +1,45 @@
--- OLAP (online analytic processing) - this is about analytics
+--- OLAP vs OLTP
+- two classes of load/systems: analytics (OLAP) vs operational transactions (OLTP)
+- often different DBs, schemas and SLA; ETL/CDC connects the worlds
 
--- examples
-- generally everything related to sales analytics, financing, various indicators
+-- OLAP (Online Analytical Processing)
+- long read-heavy queries: aggregates, scans, multidimensional analysis
+- examples: sales/finance/KPI dashboards, cohort, funnel
+- data often denormalized (star/snowflake), columnar storage
+- freshness may lag (batch ETL) or near-real-time (streaming)
 
--- pros
-- supports multidimensional data analysis
-- created to perform large data selections (because data is denormalized)
+-- Pros OLAP
+- fast heavy SELECT over large volumes
+- convenient cubes / window / rollup
+- column compression → cheaper to store history
 
--- cons
-- lots of space needed to store lots of data
-- update problems (because lots of data, data relevance appears slowly)
-- limited or completely absent transactions
+-- Cons OLAP
+- lots of space for history and denormalization
+- UPDATE of point rows is slow/expensive
+- weak or different transactions; not for real-time checkout
 
--- OLTP (online transaction processing) - this is about transactions
+-- OLTP (Online Transaction Processing)
+- short read/write transactions, low latency, high concurrency
+- examples: bank, booking, inventory, CRM write-path
+- normalization, indexes for point access, ACID
 
--- examples 
-- banking systems
-- booking systems
-- personnel management systems
+-- Pros OLTP
+- integrity, constraints, fast point lookup / small update
+- predictable p99 with proper indexes
+- clear transactional semantics
 
--- pros
-- fast transaction processing
-- ensuring data integrity
-- data normalization
+-- Cons OLTP
+- analytics "head-on" kills prod (full scan on large table)
+- constantly need to tune queries/indexes
+- horizontal scale harder due to transactions and JOIN
 
--- cons
-- troubles providing analytics
-- need to deal with query optimization (constantly optimize them)
+-- Short comparison
+- latency: OLTP ms per op; OLAP seconds per report ok
+- pattern: OLTP many small; OLAP few huge
+- storage: row-oriented vs column-oriented (often)
+- consistency: strong ACID vs eventual/batch ok
+
+-- Practice
+- OLTP: normalization + indexes + short tx
+- OLAP: columns, partitions by date, pre-agg
+- link: CDC (Debezium) / ETL; read replica only for light analytics

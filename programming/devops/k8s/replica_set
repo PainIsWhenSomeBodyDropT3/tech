@@ -1,2 +1,25 @@
--- replica set 
-- гарантирует что определенное кол-во подов всегда работает
+--- ReplicaSet
+- контроллер: держит N одинаковых pod по selector + template
+- если pod умер / нода умерла — создаёт новый до desired replicas
+
+-- Зачем
+- самовосстановление (self-healing) на уровне реплик
+- почти всегда НЕ создаёшь руками — Deployment владеет ReplicaSet
+
+-- Ключевые поля
+- replicas — desired count
+- selector.matchLabels — какие pod принадлежат RS
+- template — pod spec для новых реплик
+- minReadySeconds — сколько pod должен быть Ready до учёта как available
+
+-- Плюсы
+- простой self-heal без Deployment overhead
+- прозрачная модель для понимания controllers
+
+-- Минусы
+- нет rolling update / rollback из коробки
+- нет revision history
+
+-- Настройка (обычно через Deployment)
+- Deployment создаёт RS с hash в имени (nginx-7d9c8f)
+- revisionHistoryLimit → сколько старых RS хранить для rollback

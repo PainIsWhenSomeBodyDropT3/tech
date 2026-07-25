@@ -1,24 +1,36 @@
--- cooperative and preemptive tasks 
-- cooperative - yield themselves, was in early Go versions, goroutines yielded to each other
-therefore idle states could occur
-- preemptive - someone asks to yield - now go scheduler is responsible for this
+--- Go scheduler (GMP)
+- schedules goroutines onto OS threads; user-space scheduling
+- earlier more cooperative; now preemptive — long loop doesn't hold P forever
 
--- go scheduler (GS)
-- GMP model
-- G (goroutine), M (machine - OS thread on which G is executed), P (process - passes G for execution to M)
-- P - regulated by GOMAXPROCS parameter
-- relations P:M = 1:1, G:P = N:1
-- for every P local queue of G
-- global queue for G - from where G tasks are taken for P
-- work stealing - P can steal task (G) from another P if P is idle or if another P is heavily loaded 
-- M can switch between G
+-- Cooperative vs preemptive
+- cooperative: G yields itself (channel, syscall, runtime points) — starvation risk on tight loop
+- preemptive: runtime can interrupt G (async preemption / signals) and give CPU to another
 
---- NetPoller in GS
-- for handling network operations and non-blocking system calls
--- if network call or non-blocking system call happens, then GS puts goroutine in parking state
-- parking - goroutine is removed from ready-to-execute queue and saves its state 
-- unparking - when netpoller notifies GS that data arrived, then GS puts G back to ready-to-execute queue 
+-- GMP model
+- G — goroutine (stack, state)
+- M — OS thread (machine), executes G
+- P — logical processor: owns scheduling resources; GOMAXPROCS ≈ number of P
+- P:M ≈ 1:1 in work; G:P = N:1 (many G per one P)
 
---- if blocking system call happens, then 
-- GS blocks G on this M (resulting in thread in pending state)
-- Go runtime creates new M and connects it with previous P (but without that G) 
+-- Queues
+- each P has local run queue
+- global run queue — overflow / balancers
+- work stealing: idle P steals G from another P (usually half)
+- hand-off on blocks
+
+-- Netpoller
+- network and some non-block I/O via netpoller (epoll/kqueue/IOCP)
+- G parks: removed from run queue, waits for readiness
+- event → unpark → G runnable again
+- M doesn't block on every socket Read
+
+-- Blocking syscall
+- M blocks together with G
+- P detaches (handoff) and can take another M
+- runtime creates/wakes M as needed so P doesn't idle
+- after return — G scheduled again
+
+-- Practice
+- CPU-bound: ~GOMAXPROCS workers
+- I/O-bound: can have thousands of G
+- watch trace: runnable time vs block time

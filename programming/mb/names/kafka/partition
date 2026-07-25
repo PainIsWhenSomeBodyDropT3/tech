@@ -1,18 +1,28 @@
---- Partition
-- для параллельной обработки
-- основной элемент для храннения\обработки сообщений
-- гарантирует порядок сообщений(в рамках ТОЛЬКО одной партиции)
-- есть master и slave partition
+--- Kafka Partition
+- упорядоченный append-only лог внутри topic; единица параллелизма и хранения
+- порядок сообщений гарантирован только внутри одной partition
+- offset монотонен в рамках partition
 
---- master partiton
-- сюда producer записывает, а comsumer читает
-- в идеале один на брокер
-- если брокер 1 и 4 партиции, то все партиции - мастер
+-- Зачем
+- scale produce/consume: N partitions → до N active consumers в группе
+- локальность ключа: same key → same partition → порядок per key
 
---- slave partition
-- для создания реплик master partition
-- для отказоустойчивости(заменит мастера если тот упадет))
+-- Leader / followers (replicas)
+-- leader
+- единственная копия, принимающая produce и fetch от consumers (обычно)
+- в идеале leaders размазаны по брокерам
+- 1 брокер и 4 partitions → все 4 leaders на нём (нет HA)
 
---- Виды
-- фиксированный\динамический размер
-- time-based - существует определенное время 
+-- followers (ISR)
+- реплики leader для отказоустойчивости
+- при падении leader → новый из ISR (если RF и min.insync позволяют)
+- не путать «slave» с read-replica для consumers в классическом смысле
+
+-- Размер / retention
+- retention по времени/байтам (delete) или compaction по key
+- «фиксированный» vs рост лога до cleanup; time-based сегменты на диске
+- partitions не уменьшают просто так (данные/порядок/потребители)
+
+-- Настройка / практика
+- partitions ≈ целевой parallelism consumer group (с запасом)
+- RF=3, min.insync.replicas=2 типичный prod baseline

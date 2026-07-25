@@ -1,5 +1,33 @@
--- Starving
-- когда поток долго не получает ресурс, с которым он должен работать в виду того, что
-у него малый приоритет или его постоянно пропускают в очереди на выполнение
-- елси по умному то поток почему то определенное время не получается квант времени от процессора чтобы 
-выполнится
+--- Starvation (голодание)
+- поток/процесс долго (или бесконечно) не получает ресурс / CPU quantum
+- система жива, другие работают — жертва «голодает»
+
+-- Причины
+- низкий priority + всегда есть high-priority работа
+- unfair lock: один поток постоянно выигрывает acquire
+- writer starvation при RW-lock (readers never stop)
+- scheduling policy без aging
+
+-- vs Deadlock / Livelock
+-- Deadlock
+- все ждут друг друга → progress = 0 для группы
+
+-- Livelock
+- все «активны», но уступают ресурс → progress = 0
+
+-- Starvation
+- progress есть у системы, нет у конкретного участника
+- может быть временным или постоянным
+
+-- Aging
+- priority повышается со временем ожидания
+- классический антидот к priority starvation
+
+-- Когда встречается на практике
+- thread pool: длинные tasks блокируют short
+- DB: long transactions держат locks
+- network: low-priority traffic никогда не шлётся
+
+-- Как детектить
+- метрики: wait time, queue age, lock hold time
+- «task never completes» при load, но CPU не 100% idle

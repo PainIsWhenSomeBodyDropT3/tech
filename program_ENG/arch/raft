@@ -1,27 +1,46 @@
--- Raft
-- for ensuring distributed system consistency
+--- Raft
+- consensus algorithm for consistency of a replicated log in distributed systems
+- goal: one replicated state machine; majority (quorum) decides
+- used in etcd, Consul, quorum queues Rabbit, NATS JetStream, etc.
 
---- Components
--- Leader 
-- only one at current moment
-- processes all writes and also distributes them to Followers
+-- Roles
+-- Leader
+- one per term; accepts client writes
+- replicates log entries to Followers; commit after majority
 
 -- Follower
-- follows leader and accepts commands from it
+- passive: accepts AppendEntries / votes
+- if it "doesn't hear" leader (election timeout) → Candidate
 
 -- Candidate
-- this is Follower who doesn't hear leader for certain time and starts election process
+- starts election: RequestVote, term++
+- wins with majority of votes → becomes Leader
 
---- Election process itself
-- don't hear leader, become candidate
-- each node can vote only once per round
-- candidate requests votes from other nodes (followers and leader)
-- there can be several candidates
-- candidate who gets more votes wins
-- if two or more candidates have same number of votes per round, new voting round begins
+-- Elections
+- one vote per node per term; vote only if log is "not behind" (up-to-date check)
+- multiple candidates → split vote → new round (randomized timeouts)
+- leader heartbeat resets election timer on followers
 
--- Split brain 
-- problem for raft, because due to network failures it may happen that
-entire distributed system splits into 2 subnets and each subnet will have its own leader, until
-system returns to normal. And when system returns to normal, there will be conflicts of new leaders
-and only one will be chosen from them 
+-- Log replication
+- client → leader → append local → replicate → commit index
+- followers apply committed entries to state machine
+- log matching: divergences fixed by overwrite from divergence point
+
+-- Split brain
+- network splits: minority leader won't get majority → won't commit
+- after healing, one leader with newer term wins; old entries without quorum are discarded
+- Raft doesn't "magically merge" conflicting committed data — quorum protects from dual-write commit
+
+-- Pros
+- clearer than Paxos for engineers; strong consistency with majority
+- leader simplifies client write protocol
+
+-- Cons
+- writes bottleneck on leader (hotspot); latency RTT to majority
+- with frequent partitions — availability suffers (CAP: CP bias)
+- wrong cluster size (even N) → weak quorum design
+
+-- Setup / practice
+- odd number of voting members (3/5); separate learners if needed
+- monitor term changes, commit lag, leader elections
+- stable network/disk matters more than "one more replica for show"

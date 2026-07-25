@@ -1,6 +1,36 @@
--- Session 
-- server-side resource, due to this servers are not stateless
-- used to reduce amount of data sent from client to server
-- better to use sticky session (binding to specific service) if application scales,
-but there may be problem that load on services is now poorly distributed =)
-- as option, necessary info can be stored in jwt-token - as session alternative 
+--- Session
+- server-side state of a dialog with the client (session id → data)
+- server is no longer purely stateless: holds a session store
+
+-- Why
+- do not send credentials/profile on every request in full
+- convenient server-side cart / login / CSRF token binding
+- control of invalidation (logout all devices)
+
+-- How it works (typically)
+- login → server creates session → Set-Cookie: session_id
+- each request: cookie → lookup store → user context
+- TTL / sliding expiration / absolute timeout
+
+-- Sticky session
+- LB pins the client to one instance
+- plus: local in-memory sessions work
+- minus: bad balance, pain on rolling deploy / crash node
+
+-- Alternatives
+-- JWT / signed token
+- state on the client (or opaque id + server)
+- horizontal scaling is easier
+- revoke is harder (need blocklist / short TTL)
+
+-- External session store
+- Redis / DB — shared across instances
+- sticky not required
+
+-- Security
+- HttpOnly + Secure + SameSite cookie
+- rotate session id after login (fix fixation)
+- do not put secrets in a client-visible token without need
+
+-- Pitfalls
+- in-memory sessions + multi-instance = "random logouts"

@@ -1,7 +1,29 @@
--- Posix 
-- мин. набор системных вызовов, который должен поддерживать Unix OS
-- системный вызов - механизм для взаимодействия пользовательского приложения с ядром ОС
-к примеру запросить ресурс, создать процесс, создать поток, создать файл, прочитать файл
-- также для взаимодействия с ядром используются програмные и аппаратные прерывания
-- прерывания - действие, со стороны программы или аппаратуры,которое требует внимание ядра
+--- POSIX
+- Portable Operating System Interface — стандарт API для Unix-like OS
+- «минимум системных вызовов / библиотек», чтобы код переносился
+- Linux, macOS, *BSD — в основном POSIX-compatible (с оговорками)
 
+-- Зачем
+- один код на fork/exec, pipes, signals, pthread — на разных OS
+- контракт: поведение описано стандартом, не vendor docs
+
+-- System call
+- переход user space → kernel: создать процесс, файл, сокет, mmap…
+- дорого относительно обычного call (context switch / trap)
+
+-- Типичные POSIX области
+- process: fork, exec, wait, exit, getpid
+- files: open, read, write, close, lseek, stat
+- IPC: pipe, fifo, shm, sem, mq (часть optional)
+- threads: pthread_* (POSIX Threads)
+- signals: kill, sigaction, sigprocmask
+
+-- Interrupts vs syscalls
+-- Hardware interrupt
+- устройство сигналит CPU → kernel handler
+
+-- Software interrupt / trap
+- программа сама вызывает kernel (syscall)
+
+-- Signal
+- async уведомление процессу (SIGINT, SIGTERM, SIGCHLD…)

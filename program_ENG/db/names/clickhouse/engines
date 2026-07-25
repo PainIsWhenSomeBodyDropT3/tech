@@ -1,13 +1,47 @@
---- Engines
-- ClickHouse database engines
-- determine how data is physically stored and processed
+--- Engines (ClickHouse)
+- table engine = how data is stored, merged, replicated
+- engine choice defines durability, speed, use-case
+- main prod choice: MergeTree family
 
---- Types
--- MergeTree 
-- data is stored as parts with ability to merge data and indexing by sort key
--- Log
-- data is written row by row to file without sorting and indexes
+-- Why
+- one SQL interface, different physical models
+- debug "why slow / no replication" = start with engine
+
+-- MergeTree family (core)
+- parts on disk, background merges
+- PARTITION BY, ORDER BY, PRIMARY KEY (sparse index), TTL
+- variants: Replacing / Summing / Aggregating / Collapsing / VersionedCollapsing
+- Replicated* + Keeper — HA replication
+
+-- Log family
+- TinyLog / StripeLog / Log
+- simple files without heavy indexes/merges
+- small tables, temporary data, not for large prod analytics
+
 -- Memory
-- stores data in RAM
--- External
-- allows reading\writing data to external sources (kafka, S3, from url, HDFS)
+- data only in RAM
+- fast but volatile; size limits
+- cache/tests/ephemeral aggregates
+
+-- Special / Integration
+-- Distributed
+- proxy table: shards INSERT/SELECT across cluster
+- does not store data itself (or not as primary store)
+
+-- Buffer
+- RAM buffer before flush to target table
+- smooths small inserts (careful with loss on crash)
+
+-- Kafka / RabbitMQ / S3 / HDFS / MySQL / PostgreSQL / JDBC
+- read/write external systems as tables
+- ETL and streaming ingest
+
+-- Dictionary
+- in-memory key-value for JOIN/enrichment (often with external source)
+
+-- When which
+-- MergeTree / ReplicatedMergeTree — default prod
+-- Log — small dictionaries / throwaway
+-- Memory — ephemeral
+-- Kafka engine — ingest pipeline
+-- Distributed — over shards

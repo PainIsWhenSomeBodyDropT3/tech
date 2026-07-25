@@ -1,12 +1,31 @@
---- Application layer
+--- Application layer (OSI L7)
+- interface for applications: "as if lower layers do not exist"
+- data, message semantics, user-facing protocols
 
---- Tasks
-- providing data for applications
-- ensuring compatibility between applications
-- ensuring security 
+-- Tasks
 - data exchange between applications
-- generally - its task is to emulate that previous network layers don't exist at all
+- representing meanings (requests, emails, files…)
+- compatibility of clients/servers of one protocol
+- often auth/encryption at this layer or slightly below (TLS)
 
---- Protocols
-- HTTP(s), FTP, SMTP, SSH, TELNET, DNS
+-- "Emulating network transparency"
+- app sees stream/messages, not ARP/IP routing
+- errors still surface (timeout, reset, DNS fail)
 
+-- L7 protocols (examples)
+- HTTP / HTTPS
+- DNS (often considered application)
+- SMTP / IMAP / POP3
+- FTP / SFTP
+- SSH, Telnet
+- gRPC (HTTP/2), WebSocket (upgrade over HTTP)
+
+-- vs Presentation / Session in OSI
+- OSI separates L5/L6/L7
+- in the TCP/IP stack all of this is usually "application" over transport
+- TLS is often drawn "between" L4 and L7
+
+-- Where the logic lives
+- serialization (JSON, Protobuf) — app concern
+- retries, idempotency keys — app
+- connection pooling — app/library

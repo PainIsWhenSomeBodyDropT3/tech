@@ -1,11 +1,39 @@
---- Процесс
-- программа во время ее исполнения 
+--- Process
+- программа во время исполнения + ресурсы, выделенные OS
+- изоляция: своё адресное пространство (обычно)
 
--- Процессу принадлежит
-- адресное пространство
-- сегмент кода - содержит исполняемый код(чаще на языке ассемблера)
-- сегмент данных - содержит инициализированные\неинициализированные глобальные переменные и константы
-- стек - содержит адреса возврата, аргументы функций, локальные переменные
-- куча - динамически выделяемая память
-- дескрипторы
-- состояние, приоритет, идентификатор, родитель, время исполнения
+-- Что принадлежит процессу
+-- Address space
+- code (text) — исполняемый код
+- data — global/static (initialized + BSS)
+- heap — dynamic alloc (malloc/new)
+- stack — frames: locals, args, return addr
+- memory-mapped regions (libs, mmap files)
+
+-- Kernel metadata (PCB / task_struct)
+- PID, PPID, state, priority, credentials
+- open file descriptors / handles
+- CPU accounting, signals pending
+- cwd, env, resource limits (ulimit)
+
+-- Lifecycle
+- create: fork/clone / CreateProcess
+- ready → running → blocked (I/O, wait)
+- exit / kill → zombie until parent wait → reaped
+
+-- Isolation
+- один процесс не пишет в память другого (без IPC/shared mem)
+- crash процесса ≠ crash всей машины (обычно)
+- security boundary (user, capabilities, namespaces)
+
+-- Process vs Thread
+-- Process
+- heavy: своя память, FD table, дорогой create/switch
+
+-- Thread
+- light: shared address space, свой stack/regs
+- create/switch дешевле
+
+-- IPC между процессами
+- pipes, sockets, shared memory, message queues, files
+- дороже и явнее, чем shared memory threads

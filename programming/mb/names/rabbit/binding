@@ -1,2 +1,22 @@
---- Binding
-- связь между Exchange and Queue
+--- RabbitMQ Binding
+- связь Exchange → Queue (или Exchange → Exchange): правило маршрутизации
+- без binding сообщения в exchange никуда не попадут (кроме default)
+
+-- Зачем binding
+- отделяет publish (exchange + routing key) от consume (queue)
+- одна queue — несколько exchanges/keys; один exchange — много queues
+
+-- Компоненты
+- source exchange; destination queue|exchange
+- routing/binding key (direct/topic) или headers match
+
+-- По типу exchange
+-- direct — exact key match
+-- topic — * (одно слово), # (ноль+ слов)
+-- fanout — все bound queues; key игнорируется
+-- headers — x-match all/any по headers
+
+-- Настройка
+- exchanges/queues/bindings в definitions/Terraform
+- naming: exchange.entity + queue.service.entity
+- alternate-exchange для unroutable; проверить route до prod

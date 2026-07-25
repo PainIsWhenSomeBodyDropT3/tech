@@ -1,3 +1,50 @@
---- Schema
-- для обеспечения совместимости между producer и consumer, помогает структурировать сообщения
-- json,avro,brotobuf
+--- Schema (Kafka)
+- контракт структуры сообщений между producer и consumer
+- без схемы — breaking changes ломают consumers silently
+
+-- Зачем schema
+- validation payload при produce/consume
+- evolution без полного redeploy всех сервисов
+- documentation контракта (topic-value schema)
+
+-- Форматы
+-- JSON
+- human readable, schema optional (JSON Schema)
+- большой payload, нет compact binary
+- loose typing
+
+-- Avro
+- compact binary, schema embedded by id (с registry)
+- strong typing, default values, unions
+- de-facto standard в Kafka ecosystem (Confluent)
+
+-- Protobuf
+- compact, codegen, backward compat via field numbers
+- популярен в gRPC + Kafka combo
+
+-- Avro vs JSON vs Protobuf (кратко)
+- Avro: best для Kafka + schema registry, evolution rules
+- Protobuf: gRPC shops, strict codegen
+- JSON: простота, debug, но хуже evolution и size
+
+-- Compatibility modes
+-- BACKWARD (default)
+- new schema может читать old data
+- можно добавлять fields with defaults, не удалять required
+
+-- FORWARD
+- old consumer читает new data
+- можно удалять fields with defaults
+
+-- FULL
+- backward + forward
+
+-- NONE
+- anything goes — опасно
+
+-- Настройка
+- Schema Registry HA (3 nodes)
+- subject naming: topic-value strategy
+- CI: schema compatibility check before deploy
+- producer: AvroSerializer + registry URL
+- consumer: specific reader vs generic record

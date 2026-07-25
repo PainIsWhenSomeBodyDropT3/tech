@@ -1,5 +1,40 @@
--- deployment 
-- pod lifecycle management
-- through it you can also set number of pod replicas, i.e. basically replica set is created with it
-- pods can be updated as Rolling Update or Recreate
-- revisionHistoryLimit - to not store large history of past updates 
+--- Deployment
+- declarative controller for stateless applications
+- manages ReplicaSets: replicas, rolling update, rollback
+
+-- Why
+- deploy/update app without manual RS
+- zero-downtime rollout (with proper probes)
+- revision history and rollback
+
+-- Strategies
+-- RollingUpdate (default)
+- gradually brings up new RS, drains old
+- maxUnavailable / maxSurge — rollout pace
+
+-- Recreate
+- kills all old → brings up new
+- downtime; needed when you can't run 2 versions at once (schema lock)
+
+-- Key fields
+- replicas, selector, template
+- revisionHistoryLimit — how many old RS to keep
+- progressDeadlineSeconds — progress timeout → ProgressDeadlineExceeded
+- minReadySeconds — pod Ready N sec before counting as available
+- strategy.rollingUpdate.maxSurge / maxUnavailable
+
+-- Pros
+- standard for stateless
+- rollback, pause/resume rollout
+- compatible with HPA (HPA changes replicas)
+
+-- Cons
+- not for stateful with identity/storage (→ StatefulSet)
+- Recreate = downtime
+- complex canary/blue-green — usually on top (Argo, Flagger) or 2 Deployments
+
+-- Setup
+- Deployment + Service + readiness/liveness
+- maxUnavailable: 0, maxSurge: 1 for careful prod
+- revisionHistoryLimit: 5–10
+- probes mandatory for safe RollingUpdate

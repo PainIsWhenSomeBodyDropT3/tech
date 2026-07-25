@@ -1,13 +1,20 @@
--- Upstream 
-- distributes requests between servers in group to avoid overloading one server
-- backup - is used if another server is unavailable
-- weight - the bigger, the more requests will go to this server
+-- Upstream
+- distributes requests across servers in a group to avoid overloading one server
+- backup - used if another server is unavailable
+- weight - the higher, the more requests go to that server
 
 -- Loadbalance methods
-- Round robin
-- least connection
-- hash
-- IP
+- Round robin — in turn (default)
+- least connection — to backend with fewer active conn
+- hash $request_uri — sticky by URI (one URI → one backend)
+- IP hash (ip_hash) — sticky by client IP, session affinity without cookies
+- consistent hash — minimal reshuffle when adding/removing backend (nginx plus / hash module)
+
+-- ip_hash / consistent hash — why
+- stateful sessions without shared session store
+- ip_hash: one IP → one server; IP changed (mobile) → another server
+- consistent hash: better when scaling backend pool, fewer cache misses
+- doesn't help if you need true session — better JWT or Redis session
 
 -- Health check
 upstream backend {
@@ -29,7 +36,7 @@ server {
 }
 
 -- TCP\UDP loadbalance
-- listen - shows which port to listen
+- listen - shows which port to listen on
 stream {
  upstream mysql_read {
  server read1.example.com:3306 weight=5;

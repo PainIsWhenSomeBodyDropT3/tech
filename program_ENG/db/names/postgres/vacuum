@@ -1,24 +1,49 @@
---- Vacuum
-- possible to consider this as garbage collector only for PG
-- truncate operation - directly deletes row and it cannot be rollback and means vacuum won't work with it
-- delete operation - marks row according to MVCC
+--- VACUUM in PostgreSQL
+- "garbage collector" for MVCC: cleans dead row versions (dead tuples) after UPDATE/DELETE
+- without vacuum → table/index bloat, slow seq scan, inflated FSM
 
--- what problems it solves
-- with MVCC old row version that underwent update\delete operation is not deleted from heap table, but 
-only marked as outdated. And they need to be cleaned
-- again, if rows are outdated, there's concept called Visibility Map (VM). On VM marked which table pages
-contain only current data (type 1 marked), and which contain outdated (type 0 marked). And here 
-Vacuum after cleanup can update VM data setting them as 0 or 1
+-- Why (link to MVCC)
+- UPDATE/DELETE don't erase the row immediately: mark invisible for new transactions
+- old versions needed while old snapshots live (long transactions!)
+- TRUNCATE — separate story: quickly "detaches" file, vacuum almost not about it
 
---- Operation modes
--- Regular Vacuum
-- select can still work in parallel, update\delete\insert - possibly will be blocked during cleanup
-- it goes through each page of table heap-file and determines if this row is still needed for any transaction
-- if not needed, marks this block as free and cleans index entries for this block
-- then updates VM state if only current data remains on current page
-- possible to just enable autovacuum
+-- Visibility Map (VM)
+- bitmap: page "all-visible" or not
+- vacuum after cleanup updates VM
+- index-only scan relies on VM — without vacuum IOS degrades
 
--- Full vacuum
-- table is completely blocked and all transactions go sequentially
-- physically cleans space in heap-file, fragments it and rebuilds indexes
-- should be enabled rarely because it's expensive operation
+-- Ordinary VACUUM
+- doesn't block SELECT; concurrent DML possible (short page locks)
+- walks heap: dead tuple needed by nobody? → marks free, cleans index entries
+- updates VM / FSM; space often reused inside file, file not always shrunk by OS
+- autovacuum — background worker, should be on almost always
+
+-- VACUUM FULL
+- AccessExclusiveLock: table unavailable for normal work
+- rewrites table + indexes, returns space to OS
+- expensive: disk, time, locks — not a "daily button"
+
+-- Autovacuum knobs (idea)
+- autovacuum_vacuum_scale_factor / threshold — when to start
+- vacuum_cost_delay — I/O throttling
+- for hot tables — more aggressive per-table settings
+
+-- Pros
+- MVCC health, predictable bloat
+- supports index-only scans via VM
+- autovacuum almost "set and forget" with right knobs
+
+-- Cons
+- FULL — downtime/locks
+- autovacuum may lag on huge churn tables
+- vacuum itself eats I/O/CPU
+
+-- Pitfalls
+- long idle-in-transaction / replication slot → xmin horizon doesn't move → vacuum useless
+- disable autovacuum "for speed" → death in a week
+- VACUUM FULL on schedule instead of tuning autovacuum
+
+-- Practice
+- monitor n_dead_tup, last_autovacuum, bloat, age(datfrozenxid)
+- fix long transactions and slots before spinning FULL
+- pg_repack as less harsh FULL alternative (online-ish)

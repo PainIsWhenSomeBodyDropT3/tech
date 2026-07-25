@@ -1,22 +1,35 @@
---- Rabbit MQ
-- gigachad-minus среди брокеров, по ресам норм хавает
+--- RabbitMQ
+- классический брокер: AMQP, exchanges → bindings → queues → consumers
+- «gigachad-minus»: гибкая маршрутизация, по ресурсам умеренно тяжёлый vs NATS/Kafka
 
---- Rabbit cluster
--- зеркальные очереди(для маленьких и простых кластеров) и кворумные очереди(для больших и сложных кластеров(динамических))
-- высокая доступность, отказоустойчивость, надежность
+-- Модель
+- producer → exchange → binding(routing key/headers) → queue → consumer
+- competing consumers на одной queue = конкурентная обработка задач
 
---- плюсы Rabbit
-- масштабируемость
-- отказоустойчивость
-- гибкая маршрутизация сообщений(возможность отправить сообщение в несколько очередей)
-- может хранить сообщения как в RAM, так и на диске(durable queue + использутеся page cache как кафка)
-- есть гарантия доставки сообщений для consumer, но возможны дубликаты
-- поддержки транзакций, но они больше минус чем плюс из-за производительности - тк нужно синхронное подтвердение каждого шага -
-поэтому лучше просто заменить на механизм подтверждений(но тут нет гарантии атомарности блока данных)
+-- Кластер и HA очередей
+-- mirrored (classic HA) — для простых/маленьких кластеров (устаревающий путь)
+-- quorum queues — для больших/динамических; Raft, реплицированный лог
+- цель: доступность и устойчивость к падению узла; новые важные queues → quorum
 
---- минусы Rabbit
-- неподходит для систем где нужен строгий порядок сообщений(этого можно достичь в rabbit ипользуя одну очередь и 1 consumer
-но оно явно того не стоит)
-- нет схемы валидации для сообщений
-- нет exactly once семантики(нужно делать дедупликацию на стороне consumer + возможно добавить транзакции на очередь)
+-- Плюсы
+- богатая маршрутизация (fanout/topic/direct/headers)
+- durable queues + disk; page cache помогает как у log-брокеров
+- ack/nack/requeue; DLX/TTL/priority — зрелые паттерны
+- at-least-once достижимо; транзакции есть, но обычно хуже publisher confirms
+- зрелая экосистема (клиенты, shovels, federation, management UI)
 
+-- Минусы
+- строгий глобальный порядок «на весь мир» — не сильная сторона
+  (1 queue + 1 consumer даст порядок, но убьёт scale)
+- нет встроенной schema validation как у Kafka SR
+- exactly-once нет: дедуп на consumer (+ осторожно с tx)
+
+-- Когда брать
+- task queues, сложный routing, RPC-ish patterns, классический enterprise AMQP
+- не как primary infinite event log / replay store (для этого Kafka/JetStream)
+
+-- Настройка / практика
+- quorum для важного; durable + persistent messages осознанно
+- publisher confirms; consumer manual ack; DLX для poison
+- prefetch по обработке; мониторить queue depth, unacked, alarms
+- capacity: диски, watermark’и памяти, отдельный диск для quorum если нужно

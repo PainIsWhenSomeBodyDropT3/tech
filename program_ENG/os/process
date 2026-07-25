@@ -1,11 +1,39 @@
 --- Process
-- program during its execution 
+- a program during execution + resources allocated by the OS
+- isolation: its own address space (usually)
 
--- Process owns
-- address space
-- code segment - contains executable code (often in assembly language)
-- data segment - contains initialized\uninitialized global variables and constants
-- stack - contains return addresses, function arguments, local variables
-- heap - dynamically allocated memory
-- descriptors
-- state, priority, identifier, parent, execution time 
+-- What belongs to a process
+-- Address space
+- code (text) — executable code
+- data — global/static (initialized + BSS)
+- heap — dynamic alloc (malloc/new)
+- stack — frames: locals, args, return addr
+- memory-mapped regions (libs, mmap files)
+
+-- Kernel metadata (PCB / task_struct)
+- PID, PPID, state, priority, credentials
+- open file descriptors / handles
+- CPU accounting, signals pending
+- cwd, env, resource limits (ulimit)
+
+-- Lifecycle
+- create: fork/clone / CreateProcess
+- ready → running → blocked (I/O, wait)
+- exit / kill → zombie until parent wait → reaped
+
+-- Isolation
+- one process does not write into another's memory (without IPC/shared mem)
+- process crash ≠ whole machine crash (usually)
+- security boundary (user, capabilities, namespaces)
+
+-- Process vs Thread
+-- Process
+- heavy: own memory, FD table, expensive create/switch
+
+-- Thread
+- light: shared address space, own stack/regs
+- create/switch cheaper
+
+-- IPC between processes
+- pipes, sockets, shared memory, message queues, files
+- more expensive and more explicit than shared-memory threads

@@ -1,11 +1,32 @@
--- go.mod has 
-- go version
-- require - needed module
-- replace - replace only module name
-- exclude - exclude module
+--- go.mod / go.sum
+- module mode: dependencies and versions
+- go.mod — declaration; go.sum — checksums (integrity)
 
--- go.sum 
-(github.com/BurntSushi/freetype-go v0.0.0-20160129220410-b763ddbfe298/go.mod h1:D+QujdIlUNfa0igpNMk6UIvlb6C252URs4yupRUV4lQ=)
-- module name (github.com/BurntSushi/freetype-go)
-- version + module hash (v0.0.0-20160129220410-b763ddbfe298/go.mod)
-- integrity check (h1:D+QujdIlUNfa0igpNMk6UIvlb6C252URs4yupRUV4lQ=)
+-- go.mod
+- module — import path prefix
+- go — min language version / toolchain hint
+- require — deps + versions (direct and // indirect)
+- replace — path/version substitution (local fork)
+- exclude — ban a version; retract — revoke your own (for authors)
+- toolchain — pin toolchain
+
+-- MVS / indirect
+- Minimal Version Selection — minimally sufficient versions
+- go mod tidy syncs go.mod/sum with real imports
+
+-- go.sum
+- module + version + hash (+ sometimes /go.mod hash)
+- integrity check of downloaded module
+- commit to VCS mandatory for apps
+
+-- Commands
+- go get pkg@ver | go mod tidy | download | verify
+- go list -m all — module tree
+
+-- replace
+- replace x => ../x — local; don't drag into published libs without need
+- don't confuse with exclude
+
+-- Practice
+- tidy before PR; CI: verify + build
+- apps: commit go.mod + go.sum

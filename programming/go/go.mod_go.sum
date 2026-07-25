@@ -1,11 +1,32 @@
--- go.mod есть 
-- версия go
-- require - нужный модуль
-- replace - заменить только название модуля
-- exclude - исключить модуль
+--- go.mod / go.sum
+- module mode: зависимости и версии
+- go.mod — декларация; go.sum — checksums (integrity)
 
--- go.sum 
-(github.com/BurntSushi/freetype-go v0.0.0-20160129220410-b763ddbfe298/go.mod h1:D+QujdIlUNfa0igpNMk6UIvlb6C252URs4yupRUV4lQ=)
-- название модуля (github.com/BurntSushi/freetype-go)
-- версия + хэш модуля (v0.0.0-20160129220410-b763ddbfe298/go.mod)
-- проверка целостности(h1:D+QujdIlUNfa0igpNMk6UIvlb6C252URs4yupRUV4lQ=)
+-- go.mod
+- module — import path prefix
+- go — мин. версия языка / toolchain hint
+- require — deps + версии (прямые и // indirect)
+- replace — подмена пути/версии (local fork)
+- exclude — запрет версии; retract — отозвать свои (авторам)
+- toolchain — зафиксировать toolchain
+
+-- MVS / indirect
+- Minimal Version Selection — минимально достаточные версии
+- go mod tidy синхронизирует go.mod/sum с реальными import
+
+-- go.sum
+- module + version + hash (+ иногда /go.mod hash)
+- проверка целостности скачанного модуля
+- коммитить в VCS обязательно для apps
+
+-- Команды
+- go get pkg@ver | go mod tidy | download | verify
+- go list -m all — дерево модулей
+
+-- replace
+- replace x => ../x — local; не тащить в published libs без нужды
+- не путать с exclude
+
+-- Практика
+- tidy перед PR; CI: verify + build
+- apps: commit go.mod + go.sum

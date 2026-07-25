@@ -1,19 +1,45 @@
--- SSE (server sent events)
-- SSE — special case of streaming
-- when server sends events to client, but client cannot send them because it's unidirectional channel
-- client should create special object EventSource
-- after this browser establishes connection with server that will send events
-- event has special format
-data
-event
-id
-retry
+--- SSE — Server-Sent Events
+- unidirectional channel: server pushes events to the client over HTTP
+- a special case of streaming (text/event-stream); browser EventSource API
 
--- pros 
-- automatic reconnection
-- saving last event id to resume work
+-- Why
+- live updates, notifications, job progress, event feed
+- simpler than WebSocket when the client need not send frames on the same channel
+- auto-reconnect out of the box in the browser
 
--- cons 
-- unidirectional communication channel (only from server to client)
-- again problem with CDN and its caching, buffering
+-- How it works
+- client: new EventSource(url) → GET with Accept: text/event-stream
+- server holds the connection and writes frames
+- field format:
+  data: …
+  event: name
+  id: last-event-id
+  retry: ms
+- empty line — end of event; comments : keep-alive
 
+-- Reconnect
+- on disconnect the browser reconnects
+- Last-Event-ID header — continue from the place
+- server must be able to replay/skip by id (otherwise gaps)
+
+-- Pros
+- simplicity vs WS; text protocol, easy to debug
+- auto-reconnect + last event id
+- works over plain HTTP/1.1|2 (with proxy caveats)
+
+-- Cons
+- only server→client; for bidirectional — WS/separate POSTs
+- connection limit per domain in browsers (HTTP/1.1) — HTTP/2 is better
+- CDN/proxy buffering breaks realtime
+- binary data is awkward (usually Base64 in data)
+
+-- vs WebSocket / long poll
+- WS: full duplex, binary, harder infra
+- long poll: push emulation with short requests, more overhead
+- SSE: unidirectional push, minimal ceremony
+
+-- Practice / setup
+- heartbeats via comments every N seconds
+- id monotonic; store cursor on client/server
+- scale: pub/sub (Redis) → fan-out SSE to workers
+- for APIs with JWT: better cookie session or fetch+ReadableStream polyfill patterns

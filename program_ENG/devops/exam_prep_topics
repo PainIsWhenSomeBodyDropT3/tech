@@ -1,5 +1,5 @@
 --- Exam topics (DevOps)
-- see notes in devops by block name
+- see conspects in devops by block name
 
 --- Docker
 - image, container, registry, daemon, client
@@ -15,8 +15,18 @@
 - Pod as the minimal unit
 
 --- Pod
-- liveness, readiness, startup probes
+- see also k8s/probes
 - minReadySeconds, progressDeadlineSeconds
+
+--- Probes
+- liveness / readiness / startup — differences, when to use which
+- httpGet, tcpSocket, exec, grpc
+- failureThreshold, initialDelaySeconds
+
+--- Requests, Limits, QoS
+- requests vs limits (CPU throttle vs OOM)
+- Guaranteed / Burstable / BestEffort
+- OOMKilled, eviction order
 
 --- ReplicaSet, Deployment
 - rolling vs recreate
@@ -36,6 +46,8 @@
 
 --- Job, CronJob
 - backoffLimit, activeDeadlineSeconds, ttlSecondsAfterFinished
+- CronJob: schedule, concurrencyPolicy (Allow/Forbid/Replace)
+- restartPolicy: Never / OnFailure
 
 --- HPA
 - CPU/RAM/custom, Prometheus
@@ -64,13 +76,17 @@
 - init, validate, plan, apply, destroy, import, refresh, show
 - state: drift, remote backend, lock, backup, workspace
 - variables, tfvars, outputs, versions (providers)
-- modules: root / child, output limitations
+- modules: root / child, output constraints
 - local-exec, remote-exec
 
 --- Nginx
+- server / location, proxy_pass, rewrite
+- worker processes, event-driven model
 - upstream: weight, backup
-- balancing: round robin, least conn, hash, IP
-- max_fails / fail_timeout
+- balancing: round robin, least conn, hash, ip_hash, consistent hash
+- max_fails / fail_timeout, health checks
+- access/error log, 502 vs 504
+- TLS termination, HTTP→HTTPS redirect
 - HTTP proxy_pass vs stream (TCP/UDP)
 
 --- Serverless (idea)
@@ -78,10 +94,11 @@
 
 --- AWS Lambda
 - FaaS, events, limits, warm start / provisioned concurrency, cost
+- CI/CD: zip/ECR → version → alias; canary; not $LATEST in prod
 
 --- AWS RDS
 - managed SQL, replica vs Multi-AZ
-- read replicas (async), Aurora — high level
+- read replicas (async), Aurora — in broad strokes
 
 --- AWS ElastiCache
 - managed Redis / Memcached
@@ -95,3 +112,18 @@
 - retention, visibility timeout, DLQ
 - producer/consumer, batch, no consumer groups
 - message size, at-least-once for Standard
+
+--- AWS Cognito
+- User Pool vs Identity Pool
+- JWT, MFA, federation (SAML/OIDC/social)
+- Lambda triggers, app client
+- vs custom auth + user service (see sky/aws/vs/cognito_vs_custom_auth)
+
+--- API Gateway vs custom gateway
+- AWS API Gateway (REST/HTTP/WebSocket) vs nginx/Envoy/Kong/BFF
+- auth, throttling, cost, timeouts; when to use what (see sky/aws/vs/api_gateway_vs_custom_gateway)
+
+--- AWS CloudWatch
+- Metrics, Logs, Alarms, Dashboards, Agent
+- CloudWatch vs CloudTrail (ops vs audit API)
+- vs Prometheus + Grafana + ELK (see sky/aws/vs/...)

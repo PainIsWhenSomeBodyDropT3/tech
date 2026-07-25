@@ -1,4 +1,55 @@
--- Compaction 
-- процесс слияния нескольких SStable в новый SStable(происходит асинхронно)
-- чтобы уменьшить кол-во SStable и заменить устаревшие строки
-- ускоряет в итоге чтение
+--- Compaction (Cassandra)
+- фоновое слияние нескольких SSTables в новые
+- убирает устаревшие версии строк / tombstones
+- уменьшает число файлов → ускоряет reads
+
+-- Зачем
+- LSM: writes дешёвые, но плодят SSTables
+- без compaction read amplification растёт (много файлов на ключ)
+- освобождает диск от overwritten/deleted данных
+
+-- Что происходит
+1. выбираются candidate SSTables (стратегия)
+2. merge по partition/clustering key
+3. пишется новый SSTable(ы)
+4. старые помечаются и удаляются после
+5. tombstones живут пока не истечёт gc_grace_seconds
+
+-- Стратегии (основные)
+-- SizeTiered (STCS)
+- объединяет SSTables похожего размера
+- default-ish historically, write-heavy ok
+- read amplification может быть высокой
+
+-- Leveled (LCS)
+- уровни фиксированного размера, меньше overlap
+- лучше для read-heavy / update-heavy
+- больше write amplification / disk I/O
+
+-- TimeWindow (TWCS)
+- для time-series: окна по времени
+- идеально когда данные append-mostly и TTL
+
+-- UCS (Unified) — современные версии
+- единая стратегия с настраиваемым балансом
+
+-- Плюсы
+- контролирует число SSTables
+- reclaims space, чистит tombstones (после grace)
+- улучшает p99 reads
+
+-- Минусы
+- CPU + disk bandwidth во время merge
+- write amplification (данные переписываются)
+- compaction lag → disk full risk
+
+-- Подводные камни
+- gc_grace_seconds слишком маленький → resurrected deletes (zombie)
+- неправильная стратегия для workload (TWCS на hot updates)
+- disk < 50% free — compaction может застрять
+- throttle слишком жёсткий → forever backlog
+
+-- Настройка
+- выбрать strategy под access pattern
+- мониторить pending tasks, disk usage, SSTable count per table
+- concurrent_compactors и throughput limits осознанно

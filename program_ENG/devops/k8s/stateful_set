@@ -1,9 +1,29 @@
--- stateful set 
-- for stateful applications 
-- always same names
-- always same startup order 
-- Rolling update, onDelete, parallel
-- persistentVCRetentionPolicy - defines what to do with data after deletion\scale
--- if want to configure master slave 
-- service type = headless
-- and instead of deployment create statefulset and connect to service through selectors
+--- StatefulSet
+- controller for stateful: stable network identity + storage per pod
+- pod names ordinal: app-0, app-1, app-2
+
+-- Why
+- databases, queues, consensus (ZK, etcd members), when you need sticky disk + DNS
+- not for stateless API — Deployment is simpler there
+
+-- Guarantees
+- stable hostname: app-0.svc.ns.svc.cluster.local
+- separate PVC per ordinal (volumeClaimTemplates)
+- ordered deploy/scale (by default): 0 → 1 → 2
+- ordered terminate on scale down: N → … → 0
+
+-- Headless Service
+- mandatory pattern: clusterIP None
+- DNS A-records per pod — peer discovery
+
+-- Update strategies
+- RollingUpdate (partition for canary by ordinal)
+- OnDelete — update only after manual pod delete
+
+-- podManagementPolicy
+- OrderedReady (default) — one by one, waits Ready
+- Parallel — faster, fewer ordering guarantees
+
+-- persistentVolumeClaimRetentionPolicy
+- when to delete PVC on delete/scale of StatefulSet
+- default historically: PVCs remain (data stays)

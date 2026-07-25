@@ -4,10 +4,17 @@
 - weight - чем больше, тем больше пойдет запросов на этот сервер
 
 -- Loadbalance methods
-- Round robin
-- least connection
-- hash
-- IP
+- Round robin — по очереди (default)
+- least connection — на backend с меньшим числом active conn
+- hash $request_uri — sticky по URI (один URI → один backend)
+- IP hash (ip_hash) — sticky по client IP, session affinity без cookies
+- consistent hash — минимальный reshuffle при добавлении/удалении backend (nginx plus / hash module)
+
+-- ip_hash / consistent hash — зачем
+- stateful sessions без shared session store
+- ip_hash: один IP → один server; IP сменился (mobile) → другой server
+- consistent hash: лучше при scaling backend pool, меньше cache miss
+- не помогает если нужен true session — лучше JWT или Redis session
 
 -- Health check
 upstream backend {

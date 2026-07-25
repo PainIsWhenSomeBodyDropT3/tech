@@ -1,9 +1,27 @@
---- Batch
-- for sending multiple messages at once - batch is formed
-- when batch arrives at Topic, messages are distributed among partitions by certain rule (round robin, key based, custom)
-- if one message in the batch fails, then the entire batch fails for that partition
-- possible to compress them (this will only increase performance if batch contains multiple messages)
+--- Kafka Batch
+- group of messages that the producer accumulates and sends to the broker in one request
+- goal: fewer network round-trips → higher throughput
 
---- Types
-- fixed\dynamic size
-- time-based - batch is sent after certain interval
+-- Why batch
+- one ProduceRequest for N records instead of N requests
+- compression is effective only on several messages
+- lowers CPU/network overhead under high load
+
+-- How it forms
+- producer accumulates records in RecordAccumulator per partition
+- flush when: batch.size reached OR linger.ms expired OR buffer full / flush()
+- on broker the batch is written to partition log as a sequence of records
+
+-- Key parameters
+-- batch.size
+- max bytes per batch per partition (default 16KB)
+- too small → almost no batching
+- too large → latency + memory pressure
+
+-- linger.ms
+- how long to wait for batch accumulation (default 0 = send ASAP)
+- >0 — trade latency for throughput
+
+-- compression.type
+- none | gzip | snappy | lz4 | zstd
+- compression at batch level, not message

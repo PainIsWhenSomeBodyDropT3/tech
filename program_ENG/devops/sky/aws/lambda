@@ -1,23 +1,65 @@
---- Lambda
-- FaaS (function as service), which runs code in response to an event
-- more profitable for tasks with low or unpredictable traffic, short execution time and automatic scaling
+--- AWS Lambda
+- FaaS: code runs in response to an event; pay-per-use
+- profitable for low/spiky traffic, short runtime, autoscaler without servers
 
--- limitations
-- maximum execution 15 min
-- cold start problem
-- code size - up to 50 mb in zip
+-- Why
+- glue: S3/SQS/API GW/EventBridge → function
+- fast workers without EC2 fleet for bursty jobs
 
--- cold start problem
-- when event arrives, lambda execution is triggered, i.e. container is raised
-- raising container - this is time (cold start)
-- lambda finished, but container stays alive for another 5-15min, so if new requests come, there's no need to
-raise container again
-- lambdas scale themselves and each new scaling - this is cold start problem
-- possible to configure that initially several lambdas were in hot start - but this costs money
+-- Limits
+- max duration 15 min
+- package: ~50 MB zip (direct) / more via S3; image up to ~10 GB
+- /tmp, concurrency quotas, ephemeral filesystem
+- cold start on new execution environments
 
--- lambda cost depends on
-- execution time
-- memory
-- cpu
-- number of requests (how many times this lambda was called)
-- whether it interacts with other services (AWS for example)
+-- Cold start
+- first invoke after idle → init runtime + code (+ VPC ENI — worse)
+- after execution the environment lives ~minutes more (reuse = warm)
+- every scale-out = potential cold start
+- Provisioned Concurrency keeps hot — you pay constantly
+
+-- Cost
+- requests × GB-seconds (memory × time) + data transfer
+- more memory → more CPU share (often speeds up and cheapens wall time)
+- integrations with other AWS services — separate $ and latency
+
+-- Pros
+- zero server ops; autoscaling; IAM-native
+- ideal for event-driven and sporadic workloads
+
+-- Cons
+- 15 min ceiling; cold start; local state is ephemeral
+- vendor lock and hard local parity; concurrency limits
+
+-- Deploy to prod via CI/CD
+-- What we deploy
+- code (zip → S3 / container image → ECR) + config (env, memory, timeout, IAM, triggers)
+- versions (immutable) + aliases (prod/stage point to version)
+- infra nearby: Terraform / SAM / Serverless Framework / CDK / CloudFormation
+
+-- Typical pipeline
+1. PR → lint/test/unit
+2. build artifact: `go build` / esbuild / docker build → zip or image
+3. upload: S3 key versioned or `docker push` to ECR
+4. deploy: update function code + (optionally) infra apply
+5. publish Version → smoke/integration tests
+6. switch alias `prod` to new version (or canary)
+7. rollback = alias back to previous version
+
+-- Ways to ship code
+- zip: CI builds → S3 → `UpdateFunctionCode` / SAM `sam deploy`
+- container: CI → ECR → Lambda image URI; convenient for heavy deps
+- don't commit "manual upload from laptop" to prod — pipeline only
+
+-- Prod patterns
+- alias `prod` + versions — safe rollback without redeploying code
+- CodeDeploy / Lambda weighted alias — canary (10% → 100%)
+- separate functions or aliases for stage/prod (not one shared "latest")
+- secrets: SSM Parameter Store / Secrets Manager, not plain env in git
+- function IAM role — least privilege, changed via IaC in the same pipeline
+
+-- Tools in CI
+- GitHub Actions / GitLab CI / CodePipeline + CodeBuild
+- `sam build && sam deploy --no-confirm-changeset`
+- Terraform: `aws_lambda_function` + `aws_lambda_alias` + S3/ECR object
+- OIDC in CI → temporary AWS creds (no long-lived keys in secrets)

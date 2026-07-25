@@ -1,12 +1,31 @@
--- PV 
-- постоянное хранилище (SSD, HDD)
-- можно создать самому, а можно через Storage class
-- есть поле задающее объем
+--- PV, PVC, StorageClass
+- PV — кусок стораджа в кластере (диск, NFS, cloud volume)
+- PVC — запрос приложения «дай мне X Gi с такими свойствами»
+- StorageClass — «как динамически создать PV» (provisioner + параметры)
 
--- PVC 
-- запрос на хранилище
-- в запросе указываем кол-во требуемой памяти
+-- Зачем
+- отделить app от деталей диска (EBS type, zone, iops)
+- динамический provision вместо ручных PV
 
--- Storage class 
-- динамическое создание PV
-- запрос на PV все также идет через PVC
+-- Binding
+- static: админ создал PV → PVC bind по capacity/accessModes/class
+- dynamic: PVC ссылается на StorageClass → provisioner создаёт PV
+
+-- Access modes
+- RWO — ReadWriteOnce (один node) — типичный cloud disk
+- ROX — ReadOnlyMany
+- RWX — ReadWriteMany (NFS, EFS, CephFS) — много node/pod
+
+-- Reclaim policy (PV)
+- Retain — после delete PVC диск остаётся (ручная чистка)
+- Delete — удалить volume в cloud
+- Recycle — deprecated
+
+-- StatefulSet
+- volumeClaimTemplates → свой PVC на pod-0, pod-1…
+
+-- Настройка
+- создать StorageClass (или взять default cloud)
+- PVC: storageClassName, accessModes, resources.requests.storage
+- mount PVC в pod.spec.volumes / volumeMounts
+- для БД: RWO + Retain или явные бэкапы

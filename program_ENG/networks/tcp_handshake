@@ -1,7 +1,39 @@
--- TCP connection establishment (three-way handshake)
-- client sends server a segment with SYN (synchronize) flag set,
-initiating connection establishment request.
-- server responds with segment with SYN and ACK (acknowledgment) flags,
-confirming receipt of request and readiness to establish connection.
-- client sends acknowledgment segment with ACK flag set,
-completing connection establishment process. 
+--- TCP handshake (three-way)
+- goal: agree on initial sequence numbers and establish connection state
+- before handshake there is usually no application data
+
+-- Steps
+-- 1. SYN (client → server)
+- client: SYN=1, seq=ISN_c
+- "want to connect, here is my initial seq"
+
+-- 2. SYN-ACK (server → client)
+- server: SYN=1, ACK=1, seq=ISN_s, ack=ISN_c+1
+- "accepted, here is my ISN, confirming yours"
+
+-- 3. ACK (client → server)
+- client: ACK=1, ack=ISN_s+1
+- connection ESTABLISHED on both sides
+
+-- Why 3-way, not 2
+- both sides learn the peer is alive and ready
+- seq agreed in both directions (full duplex)
+
+-- States (simplified)
+- client: SYN_SENT → ESTABLISHED
+- server: LISTEN → SYN_RCVD → ESTABLISHED
+- listen backlog / SYN queue — limits under SYN flood
+
+-- Teardown (for contrast)
+- FIN/ACK four-way (or FIN+ACK combinations)
+- TIME_WAIT — protection from delayed segments
+
+-- Security / attacks
+- SYN flood — exhaustion of half-open
+- SYN cookies — protection without storing full state
+- ISN prediction (historically) — harder now
+
+-- Practice
+- tcpdump/wireshark: SYN, SYN-ACK, ACK
+- connect() timeout = handshake did not complete
+- RST — refusal / no listener

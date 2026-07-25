@@ -1,19 +1,37 @@
--- Stored procedure 
-- set of SQL commands within one scope (basically like func lox(){...})
-- Exec to call this thing
+--- Stored procedure
+- named set of SQL/PL commands on the DBMS side; call via CALL / EXEC
+- "function without mandatory return"; focus on side effects (DML, orchestration)
 
--- usage
-- task automation
-- audit log
-- possible to integrate with other systems
-- cascade operations
+-- Why
+- automate tasks next to data (batch jobs, cleanup, audit)
+- cascade operations in one DB transactional boundary
+- unified API for several apps (thin client → CALL)
+- audit / change logging centralized
 
--- pros
-- already compiled therefore less resources spent on request parsing
-- possible to say they're used as data abstractions only on database side
-- possible to reuse by other applications
+-- vs Function
+- procedure: CALL; can manage transactions (PG11+: COMMIT inside)
+- function: value in expressions; convenient in SELECT
+- both — server-side code; both = coupling to vendor
 
--- cons
-- DBMS dependency
-- debugging complexity
-- complexity when extending\changing business logic
+-- Typical use
+- data migrations, nightly recalculation
+- audit trail on status change
+- integration "adapters" (write to external FDW — careful)
+- wrapper of complex multi-statement operations
+
+-- Pros
+- plan/code on server → fewer round-trips and client parsing
+- abstraction over tables: change procedure, clients untouched
+- rights: EXECUTE without direct table access
+
+-- Cons
+- debugging, versioning, code review worse than app
+- business logic in DB → harder to scale team and test
+- vendor lock-in (T-SQL ≠ PL/pgSQL ≠ PL/SQL)
+- hidden side effects unclear to caller
+
+-- Practice / setup (PG)
+- CREATE PROCEDURE p(…) LANGUAGE plpgsql AS $$ … $$; CALL p(…);
+- short transactions; explicit COMMIT only when consciously batching
+- domain logic — in service; in procedure — data-heavy batch/maintenance
+- store in migrations (Flyway/Liquibase), cover with integration tests

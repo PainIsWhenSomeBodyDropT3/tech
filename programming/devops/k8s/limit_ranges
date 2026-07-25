@@ -1,5 +1,38 @@
--- Limit ranges 
-- позволяет задавать ограничения на использование ресурсов min max (CPU, память, RAM) 
-для определенных pod, containers
-- тут главное не насрать, тк могут возникнуть траблы с Resource Quotas и в виду этого
-могут перестать создаватся поды 
+--- LimitRange
+- политика default/min/max ресурсов на уровне namespace
+- на контейнер/pod/PVC — не путать с ResourceQuota (суммарные лимиты)
+
+-- Зачем
+- чтобы в namespace нельзя было создать pod без requests/limits
+- поставить разумные default'ы новичкам
+- запретить «дай мне 64 CPU» на одном контейнере
+
+-- Что задаёт
+- default — limits если не указаны
+- defaultRequest — requests если не указаны
+- min / max — границы на container или pod
+- maxLimitRequestRatio — насколько limit может быть больше request
+- для PVC: min/max storage
+
+-- LimitRange vs ResourceQuota
+-- LimitRange
+- per-object constraints + defaults
+- «один контейнер не больше X»
+
+-- ResourceQuota
+- суммарный budget namespace
+- «все pod вместе не больше Y CPU»
+
+-- Типичный tandem
+- LimitRange: defaults + max на container
+- ResourceQuota: hard cap на namespace sum(requests/limits)
+
+-- Плюсы
+- защита от забытых requests
+- предсказуемые QoS defaults
+
+-- Настройка
+- LimitRange в каждом team namespace
+- defaultRequest cpu/memory по профилю app
+- max чуть выше p99 needs
+- вместе с ResourceQuota и admission policies

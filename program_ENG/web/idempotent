@@ -1,8 +1,33 @@
--- Idempotency 
-- executing same HTTP-request multiple times in row leads to same result on server
-- generally all methods can change server state, but this is developer error
-- GET - idempotent
-- POST - not idempotent
-- PUT - idempotent
-- DELETE - idempotent
-- PATCH - can be both idempotent and not
+--- Idempotency (HTTP)
+- N identical requests → the same effect on the server as 1 successful one
+- safe to retry from the business-state point of view
+
+-- By methods (RFC canon)
+-- GET / HEAD / OPTIONS
+- idempotent and safe (must not change state)
+
+-- PUT
+- idempotent: "put this resource as a whole"
+- repeat → same resource state
+
+-- DELETE
+- idempotent: delete what is already gone → still "no resource"
+- (response 404 vs 204 — debated, effect is the same)
+
+-- POST
+- NOT idempotent by default: each call may create a new one
+- need Idempotency-Key for safe retries
+
+-- PATCH
+- may or may not be (depends on patch semantics)
+- "set field=X" ≈ idempotent; "increment" — not
+
+-- Safe vs Idempotent
+- safe ⇒ no state change (GET)
+- idempotent ⇒ repeat does not amplify the effect (PUT/DELETE)
+- POST is neither safe nor idempotent by default
+
+-- Practice
+- payments / create order — Idempotency-Key + dedup store
+- client retries only on idempotent or with a key
+- at-least-once delivery in queues requires idempotent handlers

@@ -1,17 +1,28 @@
---- Stream (if jetstream is added)
-- set of messages under specific subject
-- allows storing messages on disk
-- at least once semantics appears (ack packets for delivery confirmation)
-- possible to create pull\push consumer
+--- NATS JetStream Stream
+- named message store captured by subject(s)
+- persistence + replay; foundation of at-least-once in JetStream
+- Consumer reads from Stream (push/pull), not "directly from void pub/sub"
 
--- there are master and slave streams
-- for master selection - raft algorithm
-- to master - read and write 
-- slave - only for synchronization
+-- Why
+- survive offline consumers; reprocess; work queue / soft event log
+- explicitly limit retention and replication
 
--- possible to configure retention policy (so messages get deleted)
-- 10 gb
-- 7 days
-- 1k messages
-- after reaching limit - messages are deleted from the end
+-- Replication
+- R=1..N; leader election via Raft when replicas>1
+- write (and usually read from leader) agreed by quorum
+- followers sync the log; failover on leader failure
 
+-- Retention
+- limits: max bytes / max age / max msgs
+- interest / workqueue policies (deletion semantics after delivery)
+- at limit — delete old (from end/by policy), not "unlimited Kafka by default"
+
+-- Consumers on Stream
+- durable/ephemeral; ack wait, max deliver, filter subjects
+- pull — rate control; push — convenience, slow consumer risk
+
+-- Setup / practice
+- subjects explicit; storage file for important data
+- replicas 3 for critical; bytes/age limits with disk alerts
+- separate Consumer per workload; monitor pending/ack/redeliveries
+- stream naming = domain/ownership boundaries

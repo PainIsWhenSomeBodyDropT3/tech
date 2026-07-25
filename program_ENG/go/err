@@ -1,13 +1,30 @@
--- error 
-- this is interface with one method Error() string
+--- Errors in Go
+- error — interface with Error() string method
+- values, not exceptions: if err != nil explicitly
+- sentinel + wrapping (fmt.Errorf %w) — standard model
 
--- errgroups 
-- allows tracking errors in group of goroutines and if error occurred, immediately terminate all goroutines
 
--- error is 
-- checks if error (or wrapped error) is specific error
-- simply check in if whether compared error was in error chain if errors.Is(err, sql.ErrNoRows)
+-- Creation
+- errors.New("msg") — sentinel / simple error
+- fmt.Errorf("ctx: %w", err) — wrap with chain
+- fmt.Errorf("ctx: %v", err) — without unwrap (Is/As break)
+- custom type + Unwrap() for fields/codes
 
--- errors as 
-- checks if error (or wrapped error) is instance of this error (i.e. can we cast it)
-- necessary if we want to access error information 
+-- errors.Is
+- target in unwrap chain? if errors.Is(err, sql.ErrNoRows)
+- == or Is(error) bool method
+
+-- errors.As
+- find typed error in chain: var e *MyErr; errors.As(err, &e)
+- when you need fields (code, retryable)
+
+-- errgroup (x/sync/errgroup)
+- group of G + first error → cancel context
+- Wait() → first non-nil; fail-fast fan-out
+- don't confuse with WaitGroup (no error there)
+
+
+-- Practice
+- wrap at boundaries: fmt.Errorf("repo.Get: %w", err)
+- log once at the top
+- tests via Is/As, not exact string

@@ -1,7 +1,30 @@
--- runtime 
-- среда выполнения go программы
-- включает в себя garbage collector, go scheduler
-- управляет размером стека goroutines
-- поддерживает пул потоков ОС, динамически создавая новые или переиспользуя существующие по мере необходимости
+--- Go runtime
+- среда выполнения в бинаре: GC, scheduler (GMP), netpoller, stacks, allocator
+- управляет стеком G (рост/сжатие) и пулом OS threads (M)
 
--- stack is self cleaning после отработки функции
+-- Компоненты
+- scheduler — G на M через P
+- GC — concurrent mark/sweep
+- netpoller — epoll/kqueue/IOCP, parking на I/O
+- allocator — mcache/mcentral/mheap
+- stacks — contiguous, copy on grow; self-clean после return
+
+-- Stack
+- старт G ~2 KB (зависит от версии) vs OS thread MB
+- поэтому миллионы G реалистичны, threads — нет
+
+-- GMP
+- G — goroutine; M — OS thread; P — логический CPU (GOMAXPROCS)
+- local/global queues + work stealing
+
+-- Syscalls
+- blocking: G+M в ядре, P отцепляется → новый M
+- network/non-block: G паркуется, M свободен (netpoller)
+
+-- Пакет runtime
+- GOMAXPROCS, NumGoroutine, ReadMemStats
+- SetFinalizer (осторожно); Caller; KeepAlive
+
+-- Практика
+- GOMAXPROCS ≈ CPU; GOMEMLIMIT+GOGC в контейнерах
+- инциденты → pprof/trace; см. scheduler + GC заметки

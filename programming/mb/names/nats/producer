@@ -1,11 +1,29 @@
---- Если есть jetstream
+--- NATS Producer (Publisher)
+- клиент, публикующий messages на subject
+- Core NATS и JetStream — разные гарантии доставки
 
--- Producer strategy
-- дожидаться получения ack пакета от NATS(at least once semantic)
-- не дожидатся получения ack пакета от NATS(at most once semantic)
+-- Зачем различать режимы
+- без JetStream нет persistence → at-most-once
+- с JetStream + PubAck → at-least-once publish
 
+-- Core NATS publish
+- nc.Publish — fire-and-forget, нет store-ack
+- нет interest (subscribers) → сообщение дропается
+- max скорость, min гарантии
 
---- Если нет jetstream
+-- JetStream publish
+- js.Publish / PublishAsync → ждём PubAck (stream, seq, duplicate)
+- Nats-Msg-Id → dedup window (exactly-once publish)
+- subject должен попадать под stream subjects
 
--- Producer strategy
-- не дожидатся получения ack пакета от NATS(at most once semantic)
+-- Request-Reply
+- nc.Request(subject, data, timeout) — sync RPC поверх NATS
+
+-- Семантики
+- at-most-once: Core или JS без ожидания ack
+- at-least-once: JetStream + await PubAck + retry
+- exactly-once publish: уникальный Nats-Msg-Id
+
+-- Настройка
+- prod events: JetStream + PubAck + Msg-Id
+- reconnect handlers; мониторить publish errors / stream full

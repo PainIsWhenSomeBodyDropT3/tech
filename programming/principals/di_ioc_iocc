@@ -1,30 +1,30 @@
---- DI
-- dependency injection
-- реализация IoC
-- принцип в программировании, в котором
-объекты принадлежащие классу, передаются в класс извне, а не создаются внутри него
+--- DI / IoC / IoC-контейнер
+- три связанных, но разных понятия: принцип (IoC), паттерн (DI), инфраструктура (container)
 
-public class Service {
-    private Repository repository;
+-- IoC — Inversion of Control
+- «голливудский принцип»: don't call us, we'll call you
+- поток управления жизненным циклом/вызовами отдаётся фреймворку или внешнему оркестратору
+- примеры: callbacks, event loop, template method, DI, plugin host
+- DI — один из способов реализовать IoC для зависимостей
 
-    public Service(Repository repository) { // передается извне
-        this.repository = repository;
-    }
+-- DI — Dependency Injection
+- зависимости не создаются внутри класса через new Concrete, а передаются извне
+- конструктор / setter / interface injection
+- цель: слабая связанность, тестируемость (подмена fake/mock)
 
-    public void performAction() {
-        repository.saveData();
-    }
-}
+-- Пример идеи
+Service получает Repository снаружи:
+constructor(repo Repository) { this.repo = repo }
+perform() { this.repo.save(...) }
+// не new SqlRepository() внутри Service
 
---- IoC
-- inversion of control
-- принцип в программировании, при котором управление компонентом программы, передается 
-внешнему компоненту или framework
-- жизненным циклом компонент, теперь управляет внешние компоненты или framework
-- DI - как реализация
+-- IoC Container (IoCC)
+- фреймворк, который сам резолвит граф зависимостей и lifetimes
+- регистрируешь: interface → implementation, scope (singleton/request/transient)
+- контейнер создаёт объекты и инжектит их (Spring, Guice, .NET DI, fx/dig в Go)
+- автоматизирует DI, но не заменяет дизайн границ
 
---- IoCC
-- inversion of control container
-- фреймворк или внешний компонент, который управляет нашими переданными компонентами, их жизненным циклом
-- автоматизирует процесс DI
-- Java Spring - как пример IoCC
+-- Зачем
+- тестировать домен без БД/HTTP
+- менять реализации (Postgres → fake) без правки потребителей
+- централизовать wiring в composition root

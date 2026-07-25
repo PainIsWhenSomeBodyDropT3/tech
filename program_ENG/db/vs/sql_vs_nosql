@@ -1,18 +1,41 @@
--- NoSQL
-- flexible data schema (structured, semi-structured, unstructured data)
-- various query languages
-- transaction limitations - often BASE properties
-- no relationships between tables (here relational relationship is meant, basically no joins)
-- scales horizontally better (due to no puzzle with transactions)
+--- SQL vs NoSQL
+- not "which is better", but data model + consistency + scale for the load
+- SQL ≈ relational DBMS (Postgres, MySQL); NoSQL ≈ family of different models
 
--- types
-- key-value\in memory - (redis)
-- document (mongodb)
-- column (cassandra, clickhouse)
-- graph (neo4j)
+-- SQL (relational)
+- tables, schema upfront (or via migrations), PK/FK, JOIN
+- ACID transactions, rich declarative SQL
+- strong integrity on DB side (constraints)
+- vertical scale easier; horizontal — sharding pain (Citus etc.)
 
--- SQL
-- ACID properties
-- unified SQL query language
-- data structure and integrity
-- difficulties when working with unstructured data
+-- NoSQL — general idea
+- flexible / evolving schema (often schema-on-read)
+- different query APIs (not unified SQL, though NewSQL/"SQL on NoSQL" exists)
+- more often BASE / tunable consistency, limited multi-document tx
+- no classic JOIN → denormalization and duplication
+- horizontal scale-out built into design of many systems
+
+-- NoSQL types
+- key-value / in-memory: Redis, DynamoDB (part)
+- document: MongoDB, Couchbase
+- wide-column: Cassandra, Scylla
+- column-OLAP: ClickHouse (analytics, not "classic NoSQL", but non-relational)
+- graph: Neo4j, Neptune
+
+-- When SQL
+- money, inventory, complex invariants, ad-hoc JOIN reports
+- need mature ecosystem (ORM, BI, migrations)
+- team thinks relationally
+
+-- When NoSQL
+- huge write/scale, simple access patterns by key
+- flexible documents, graph walks, cache/sessions
+- query-first design (Cassandra) known upfront
+
+-- Pros / cons short
+-- SQL+: integrity, SQL, mature tooling | SQL−: scale-out JOIN/tx, rigid schema cost
+-- NoSQL+: scale, flexibility, special models | NoSQL−: duplication, weak tx, complex queries
+
+-- Pitfalls
+- pick Mongo "because trendy" with strong relational invariants
+- multi-document consistency by hand without outbox/saga

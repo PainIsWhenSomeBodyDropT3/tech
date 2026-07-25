@@ -15,8 +15,18 @@
 - Pod как минимальная единица
 
 --- Pod
-- liveness, readiness, startup probes
+- см. также k8s/probes
 - minReadySeconds, progressDeadlineSeconds
+
+--- Probes
+- liveness / readiness / startup — отличия, когда какой
+- httpGet, tcpSocket, exec, grpc
+- failureThreshold, initialDelaySeconds
+
+--- Requests, Limits, QoS
+- requests vs limits (CPU throttle vs OOM)
+- Guaranteed / Burstable / BestEffort
+- OOMKilled, eviction order
 
 --- ReplicaSet, Deployment
 - rolling vs recreate
@@ -36,6 +46,8 @@
 
 --- Job, CronJob
 - backoffLimit, activeDeadlineSeconds, ttlSecondsAfterFinished
+- CronJob: schedule, concurrencyPolicy (Allow/Forbid/Replace)
+- restartPolicy: Never / OnFailure
 
 --- HPA
 - CPU/RAM/custom, Prometheus
@@ -68,9 +80,13 @@
 - local-exec, remote-exec
 
 --- Nginx
+- server / location, proxy_pass, rewrite
+- worker processes, event-driven model
 - upstream: weight, backup
-- балансировка: round robin, least conn, hash, IP
-- max_fails / fail_timeout
+- балансировка: round robin, least conn, hash, ip_hash, consistent hash
+- max_fails / fail_timeout, health checks
+- access/error log, 502 vs 504
+- TLS termination, HTTP→HTTPS redirect
 - HTTP proxy_pass vs stream (TCP/UDP)
 
 --- Serverless (идея)
@@ -78,6 +94,7 @@
 
 --- AWS Lambda
 - FaaS, события, лимиты, warm start / provisioned concurrency, стоимость
+- CI/CD: zip/ECR → version → alias; canary; не $LATEST в prod
 
 --- AWS RDS
 - managed SQL, replica vs Multi-AZ
@@ -95,3 +112,18 @@
 - retention, visibility timeout, DLQ
 - producer/consumer, batch, нет consumer groups
 - размер сообщения, at-least-once у Standard
+
+--- AWS Cognito
+- User Pool vs Identity Pool
+- JWT, MFA, federation (SAML/OIDC/social)
+- Lambda triggers, app client
+- vs custom auth + user service (см. sky/aws/vs/cognito_vs_custom_auth)
+
+--- API Gateway vs custom gateway
+- AWS API Gateway (REST/HTTP/WebSocket) vs nginx/Envoy/Kong/BFF
+- auth, throttling, cost, timeouts; когда что (см. sky/aws/vs/api_gateway_vs_custom_gateway)
+
+--- AWS CloudWatch
+- Metrics, Logs, Alarms, Dashboards, Agent
+- CloudWatch vs CloudTrail (ops vs audit API)
+- vs Prometheus + Grafana + ELK (см. sky/aws/vs/...)

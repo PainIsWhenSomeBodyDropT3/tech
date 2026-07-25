@@ -1,8 +1,26 @@
---- Producer strategies (all acknowledgment waits - asynchronous)
--- possible to configure delivery confirmation return - then we'll be sure that
-message definitely got into queue (duplicates possible)
-- if classic queue - then confirmation comes from master queue
-- if quorum queue - then confirmation comes from whole quorum
+--- RabbitMQ Producer (Publisher)
+- client publishing to an exchange with a routing key
+- guarantees depend on confirms, mandatory, and queue type
 
--- possible not to configure, in such case message won't be delivered, but will have
-highest performance
+-- Why settings
+- without confirms "write to socket" ≠ "broker accepted"
+- unroutable are silently dropped (without mandatory/AE)
+- retry after confirm timeout → duplicates possible
+
+-- Publish path
+1. basicPublish(exchange, routingKey, props, body)
+2. exchange routes by bindings
+3. into queue(s) or unroutable
+4. optionally: publisher confirm / return
+
+-- Acknowledgements
+-- without confirms — max throughput, min guarantees
+-- publisher confirms — broker ack/nack
+  - classic: confirm from master; quorum: after quorum replicate
+-- mandatory + return — unroutable → basic.return
+-- AMQP tx — heavy; confirms usually better
+
+-- Setup
+- prod: confirms + durable topology + delivery_mode=2
+- quorum for critical data; AE/mandatory + metrics
+- limit outstanding confirms; monitor nacks/unroutable

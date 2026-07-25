@@ -1,8 +1,36 @@
---- services
-- traffic routing to pods
--- types 
-- ClusterIP - only for internal network
-- NodePort - for external network access
-- LoadBalancer - if there's provider like (AWS, GCP, AZURE) then it makes sense to use it
-- ExternalName - service gets external name
-- Headless + stateful set - if we want to address specific pod directly 
+--- Service
+- stable endpoint (VIP / DNS) in front of a set of pods
+- selector → Endpoints/EndpointSlice; kube-proxy (or eBPF) load-balances
+
+-- Why
+- pod IPs are ephemeral — Service gives a stable name
+- service discovery: my-svc.my-ns.svc.cluster.local
+
+-- Types
+-- ClusterIP (default)
+- VIP only inside the cluster
+- main type for internal connectivity
+
+-- NodePort
+- opens a port on every node (30000–32767)
+- for lab / in front of external LB; in prod more often LB or Ingress
+
+-- LoadBalancer
+- cloud provider creates external LB → nodes/pods
+- expensive if per microservice
+
+-- ExternalName
+- CNAME to external DNS (not a proxy)
+- useful for migrations / external deps
+
+-- Headless (clusterIP: None)
+- DNS returns pod IPs directly
+- StatefulSet, client-side LB (gRPC)
+
+-- Session affinity
+- ClientIP — sticky sessions (careful with scale)
+
+-- Setup
+- Service ClusterIP + Deployment labels match
+- outside: Ingress (HTTP) or LoadBalancer (need external IP)
+- headless for StatefulSet / client LB

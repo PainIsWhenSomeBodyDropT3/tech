@@ -1,10 +1,27 @@
--- reflect 
-- to find out variable type 
-- package reflect
-- fmt.Printf + %T
-- switch type
+--- reflect
+- runtime introspection: type/value at runtime
+- package reflect — Type, Value, Kind
+- simpler alternatives: %T, type switch, generics
 
--- unsafe pointer
-- good to use when byte array comes and needs to be cast to structure
-- used in proto for casting, in map for pointer arithmetic 
-- in interface as pointer to data
+-- Basics
+- TypeOf / ValueOf; Kind() — Struct/Slice/Ptr/...
+- Elem() — Ptr/Interface; Field/Method/Set on Value
+
+-- When needed
+- json/yaml tags, DI, ORM, validators
+- unknown type at the boundary
+- not for hot path business logic
+
+-- Type switch / %T
+- switch v := x.(type) — fixed set of types
+- fmt %T — debug; prefer over reflect if types known
+
+-- Performance
+- slower than direct calls; cache Type/indexes
+- generics + codegen often replace reflect
+
+-- unsafe.Pointer
+- bypass type system: cast / pointer arithmetic
+- cases: bytes→struct zero-copy, proto, map/interface internals
+- unsafe ≠ reflect: reflect is more checkable; unsafe — UB risk
+- KeepAlive, alignment/padding; wrong cast → corruption

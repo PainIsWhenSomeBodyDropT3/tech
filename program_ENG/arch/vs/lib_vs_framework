@@ -1,3 +1,39 @@
---- Library vs Framework 
--- IOC - inversion of control
-- we use library code; framework uses our code 
+--- Library vs Framework
+- library — you call its code
+- framework — it calls your code (Inversion of Control)
+
+-- IoC (Inversion of Control)
+- flow control belongs to the framework: lifecycle, routing, DI
+- library: you decide when and what to call
+
+-- Library
+- narrow task: json, crypto, HTTP client
+- plug into your code, easy to replace
+- examples: lodash, requests, encoding/json
+
+-- Framework
+- sets application structure (conventions, folders, lifecycle)
+- DI container, middleware pipeline, config
+- examples: Spring, Django, NestJS, Gin+wire patterns
+
+-- Library pros
+- flexibility, less lock-in
+- easier to test in isolation
+
+-- Library cons
+- you assemble the architecture yourself
+- easy to get a zoo of libs
+
+-- Framework pros
+- fast start, best practices out of the box
+- unified style in the team
+
+-- Framework cons
+- vendor/framework lock-in
+- magic (annotations, reflection) — harder to debug
+- major upgrade — pain
+
+-- Pitfalls
+- "thin framework" vs "fat library" — boundary is blurry
+- writing your own framework instead of libs — overengineering
+- fighting the framework instead of working with it

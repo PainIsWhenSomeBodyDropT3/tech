@@ -1,16 +1,53 @@
---- Redis 
-- key-value, noSQL 
-- хранит данные в RAM, но можно и настроить сброс на диск
-- no indexes
-- нет классических транзакций(только упрощенная версия используя multi)
-- можно настроить как pub/sub
-- можно с помощью него управлять распеределнными блокировками
+--- Redis — in-memory key-value / data structure store
+- NoSQL: ключ → структура; данные в RAM (+ persistence по желанию)
+- супернизкая latency; не реляционная БД и не замена PG «на всё»
 
--- может в себе хранить
-- key - value
-- list
-- set
-- sorted set
-- hash
-- Streams
+-- Зачем
+- кэш (cache-aside / write-through)
+- session / rate limit / feature flags
+- очереди и стримы; pub/sub для fan-out
+- distributed locks (SET NX PX + аккуратный unlock)
+- leaderboards (sorted set), realtime counters
 
+-- Структуры данных
+- String — blob / counter (INCR)
+- List — очередь/стек (LPUSH/BRPOP)
+- Set — уникальные множества, пересечения
+- Sorted Set (ZSET) — score + rank
+- Hash — объект полями (user:1 → {name, email})
+- Stream — append-only log + consumer groups
+- Bitmap / HyperLogLog / Geo — спецкейсы
+
+-- Persistence / durability
+- RDB snapshot — редко, быстрее restart, можно потерять минуты
+- AOF — журнал команд; fsync политики tradeoff durability↔latency
+- replication: async replica; Sentinel / Cluster для HA
+
+-- Транзакции / атомарность
+- MULTI/EXEC — очередь команд, не полный isolation как SQL
+- Lua scripts — атомарный блок на сервере
+- нет классических rollback multi-key ACID между шардами Cluster
+
+-- Плюсы
+- микросекундная latency; богатые структуры
+- простые примитивы для кэша/locks/queues
+- horizontal scale через Cluster (hash slots)
+
+-- Минусы
+- RAM = деньги; большие value убивают
+- легко сделать single point of failure без HA
+- data model без schema → хаос ключей
+- persistence ≠ «как Postgres durability» без настройки
+
+-- Подводные камни
+- KEYS * на проде; огромные KEYS/SCAN без лимита
+- хранить критичные деньги только в Redis без диска/реплики
+- lock без TTL → deadlock навечно
+- hot key на один slot; big key (мега-hash) → latency spikes
+- cache stampede без singleflight/jitter
+
+-- Практика / setup
+- maxmemory + eviction policy (allkeys-lru и т.д.) осознанно
+- naming: service:entity:id:field; TTL на кэш всегда
+- мониторить evicted_keys, blocked_clients, fragmentation
+- для lock: Redlock осторожно; чаще достаточно NX+token+Lua

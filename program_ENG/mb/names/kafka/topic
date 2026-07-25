@@ -1,8 +1,28 @@
---- Topic
-- like database for Messages
-- possible to configure topic sizes and total size of all topics
--- Types
-- compacted (store only last message)
-- log (store all messages in order of arrival)
-- replica-topic (store copies of messages)
+--- Kafka Topic
+- named message stream; logical "table" for records
+- physically = set of partitions (ordered logs) on brokers
 
+-- Why topic
+- stream isolation (orders vs payments)
+- unit of ACL, retention, replication config
+- consumer groups read independently (pub/sub log)
+
+-- Structure
+- topic → N partitions; each = append-only log + offset
+- RF copies on different brokers; leader serves R/W
+
+-- cleanup.policy
+-- delete — retention.ms/bytes (classic event log)
+-- compact — last value per key + tombstones
+-- compact+delete — both together
+
+-- Topic-level configs
+- num.partitions — parallelism (almost can't shrink)
+- replication.factor, min.insync.replicas
+- retention.ms/bytes, max.message.bytes
+
+-- Setup
+- naming: domain.entity.event
+- prod: RF=3, min.insync.replicas=2
+- partitions ≈ target consumer parallelism
+- monitor UnderReplicatedPartitions, disk, rates

@@ -1,16 +1,45 @@
+--- Deadlock vs Livelock
+- both = no progress; differ in "frozen" vs "spinning"
+
 -- Deadlock
-- situation when threads cannot continue work because each waits for resource release by another thread
-- Example:
-Thread A captured resource R1 and wants to get access to resource R2.
-Thread B captured resource R2 and wants to get access to resource R1.
-Threads A and B cannot release already held resources until they get missing ones.
-As result both threads are in waiting state and work doesn't continue.
+- threads wait for each other → nobody releases the needed resource
+- outwardly: sleep / blocked on lock; CPU may be idle
+
+-- Classic example
+- A holds R1, waits for R2
+- B holds R2, waits for R1
+- both wait forever
+
+-- Coffman conditions (all at once)
+- mutual exclusion
+- hold and wait
+- no preemption
+- circular wait
 
 -- Livelock
-- situation when threads constantly yield resource to each other and as result no work is executed
-- Example: 
-Two threads try to share resource between themselves to avoid mutual blocking.
-If thread A sees that thread B captured resource, it tries to "step aside" (release resource or wait) to avoid deadlock.
-Thread B, seeing that thread A "stepped aside", also "steps aside" — to give way to thread A.
-As result they both infinitely "yield to each other", none continues work.
-Work doesn't complete, although formally threads are active (not frozen like in deadlock).
+- threads are active, but constantly "yield" / retry with no useful work
+- CPU may be busy; progress = 0
+
+-- Example
+- A sees conflict → releases and tries again
+- B does the same symmetrically
+- both forever polite, work does not proceed
+
+-- vs Starvation
+- starvation: system progresses, victim does not
+- deadlock/livelock: group of participants with no progress
+
+-- How to avoid deadlock
+- single lock acquisition order
+- try-lock + backoff / timeout
+- lock hierarchy; avoid nested locks
+- prefer channels / single-owner designs
+
+-- How to avoid livelock
+- randomized backoff
+- one "leader" resolves the conflict
+- limit retries → fail / escalate
+
+-- Detection
+- deadlock: thread dump — wait-for graph cycles
+- livelock: high CPU + zero throughput metrics

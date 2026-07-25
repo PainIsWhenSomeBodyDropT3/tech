@@ -1,13 +1,34 @@
---- Jobs
-- после отработки не удаляется автоматом и нужно чистить 
-- ttlSecondsAfterFinished для очистки
-- backoffLimit - определенное кол-во перезапусков
-- activeDeadlineSeconds - макс время работы
+--- Job
+- создаёт один или больше pod, следит пока не достигнут completions
+- для batch: миграции, разовые расчёты, индексы, export
 
--- обычный Job
-- для выполнение какой-то работы
-- можно делать паралельно и также настраивать сколько раз должна выполнится
+-- Зачем
+- «запусти и доведи до успеха» с retry
+- не long-running service (для сервисов — Deployment)
 
--- Cron Job
-- точно такая же работа, только с определнной периодичностью
+-- Ключевые поля
+- completions — сколько успешных pod нужно
+- parallelism — сколько одновременно
+- backoffLimit — сколько fail до Job Failed
+- activeDeadlineSeconds — жёсткий дедлайн Job
+- ttlSecondsAfterFinished — автоудаление завершённого Job
+- completionMode: NonIndexed | Indexed
 
+-- restartPolicy (в pod template)
+- Never или OnFailure (Always запрещён для Job)
+- Never: новый pod на fail; OnFailure: restart контейнера в том же pod
+
+-- Типы паттернов
+- один pod до успеха (completions=1)
+- parallel workers (parallelism=N, completions=N)
+- Indexed Job — каждый индекс своя шарда работы
+
+-- Job vs CronJob
+- Job — once / triggered
+- CronJob — создаёт Job по schedule (см. cron_job)
+
+-- Настройка
+- Job template: restartPolicy Never, backoffLimit 3–6
+- ttlSecondsAfterFinished: 86400
+- resources requests обязательны
+- для расписания — CronJob поверх

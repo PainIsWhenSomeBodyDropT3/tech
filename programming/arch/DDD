@@ -36,6 +36,48 @@
 - Partnership — равноправное взаимодействие двух контекстов, совместно решающих одну задачу.
 - Shared Kernel — два контекста делят общий «ядро» (модуль, библиотеку).
 
+-- Anticorruption Layer (ACL)
+- adapter между external/legacy model и твоим domain
+- inbound: DTO external → domain entity
+- outbound: domain → external format
+- не тащить чужие термины в ubiquitous language
+
+--- Layers (DDD)
+-- Domain
+- entities, aggregates, value objects, domain events, domain services
+- zero infra dependencies
+
+-- Application
+- use cases, orchestration, transaction boundaries
+- вызывает domain + ports (repos, gateways)
+
+-- Infrastructure
+- persistence, messaging, external API clients
+- реализация ports
+
+-- Presentation
+- HTTP, gRPC, CLI, consumers
+- DTO in/out, validation на границе
+
+--- Hexagonal + DDD
+- domain/application в центре
+- ports = repository interfaces, event publisher
+- adapters = postgres repo, kafka producer, REST controller
+- см. arch/hexagonal
+
+--- Code structure (типичные ошибки)
+-- правильно
+- package/folder по bounded context, не по layer globally
+- domain не import'ит infrastructure
+- один aggregate = одна transaction boundary
+
+-- ошибки
+- anemic domain (вся логика в service, entity = data bag)
+- один giant «models» package на всё приложение
+- shared entity между контекстами без ACL
+- ORM entities = domain entities без mapping
+- cross-context direct DB join
+
 -- Aggregation managers
 - штука которая управляет несколькими агрегатами сразу
 - в saga оркестрации используется

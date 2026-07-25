@@ -1,8 +1,24 @@
---- Exchange
-- entry point for messages
-- determines which messages to send where
--- types 
-- direct - key based
-- header - by headers
-- fanout - sends messages to all connected queues (broadcast)
-- topic - regex based
+--- RabbitMQ Exchange
+- publish entry point: producer sends to exchange, not directly to queue
+- by bindings decides which queues to copy the message into
+
+-- Why exchange
+- decouple publishers and consumers
+- different routing patterns without changing consumer code
+- one publish → many queues (fanout/topic)
+
+-- Types
+-- direct — routing key == binding key (commands/work)
+-- fanout — broadcast to all bound queues
+-- topic — * / # patterns (order.created, order.*.eu)
+-- headers — x-match by headers (rarer, heavier ops)
+-- default (nameless) — routing key = queue name; only for simple cases
+
+-- Properties
+- durable / auto-delete / internal (E2E)
+- alternate-exchange — where to send unroutable
+
+-- Setup
+- explicit name + type + durable=true in IaC
+- naming: events.topic / commands.direct
+- AE + unroutable metrics; verify bindings before traffic

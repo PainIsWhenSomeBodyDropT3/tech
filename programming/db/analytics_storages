@@ -1,28 +1,40 @@
---- Где хранить много аналит. дан.
--- Data Lake 
-- хранит все типы данных, но не структурированы
-- дешевый тк можно просто hdd использовать
-- качество данных говно получается и поэтому их тяжело искать
-- для архивирования пойдет
-- AWS S3, Apache Hadoop
+--- Analytics storages — где хранить много аналитических данных
+- выбор зависит от структуры данных, freshness, cost и кто пишет/читает
+- классика: Data Lake → Warehouse → Mart; современный гибрид — Lakehouse
 
--- Data Warehouse
-- хранит структурированные данные для этого определяется схема
-- данные проходят этапы Extract,Transform,Load для приведения к единой структуре
-- заебок качество данных
-- тяжело менять схему данных 
-- отставание данных ввиду ETL этапов
-- AWS Redshift, Showflake
+-- Data Lake
+- сырые данные всех типов (structured / semi / unstructured), схема «на чтение» (schema-on-read)
+- дёшево: object storage / HDD (S3, GCS, HDFS)
+- качество данных часто плохое → тяжело искать и доверять
+- хорошо для архива, ML feature raw dump, replay
+- минусы: data swamp без каталога/governance; нет сильных ACID-гарантий «из коробки»
 
--- Data mart
-- подмножество DW
-- занимает меньше места и работает с определенным доменом
-- проблемы - как правильно сегментировать и поддерживать согласованность(если нужно)
+-- Data Warehouse (DWH)
+- структурированные данные, schema-on-write
+- ETL/ELT: Extract → Transform/Load → единая модель
+- высокое качество, BI-friendly (SQL, кубы, дашборды)
+- минусы: дорого менять схему; latency из-за пайплайнов; стоимость compute/storage
+- примеры: Snowflake, Redshift, BigQuery, Greenplum
 
--- Data lake house 
-- объединение DL & DW
-- поддержка структуризированных\неструктуризированных форматов
-- наличие гибкой и статической схемы
-- я бы сказал что дешиво, тк хуевые данные можно на hdd хранить
-- проблема - а как одновременно работать с разными данными + сложно
-- Databricks Lakehouse, Google BigLake
+-- Data Mart
+- подмножество DWH под домен (продажи, маркетинг, финансы)
+- меньше объём → быстрее отчёты для конкретной команды
+- проблемы: сегментация границ; согласованность метрик между mart'ами (одно определение KPI)
+
+-- Data Lakehouse
+- Lake + Warehouse: дешёвое озеро + табличный слой (ACID/transactions поверх files)
+- гибкая и жёсткая схема одновременно; open formats (Parquet/Iceberg/Delta/Hudi)
+- плюс: один storage, batch+streaming, time travel
+- минус: сложность платформы; нужно дисциплина catalog/governance
+- примеры: Databricks Lakehouse, BigLake, Snowflake Iceberg tables
+
+-- Зачем / когда что
+- Lake: сырьё, архив, ML, cheap retention
+- DWH: финансы, regulated reporting, стабильные KPI
+- Mart: self-serve BI домена без полной копии DWH
+- Lakehouse: хотите и дешево, и SQL+ACID без двух разных миров
+
+-- Подводные камни
+- путать Lake с «готовой аналитикой» — без transform это свалка
+- недооценивать cost egress/compute на cloud warehouse
+- забывать data catalog, lineage, retention — потом не найти источник цифры

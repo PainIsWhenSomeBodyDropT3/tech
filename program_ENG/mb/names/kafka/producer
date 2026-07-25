@@ -1,5 +1,38 @@
---- Producer strategies (all acknowledgment waits - asynchronous)
-- acks=0: Send message without waiting for acknowledgment. This provides maximum speed, but without delivery guarantee.
-- acks=1: Send message and receive acknowledgment from partition leader. Provides balance between speed and reliability.
-- acks=all: Send message and receive acknowledgment from leader and all slaves. Guarantees highest delivery reliability.
+--- Kafka Producer
+- client that publishes records to topics/partitions
+- async pipeline: serialize → partition → batch → send → ack
 
+-- Why producer settings
+- trade-off: throughput vs latency vs durability
+- wrong acks/retries = silent data loss or duplicates
+
+-- Write path
+1. serialize key/value
+2. partitioner picks partition (key hash / sticky)
+3. RecordAccumulator accumulates batch
+4. NetworkThread sends ProduceRequest to partition leader
+5. waits for ack per acks policy
+
+-- acks (acknowledgements)
+-- acks=0
+- fire-and-forget; max speed; no delivery guarantee
+
+-- acks=1
+- leader wrote to local log → ok
+- crash leader before replicate → possible loss
+
+-- acks=all (-1)
+- leader + all ISR acknowledged
+- strongest durability; requires min.insync.replicas
+
+-- Reliability
+- enable.idempotence=true — dedup on broker (PID + seq)
+- transactional.id — exactly-once across partitions/topics
+- retries + delivery.timeout.ms — how long to try before fail
+
+-- Setup (prod)
+- acks=all, enable.idempotence=true
+- linger.ms + batch.size under load
+- compression.type=lz4/zstd
+- delivery.timeout.ms aligned with retries
+- monitor record-error-rate, request-latency, buffer-exhausted

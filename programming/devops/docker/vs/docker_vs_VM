@@ -1,6 +1,49 @@
--- Container vs Virtual machine
-- для симуляции процесса; для симуляции ОС
-- меньше ресурсов потребляет; больше ресурсов потребляет
-- использует ресурсы хостовой ОС и системные вызовы напрямую из ядра; надо гипервизор(1 or 2)
-- легко переносимый; тяжело переносимый
-- менее безопасный(тк общее ядро используют); более безопасный
+--- Docker vs Virtual Machine
+- контейнер: изоляция процесса поверх shared kernel хоста
+- VM: полная гостевая ОС поверх гипервизора (Type-1 / Type-2)
+
+-- Зачем сравнивать
+- выбрать уровень изоляции vs плотность / скорость старта
+- trade-off security ↔ resource efficiency
+
+-- Что симулируют
+-- Container
+- process + filesystem + network (cgroups, namespaces)
+- syscalls идут в ядро хоста напрямую
+
+-- VM
+- целую ОС (kernel + userspace)
+- гипервизор виртуализирует железо
+
+-- Ресурсы
+- container: MB overhead, старт секунды/мс
+- VM: GB overhead, старт минуты
+- плотность: контейнеров на хосте >> VMs
+
+-- Изоляция / security
+- container: shared kernel → escape / kernel CVE опаснее
+- VM: отдельный kernel → сильнее blast-radius isolation
+- untrusted: VM / microVM / gVisor / Kata
+
+-- Переносимость
+- container: image → любой совместимый runtime
+- VM: диск/AMI + hypervisor — тяжелее CI
+
+-- Плюсы контейнеров
+- denser, faster CI/CD, immutable images, k8s ecosystem
+
+-- Минусы контейнеров
+- weaker kernel isolation; noisy neighbor без limits
+- stateful + чужой OS guest — боль
+
+-- Плюсы VM
+- strong isolation, разные OS, compliance «полная машина»
+
+-- Минусы VM
+- дорого по CPU/RAM/boot; медленнее scale-out
+
+-- Подводные камни
+- «контейнер = лёгкая VM» — нет, это process isolation
+- root в контейнере ≈ root на хосте без userns
+- VM everywhere — overkill; container без limits — starvation
+

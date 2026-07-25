@@ -1,9 +1,51 @@
--- PK - primary key
-- unique identifier
-- immediately considered as index
-- possible to create table without PK, but cannot have multiple PK
+--- PK / FK (PostgreSQL)
+- Primary Key — unique row identifier
+- Foreign Key — referential integrity to another table (or the same)
+- constraints, not "just indexes", though PK creates an index
 
--- FK - foreign key
-- for cascading deletion
-- for establishing relationship between two tables
-- relationship means data integrity constraint guaranteed by reference to another table
+-- Why
+- forbid entity duplicates (PK/UNIQUE)
+- don't leave "orphans" in child tables (FK)
+- cascade lifecycle policies for related rows
+
+-- Primary Key
+- UNIQUE + NOT NULL (composite PK of several columns ok)
+- one PK per table (separately can have several UNIQUE)
+- automatically creates B-tree index
+- table without PK is allowed but inconvenient for ORM/replication/logical decode
+- surrogate (serial/identity/uuid) vs natural key
+
+-- Foreign Key
+- child column(s) reference parent UNIQUE/PK
+- checked on child INSERT/UPDATE and parent DELETE/UPDATE
+- ON DELETE / ON UPDATE: NO ACTION, RESTRICT, CASCADE, SET NULL, SET DEFAULT
+
+-- Cascades
+-- CASCADE
+- convenient for owned children (order_items → order)
+- dangerous on wide graphs — "deleted user — wiped half the DB"
+
+-- SET NULL / DEFAULT
+- softer, need nullable columns / meaningful default
+
+-- Pros
+- integrity at DBMS level, not only app
+- self-documenting schema
+- PK index speeds lookups
+
+-- Cons
+- FK checks = write overhead
+- CASCADE surprises in prod
+- composite keys complicate ORM and JOIN
+
+-- Pitfalls
+- FK without index on child column → slow parent DELETE
+- uuid v4 as PK → index fragmentation (often ok, but know the tradeoff)
+- disable FK "for load speed" and forget to re-enable
+- PK from business field that changes (email) — UPDATE pain
+
+-- Practice
+- almost always: PK + index on FK columns
+- identity/bigserial or uuid v7 by policy
+- CASCADE only for genuinely owned data
+- in migrations: data first, then ADD CONSTRAINT

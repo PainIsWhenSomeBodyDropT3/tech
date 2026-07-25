@@ -1,4 +1,65 @@
 --- Nginx 
-— высокопроизводительный веб-сервер
+- высокопроизводительный веб-сервер, reverse proxy, load balancer
+- event-driven модель (не thread-per-request как Apache prefork)
 
+-- Зачем
+- reverse proxy перед app (скрыть backend, TLS termination)
+- static files, caching
+- load balancing, rate limiting (nginx plus)
+- API gateway lite
 
+-- Worker processes / connections
+- master process + worker processes (обычно = CPU cores)
+- worker_connections — max соединений на worker
+- max clients ≈ worker_processes × worker_connections
+- async non-blocking I/O — мало памяти на connection
+- worker_rlimit_nofile — лимит fd на worker
+
+-- server / location (routing)
+-- server block
+- virtual host: listen port, server_name (domain)
+- один nginx → много сайтов/API
+
+-- location block
+- match URI: = exact, ^~ prefix, ~ regex, / default
+- приоритет: exact > ^~ > regex (first) > prefix longest
+
+-- proxy_pass
+- проксирование на upstream/backend
+- http://backend или unix socket
+- trailing slash matters: location /api/ + proxy_pass http://backend/ — strip /api/
+- headers: Host, X-Real-IP, X-Forwarded-For, X-Forwarded-Proto
+
+-- rewrite
+- изменение URI до proxy или static
+- rewrite ^/old/(.*)$ /new/$1 permanent|redirect|last|break
+- return 301/302/404 — быстрее чем rewrite для редиректов
+
+-- HTTPS / TLS termination
+- nginx принимает TLS, backend получает plain HTTP (или re-encrypt)
+- ssl_certificate, ssl_certificate_key
+- HTTP → HTTPS redirect (return 301 https://...)
+- TLS termination на edge — типичный паттерн за K8s ingress
+
+-- Logging and debugging
+-- access log
+- кто, когда, status, bytes, request_time, upstream_response_time
+
+-- error log
+- levels: debug, info, notice, warn, error, crit
+- upstream errors, config issues
+
+-- типичные ошибки
+- 502 Bad Gateway — upstream не ответил / connection refused / upstream crashed
+- 504 Gateway Timeout — upstream слишком долго (proxy_read_timeout)
+- проверять: upstream alive, proxy_pass URL, firewall, app listen address
+
+-- Плюсы
+- быстрый, мало RAM
+- гибкий routing, LB, caching
+- de-facto standard reverse proxy
+
+-- Минусы
+- сложный location matching — легко ошибиться
+- dynamic upstream config нужен nginx plus или lua/consul template
+- не full API gateway (auth, rate limit — базово)

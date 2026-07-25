@@ -1,0 +1,55 @@
+--- Requests, Limits, QoS (K8s)
+- requests — how many resources the scheduler reserves when placing a pod on a node
+- limits — maximum the pod may consume
+
+-- CPU
+-- requests
+- guaranteed share of CPU (cpu units, 1 = 1 core)
+- used by the scheduler: sum(requests) <= node allocatable
+
+-- limits
+- hard cap on CPU time (CFS quota)
+- exceed → throttle (not kill), process slows down
+
+-- Memory
+-- requests
+- considered by the scheduler for placement
+
+-- limits
+- hard cap
+- exceed → OOMKilled (container is killed, may restart per restartPolicy)
+
+-- QoS classes (quality of service under node resource pressure)
+-- Guaranteed
+- every container: limits == requests (for all resources)
+- evicted last under pressure
+
+-- Burstable
+- at least one container has requests, but limits != requests (or limits unset)
+- medium priority
+
+-- BestEffort
+- requests and limits unset
+- evicted first under node memory pressure
+
+-- What happens on OOM
+- container exceeded memory limit → kernel OOM killer → container exit 137
+- pod restarts if restartPolicy Allow/Always
+- node memory pressure → kubelet evicts pods (BestEffort first, then Burstable by usage vs request)
+
+-- What happens on CPU throttle
+- container hits CPU limit → throttling, latency grows
+- process is not killed, just slower
+- visible in metrics: container_cpu_cfs_throttled_seconds
+
+-- Pros of requests/limits
+- predictable placement (no overcommit chaos)
+- protects the node from one greedy pod
+- foundation for HPA/VPA, ResourceQuota, LimitRange
+
+-- Setup (practice)
+- always set requests (minimum for scheduling)
+- memory: limit ≈ request or limit slightly higher (JVM -XX:MaxRAMPercentage)
+- CPU: request by p95 usage, limit optional for batch; for latency-critical — often request only
+- Guaranteed for critical stateful (DB sidecar, payment)
+- monitor OOMKilled and throttling in Prometheus
