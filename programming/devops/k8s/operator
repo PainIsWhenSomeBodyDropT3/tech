@@ -9,6 +9,17 @@
 - Например можем объявить MySQLCluster или PostgresCluster или KafkaCluster как
 полноценный ресурс (вместо того, чтобы писать вручную несколько StatefulSet’ов,
 ConfigMap’ов, PVC и т.п.).
+- CRD = схема/тип API (класс): какие kind, поля spec/status допустимы.
+- в кластер ставится как манифест (YAML); в kubebuilder часто генерится из Go-структур.
+- сам по себе CRD ничего не создаёт — только учит API новому kind.
+
+-- Custom Resource (CR)
+- экземпляр типа из CRD (объект), аналогия: CRD ≈ Pod-схема API, CR ≈ конкретный Pod.
+- пользователь пишет YAML: apiVersion + kind (из CRD) + metadata.name + spec.
+- пример: kind: PostgresCluster, name: app-pg, spec.instances: 3
+- kubectl apply CR → объект в etcd; controller видит его и делает reconcile.
+- spec = желаемое; status = что контроллер пишет о реальном состоянии.
+- без установленного CRD apply CR упадёт (unknown kind); без controller CR лежит мёртвым грузом.
 
 -- Controller (или Reconciler)
 - Любой ресурс в Kubernetes управляется неким контроллером.
@@ -17,6 +28,69 @@ ConfigMap’ов, PVC и т.п.).
 (описанное в манифесте CR) с реальным состоянием в кластере.
 - Если контроллер видит, что «реальное состояние не соответствует желаемому»,
 он предпринимает действия, чтобы привести систему в нужное состояние (создаёт/обновляет Pod’ы, ConfigMap’ы, StatefulSet’ы и т.д.).
+- оператор = long-running процесс; Reconcile вызывается на create/update/delete CR и по requeue (не «cron раз в N»).
+- идемпотентность обязательна: повторный Reconcile не должен ломать уже правильное состояние.
+
+-- этапы Reconcile (буквально)
+1. Event / trigger — watch: CR создали/изменили/удалили, или дочерний объект изменился, или сработал RequeueAfter
+2. Fetch — Get CR по req.NamespacedName; NotFound → обычно выход (объект удалён)
+3. Deletion path (если нужно) — если DeletionTimestamp != nil: finalizer → cleanup внешних ресурсов → снять finalizer → return
+4. Observe actual — прочитать реальность: Pod/StatefulSet/PVC/Secret, метрики, внешние API
+5. Compute desired — из CR.spec построить желаемое (манифесты, число реплик, конфиг)
+6. Diff — сравнить desired vs actual
+7. Act — Create / Update / Delete / patch, чтобы схлопнуть diff (идемпотентно)
+8. Update status — записать phase, readyReplicas, conditions, lastError в CR.status
+9. Result — return:
+   - {}, nil — готово, ждать следующего event
+   - {RequeueAfter: T}, nil — проверить снова через T (ещё не Ready / ждём сторону)
+   - {}, err — ошибка → runtime сам retry с backoff
+
+-- пример Reconcile (kubebuilder / controller-runtime, упрощённо)
+```go
+func (r *OrderClusterReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
+    // 1. загрузить CR
+    var oc appsv1.OrderCluster
+    if err := r.Get(ctx, req.NamespacedName, &oc); err != nil {
+        return ctrl.Result{}, client.IgnoreNotFound(err) // CR удалён — ок
+    }
+
+    // 2. желаемое: StatefulSet с oc.Spec.Shards реплик
+    want := desiredStatefulSet(&oc) // имя, labels, ownerRef на oc
+    var have appsv1.StatefulSet
+    err := r.Get(ctx, types.NamespacedName{Name: want.Name, Namespace: want.Namespace}, &have)
+    if errors.IsNotFound(err) {
+        if err := r.Create(ctx, want); err != nil {
+            return ctrl.Result{}, err
+        }
+        return ctrl.Result{RequeueAfter: 5 * time.Second}, nil // подождать Ready
+    }
+    if err != nil {
+        return ctrl.Result{}, err
+    }
+
+    // 3. diff → update (например shards изменились)
+    if *have.Spec.Replicas != oc.Spec.Shards {
+        have.Spec.Replicas = &oc.Spec.Shards
+        if err := r.Update(ctx, &have); err != nil {
+            return ctrl.Result{}, err
+        }
+    }
+
+    // 4. status из реальности
+    oc.Status.ReadyShards = have.Status.ReadyReplicas
+    oc.Status.Phase = phaseFrom(&have)
+    if err := r.Status().Update(ctx, &oc); err != nil {
+        return ctrl.Result{}, err
+    }
+
+    // 5. если ещё не Ready — requeue; иначе конец
+    if have.Status.ReadyReplicas != oc.Spec.Shards {
+        return ctrl.Result{RequeueAfter: 10 * time.Second}, nil
+    }
+    return ctrl.Result{}, nil
+}
+```
+- поток: Get CR → Create/Update дочерних объектов → Update status → Requeue при необходимости
 
 --- Основные паттерны операторов
 -- Предоставление (Provisioning)

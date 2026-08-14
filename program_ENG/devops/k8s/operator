@@ -9,6 +9,17 @@
 - For example we can declare MySQLCluster or PostgresCluster or KafkaCluster as
 full-fledged resource (instead of manually writing several StatefulSets,
 ConfigMaps, PVC etc.).
+- CRD = API schema/type (class): which kind, which spec/status fields are allowed.
+- installed into the cluster as a manifest (YAML); with kubebuilder often generated from Go structs.
+- CRD alone creates nothing — it only teaches the API a new kind.
+
+-- Custom Resource (CR)
+- an instance of a CRD type (object); analogy: CRD ≈ Pod API schema, CR ≈ a concrete Pod.
+- user writes YAML: apiVersion + kind (from CRD) + metadata.name + spec.
+- example: kind: PostgresCluster, name: app-pg, spec.instances: 3
+- kubectl apply CR → object in etcd; controller sees it and reconciles.
+- spec = desired; status = what the controller writes about actual state.
+- without installed CRD, apply CR fails (unknown kind); without controller, CR sits inert.
 
 -- Controller (or Reconciler)
 - Any resource in Kubernetes is managed by some controller.
@@ -17,6 +28,69 @@ For CRD – this will be a custom controller, written specifically for your appl
 (described in CR manifest) with real state in cluster.
 - If controller sees that "real state does not match desired",
 it takes actions to bring system to needed state (creates/updates Pods, ConfigMaps, StatefulSets etc.).
+- operator = long-running process; Reconcile runs on CR create/update/delete and on requeue (not "cron every N").
+- idempotency is mandatory: a repeated Reconcile must not break an already-correct state.
+
+-- Reconcile stages (literally)
+1. Event / trigger — watch: CR created/updated/deleted, or a child object changed, or RequeueAfter fired
+2. Fetch — Get CR by req.NamespacedName; NotFound → usually exit (object deleted)
+3. Deletion path (if needed) — if DeletionTimestamp != nil: finalizer → cleanup external resources → remove finalizer → return
+4. Observe actual — read reality: Pod/StatefulSet/PVC/Secret, metrics, external APIs
+5. Compute desired — from CR.spec build desired (manifests, replica count, config)
+6. Diff — compare desired vs actual
+7. Act — Create / Update / Delete / patch to close the diff (idempotently)
+8. Update status — write phase, readyReplicas, conditions, lastError to CR.status
+9. Result — return:
+   - {}, nil — done, wait for next event
+   - {RequeueAfter: T}, nil — check again after T (not Ready yet / waiting on something)
+   - {}, err — error → runtime retries with backoff
+
+-- Reconcile example (kubebuilder / controller-runtime, simplified)
+```go
+func (r *OrderClusterReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
+    // 1. load CR
+    var oc appsv1.OrderCluster
+    if err := r.Get(ctx, req.NamespacedName, &oc); err != nil {
+        return ctrl.Result{}, client.IgnoreNotFound(err) // CR deleted — ok
+    }
+
+    // 2. desired: StatefulSet with oc.Spec.Shards replicas
+    want := desiredStatefulSet(&oc) // name, labels, ownerRef on oc
+    var have appsv1.StatefulSet
+    err := r.Get(ctx, types.NamespacedName{Name: want.Name, Namespace: want.Namespace}, &have)
+    if errors.IsNotFound(err) {
+        if err := r.Create(ctx, want); err != nil {
+            return ctrl.Result{}, err
+        }
+        return ctrl.Result{RequeueAfter: 5 * time.Second}, nil // wait for Ready
+    }
+    if err != nil {
+        return ctrl.Result{}, err
+    }
+
+    // 3. diff → update (e.g. shards changed)
+    if *have.Spec.Replicas != oc.Spec.Shards {
+        have.Spec.Replicas = &oc.Spec.Shards
+        if err := r.Update(ctx, &have); err != nil {
+            return ctrl.Result{}, err
+        }
+    }
+
+    // 4. status from reality
+    oc.Status.ReadyShards = have.Status.ReadyReplicas
+    oc.Status.Phase = phaseFrom(&have)
+    if err := r.Status().Update(ctx, &oc); err != nil {
+        return ctrl.Result{}, err
+    }
+
+    // 5. if not Ready yet — requeue; else done
+    if have.Status.ReadyReplicas != oc.Spec.Shards {
+        return ctrl.Result{RequeueAfter: 10 * time.Second}, nil
+    }
+    return ctrl.Result{}, nil
+}
+```
+- flow: Get CR → Create/Update child objects → Update status → Requeue if needed
 
 --- Main operator patterns
 -- Provisioning

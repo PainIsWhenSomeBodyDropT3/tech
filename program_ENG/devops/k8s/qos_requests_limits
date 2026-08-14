@@ -1,10 +1,11 @@
 --- Requests, Limits, QoS (K8s)
 - requests — how many resources the scheduler reserves when placing a pod on a node
-- limits — maximum the pod may consume
+- limits — maximum a container may consume
+- both are per container; "how much on the node" = sum(requests) vs allocatable
 
 -- CPU
 -- requests
-- guaranteed share of CPU (cpu units, 1 = 1 core)
+- guaranteed share of CPU (cpu units, 1 = 1 core; 250m = 0.25 core)
 - used by the scheduler: sum(requests) <= node allocatable
 
 -- limits
@@ -20,17 +21,40 @@
 - exceed → OOMKilled (container is killed, may restart per restartPolicy)
 
 -- QoS classes (quality of service under node resource pressure)
+- not a separate YAML field — kubelet computes the pod class from container requests/limits
+- main point: who gets evicted first under node memory pressure
+- do not confuse with scheduling (placement uses requests) or CPU throttle (from limit)
+
+-- why QoS
+- node is out of memory → kubelet picks a victim to save the node
+- eviction order (simplified): BestEffort → Burstable → Guaranteed
+- within Burstable: higher eviction priority for pods that exceed their request more (usage vs request)
+
 -- Guaranteed
-- every container: limits == requests (for all resources)
+- every container: requests == limits for both cpu and memory (both set and equal)
 - evicted last under pressure
+- example: requests/limits both { cpu: "1", memory: "1Gi" }
+- for critical stateful (DB, payment) — when eviction should almost never happen
 
 -- Burstable
-- at least one container has requests, but limits != requests (or limits unset)
-- medium priority
+- has requests and/or limits, but not full Guaranteed (limits > requests, or limit on only one resource, or request without limit)
+- medium eviction priority
+- typical app/API: request at p95, limit higher "for spikes"
+- example: requests 250m/256Mi, limits 1/1Gi
 
 -- BestEffort
-- requests and limits unset
-- evicted first under node memory pressure
+- no container has requests or limits
+- evicted first under memory pressure
+- "free guest" on the node — ok for dev/junk, trash for prod workloads
+
+-- QoS vs OOM vs throttle (do not mix)
+- memory limit exceeded → container OOMKill (exit 137), not QoS eviction
+- node memory pressure → kubelet Evicted the whole pod (Evicted event), that is QoS
+- CPU limit → throttle, process stays alive; QoS is not mainly about CPU
+
+-- check the class
+- kubectl get pod <name> -o jsonpath='{.status.qosClass}'
+- values: Guaranteed | Burstable | BestEffort
 
 -- What happens on OOM
 - container exceeded memory limit → kernel OOM killer → container exit 137
@@ -46,10 +70,12 @@
 - predictable placement (no overcommit chaos)
 - protects the node from one greedy pod
 - foundation for HPA/VPA, ResourceQuota, LimitRange
+- QoS is a consequence of correct requests/limits
 
 -- Setup (practice)
 - always set requests (minimum for scheduling)
 - memory: limit ≈ request or limit slightly higher (JVM -XX:MaxRAMPercentage)
 - CPU: request by p95 usage, limit optional for batch; for latency-critical — often request only
 - Guaranteed for critical stateful (DB sidecar, payment)
-- monitor OOMKilled and throttling in Prometheus
+- do not leave BestEffort in prod without a reason
+- monitor OOMKilled, Evicted, and throttling in Prometheus

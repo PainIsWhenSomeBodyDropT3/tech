@@ -9,31 +9,49 @@
 - API gateway lite
 
 -- Worker processes / connections
-- master process + worker processes (usually = CPU cores)
-- worker_connections — max connections per worker
-- max clients ≈ worker_processes × worker_connections
+- worker = nginx OS process with an event loop inside; connections live in it, not as separate processes
+- master (1) — reads config, listen sockets, forks workers, reload (new workers + graceful shutdown of old); almost no traffic itself
+- workers — accept on the same port, HTTP, static / proxy_pass, logs; kernel distributes new connections among them
+- vs Apache prefork: 1 connection ≈ 1 process/thread; nginx: 1 worker holds many connections (epoll/kqueue, non-blocking)
+- worker_processes auto — usually = CPU cores; extra workers on few cores = context switch, not throughput
+- worker_connections — max connections per worker (each = fd)
+- max clients ≈ worker_processes × worker_connections (also capped by ulimit)
 - async non-blocking I/O — little memory per connection
 - worker_rlimit_nofile — fd limit per worker
 
 -- server / location (routing)
+- routing: which request goes where
 -- server block
-- virtual host: listen port, server_name (domain)
-- one nginx → many sites/APIs
+- virtual host: is this request mine? listen port + server_name (domain)
+- one nginx → many sites/APIs on one machine
+- Host: api.example.com → its server {}, www.example.com → another
 
 -- location block
-- match URI: = exact, ^~ prefix, ~ regex, / default
+- inside the chosen server: how to handle this URI (static / proxy / health)
+- match URI: = exact, ^~ prefix (skip regex), ~ regex, ~* case-insensitive, / prefix default
 - priority: exact > ^~ > regex (first) > prefix longest
 
 -- proxy_pass
-- proxying to upstream/backend
-- http://backend or unix socket
-- trailing slash matters: location /api/ + proxy_pass http://backend/ — strip /api/
-- headers: Host, X-Real-IP, X-Forwarded-For, X-Forwarded-Proto
+- nginx does not run business logic — accepts outside, proxies to the app (http://backend or unix socket)
+- client → nginx → backend; app sees nginx, not the public internet
+- trailing slash matters: location /api/ + proxy_pass http://backend/ — strip /api/ (/api/users → /users)
+- without trailing slash on proxy_pass, URI often forwarded as-is; wrong strip → backend 404
+- headers: Host, X-Real-IP, X-Forwarded-For, X-Forwarded-Proto — so backend knows real Host/IP/scheme, not nginx IP
 
 -- rewrite
-- change URI before proxy or static
+- rewrite URI inside nginx before proxy/static (client asked one path — onward goes another)
+- why: old URLs, SEO, trailing slash, internal path remap without an external redirect
+- location picks a rule by path; rewrite changes the path itself
 - rewrite ^/old/(.*)$ /new/$1 permanent|redirect|last|break
-- return 301/302/404 — faster than rewrite for redirects
+- flags:
+  - permanent — 301 to the client ("remember the new URL")
+  - redirect — 302 temporary
+  - last — URI changed inside nginx, re-search location
+  - break — URI changed, stay in the current location (then proxy/static)
+- permanent/redirect — browser sees the new address
+- last/break — client may stay on /old/..., backend already got /new/...
+- return 301/302/404 — faster and simpler than rewrite for dumb redirects (HTTP→HTTPS)
+- rewrite is for regex + capture groups ($1); otherwise use return
 
 -- HTTPS / TLS termination
 - nginx accepts TLS, backend gets plain HTTP (or re-encrypt)

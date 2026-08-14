@@ -9,31 +9,49 @@
 - API gateway lite
 
 -- Worker processes / connections
-- master process + worker processes (обычно = CPU cores)
-- worker_connections — max соединений на worker
-- max clients ≈ worker_processes × worker_connections
+- worker = OS-процесс nginx с event loop внутри; соединения живут в нём, не как отдельные процессы
+- master (1) — читает конфиг, listen-сокеты, fork workers, reload (новые workers + graceful shutdown старых); сам трафик почти не крутит
+- workers — accept на том же порту, HTTP, static / proxy_pass, логи; ядро раздаёт новые connections между ними
+- vs Apache prefork: там 1 connection ≈ 1 процесс/thread; nginx: 1 worker держит много connections (epoll/kqueue, non-blocking)
+- worker_processes auto — обычно = CPU cores; лишние workers на мало ядер — context switch, не throughput
+- worker_connections — max соединений на worker (каждое = fd)
+- max clients ≈ worker_processes × worker_connections (ещё упирается в ulimit)
 - async non-blocking I/O — мало памяти на connection
 - worker_rlimit_nofile — лимит fd на worker
 
 -- server / location (routing)
+- роутинг: какой запрос куда отдать
 -- server block
-- virtual host: listen port, server_name (domain)
-- один nginx → много сайтов/API
+- virtual host: этот запрос мой? listen port + server_name (domain)
+- один nginx → много сайтов/API на одной машине
+- Host: api.example.com → свой server {}, www.example.com → другой
 
 -- location block
-- match URI: = exact, ^~ prefix, ~ regex, / default
+- внутри выбранного server: какой URI как обработать (static / proxy / health)
+- match URI: = exact, ^~ prefix (regex больше не смотри), ~ regex, ~* case-insensitive, / prefix default
 - приоритет: exact > ^~ > regex (first) > prefix longest
 
 -- proxy_pass
-- проксирование на upstream/backend
-- http://backend или unix socket
-- trailing slash matters: location /api/ + proxy_pass http://backend/ — strip /api/
-- headers: Host, X-Real-IP, X-Forwarded-For, X-Forwarded-Proto
+- nginx сам не считает бизнес-логику — принимает снаружи, проксирует на app (http://backend или unix socket)
+- клиент → nginx → backend; app видит nginx, не публичный интернет
+- trailing slash matters: location /api/ + proxy_pass http://backend/ — strip /api/ (/api/users → /users)
+- без слэша на конце proxy_pass URI часто уходит как есть; срезал/не срезал не то — бэкенд 404
+- headers: Host, X-Real-IP, X-Forwarded-For, X-Forwarded-Proto — чтобы бэкенд знал реальный Host/IP/схему, не IP nginx
 
 -- rewrite
-- изменение URI до proxy или static
+- переписать URI внутри nginx до proxy/static (клиент спросил одно — дальше идёт другое)
+- зачем: старые URL, SEO, trailing slash, внутренний remap пути без редиректа наружу
+- location выбирает правило по пути; rewrite меняет сам путь
 - rewrite ^/old/(.*)$ /new/$1 permanent|redirect|last|break
-- return 301/302/404 — быстрее чем rewrite для редиректов
+- флаги:
+  - permanent — 301 клиенту («запомни новый URL»)
+  - redirect — 302 временный
+  - last — URI поменяли внутри nginx, заново ищем location
+  - break — URI поменяли, остаёмся в текущем location (дальше proxy/static)
+- permanent/redirect — браузер видит новый адрес
+- last/break — клиент может остаться на /old/..., бэкенд уже получил /new/...
+- return 301/302/404 — быстрее и проще чем rewrite для тупых редиректов (HTTP→HTTPS)
+- rewrite нужен когда есть regex и захват групп ($1); иначе return
 
 -- HTTPS / TLS termination
 - nginx принимает TLS, backend получает plain HTTP (или re-encrypt)
