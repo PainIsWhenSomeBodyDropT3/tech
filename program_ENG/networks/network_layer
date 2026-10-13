@@ -1,36 +1,63 @@
---- Network layer
+--- Network layer (OSI L3)
+- task: deliver a packet from the sending host to the receiving host across many networks (routers)
+- hop-by-hop: each router looks at dst IP and decides who to pass the packet to next
+- best effort: connectionless, no delivery/order guarantee — that's L4's (TCP's) job
 
 --- Tasks
-- congestion control
-- quality of service
-- fragmentation
-- error detection
--- route building
-- find routers
-- assign weights to routes
-- build route to each (Dijkstra algorithm)
-- form routing table
-- routing tables - huge, therefore use hierarchical routing (cities, regions, countries)
+- addressing (IP) and routing
+- fragmentation (if a packet is larger than the next link's MTU)
+- congestion handling (router drops packets or marks them with ECN), QoS (traffic prioritization via the DSCP field)
+- error detection — IPv4 only has a header checksum (data is checked by L2 CRC and L4 checksum)
+
+-- IP addresses and subnets
+- IPv4 — 32 bits (192.168.1.10), IPv6 — 128 bits (2001:db8::1)
+- CIDR: 192.168.1.0/24 → first 24 bits are the network, the remaining 8 are hosts (256 addresses)
+- the mask tells the host: receiver in my network → send directly (via ARP), otherwise → to the default gateway (router)
+- private ranges (not routed on the internet): 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16; 127.0.0.0/8 — loopback
+
+-- Route building
+- a router keeps a routing table: "destination network → next hop / interface"; the longest matching prefix wins (longest prefix match)
+- routes are static or come from routing protocols:
+  * link-state (OSPF): each router knows the whole topology and computes shortest paths with Dijkstra (weights = link cost)
+  * distance-vector (RIP): neighbors exchange "network X is N hops away from me" (Bellman-Ford)
+  * BGP — between autonomous systems (ISPs) on the internet, chooses by policy rather than shortest path
+- tables are huge → hierarchical routing (prefix aggregation, autonomous systems — like cities, regions, countries)
 
 --- Protocols
 -- IPv4
-- no connection
-- no guarantee
-- max 64kb
-- after fragmentation - 1500 bytes
-- structure - version, header length in 32 bits, service class,
-total length, fragment number, 3 bits (empty, DF, MF), fragment offset from beginning, TTL,
-protocol type, checksum, sender IP, receiver IP, options
-- options - static\dynamic route, security, timestamps
+- connectionless, no delivery guarantee
+- max packet size 65535 bytes (total length field is 16 bits)
+- in practice a packet ≤ link MTU (Ethernet: 1500 bytes); a router fragments a larger packet (unless DF is set)
+- fragments are reassembled only by the final receiver; one lost fragment = whole packet lost → fragmentation is avoided (Path MTU Discovery)
+- header 20–60 bytes: version, IHL (header length in 32-bit words), DSCP/ToS (service class), total length,
+  identification (packet id for reassembling fragments), 3 flag bits (reserved, DF — don't fragment, MF — more fragments),
+  fragment offset (from the start), TTL, protocol (what's inside: TCP=6, UDP=17, ICMP=1), header checksum, src IP, dst IP, options
+- TTL — hop counter: each router decrements it, at 0 the packet is dropped (protection from endless loops)
+- options — route recording, timestamps, security (practically unused)
 
--- IPv6 
-- not compatible with IPv4
-- more addresses than v4
-- smaller header
-- no fragmentation (if doesn't fit MTU - packet rejection)
-- structure - version, service class, how to process packet, payload length, next header (
-options, and in last packet TCP or UDP), TTL, send IP address, receive IP address
+-- IPv6
+- not directly compatible with IPv4 (transition: dual stack, tunnels, NAT64)
+- 128-bit addresses → enough for everyone, no need for NAT
+- fixed 40-byte header (more bytes than IPv4's 20, but simpler): no checksum, no options (moved to extension headers) → faster processing on routers
+- routers don't fragment: packet larger than MTU → drop + ICMPv6 "Packet Too Big", sender reduces size (only the source may fragment)
+- fields: version, traffic class (QoS), flow label (marks a flow for identical handling), payload length,
+  next header (type of the next header: extension header or TCP/UDP), hop limit (TTL analogue), src IP, dst IP
 
--- Other protocols
-- ICMP, ARP, DHCP, NAT
+-- ICMP
+- L3 service messages: echo request/reply (ping), destination unreachable, time exceeded
+- traceroute: sends packets with TTL=1,2,3… and collects ICMP time exceeded from each router on the path
 
+-- DHCP
+- automatically gives a host its IP, mask, gateway, DNS servers
+- DORA: Discover (broadcast "any DHCP here?") → Offer → Request → Ack; the address is leased for a period
+- runs over UDP (ports 67/68) but solves L3 configuration
+
+-- ARP — IP → MAC in the local network, see [networks/data_link_layer]
+
+-- NAT (Network Address Translation)
+- a router rewrites addresses in headers: many devices with private IPs reach the internet through one public IP
+- NAPT/PAT (home router): (private IP:port) ↔ (public IP:new port), the router keeps a translation table
+- example: 192.168.1.5:51000 → router → 203.0.113.7:40001 → server; the reply to :40001 is sent back to 192.168.1.5:51000
+- consequence: nobody outside can connect first to a host behind NAT (needs port forwarding / hole punching / relay, like TURN in WebRTC)
+- UDP entries live by timeout → client needs keepalives
+- invented because of IPv4 shortage; hides the internal network but is not a firewall replacement

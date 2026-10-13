@@ -27,7 +27,10 @@
 -- Comparison by axes
 -- Metrics
 - CW: PutMetricData / agent, dimensions, alarms → SNS/ASG
-- Prometheus: scrape endpoints, high cardinality ok (with care), recording rules
+- Prometheus: pull — it calls services' /metrics itself (scrape); PromQL, recording rules
+  * cardinality: each label combination = a separate time series in memory → don't put user_id/request_id in labels
+  * but custom metrics don't cost $ each like in CW
+- Prometheus metric types: counter (only grows, use rate()), gauge (current value), histogram (buckets → p99), summary
 - Grafana: draws both
 
 -- Logs

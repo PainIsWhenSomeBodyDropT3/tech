@@ -1,30 +1,51 @@
 --- HPA (Horizontal Pod Autoscaler)
-- автоматически меняет replicas Deployment/StatefulSet/ReplicaSet
+- автоматически меняет replicas Deployment/StatefulSet/ReplicaSet (через subresource /scale)
 - цель: держать метрику около target (CPU, memory, custom)
+- это controller в controller-manager, опрашивает метрики каждые 15 сек
 
 -- Зачем
 - scale out под нагрузкой, scale in в простое
 - экономия и защита от spike без ручного kubectl scale
 
 -- Метрики
-- Resource: CPU / memory (нужен metrics-server)
-- Custom / External: Prometheus Adapter, Keda, cloud metrics
-- несколько метрик → берётся max желаемых replicas среди них
+- Resource: CPU / memory — берутся из metrics-server (Metrics API)
+  * target в % — это % от requests: requests cpu 500m, target 70% → цель ~350m на pod
+- Custom (метрика pod'а: RPS, активные соединения) / External (вне кластера: длина очереди SQS/Kafka lag)
+- источник custom/external — адаптер, который реализует custom.metrics.k8s.io API:
+  * Prometheus Adapter — превращает PromQL-запрос в метрику для HPA (например http_requests_per_second)
+  * KEDA — готовые scalers (Kafka, RabbitMQ, SQS, Prometheus, cron), умеет scale to zero (HPA min ≥ 1)
+- несколько метрик → для каждой считается desired, берётся max
 
 -- Алгоритм (упрощённо)
 - desired = ceil(currentReplicas * currentMetric / targetMetric)
+  * 4 pod, CPU 90%, target 60% → ceil(4 * 90/60) = 6
+- tolerance 10%: если отношение метрик в пределах 0.9–1.1 — ничего не делать
 - minReplicas / maxReplicas — границы
-- stabilizationWindow — антифлаппинг при scale down
+- behavior: stabilizationWindowSeconds — антифлаппинг: scale down смотрит на max рекомендацию
+  за окно (default 300 сек), scale up — сразу (окно 0)
+- behavior.policies — скорость: например «не больше +4 pod или +100% за 60 сек»
+
+-- Пример (autoscaling/v2)
+  apiVersion: autoscaling/v2
+  kind: HorizontalPodAutoscaler
+  spec:
+    scaleTargetRef: {apiVersion: apps/v1, kind: Deployment, name: api}
+    minReplicas: 2
+    maxReplicas: 20
+    metrics:
+    - type: Resource
+      resource: {name: cpu, target: {type: Utilization, averageUtilization: 70}}
 
 -- Требования
-- у pod должны быть resources.requests (особенно CPU)
-- metrics-server установлен
-- нельзя одновременно жёстко конфликтовать с ручным scale без понимания
+- у pod должны быть resources.requests (без них % utilization не посчитать → HPA не работает)
+- metrics-server установлен (для custom — адаптер)
+- не задавать replicas в манифесте Deployment: kubectl apply перезапишет то, что выставил HPA
 
 -- HPA vs VPA vs Cluster Autoscaler
 - HPA — больше/меньше pod
-- VPA — больше/меньше CPU/RAM у pod (осторожно с HPA)
-- Cluster Autoscaler — больше/меньше nodes
+- VPA — подбирает requests/limits pod'а (пересоздаёт pod); не использовать с HPA на одной метрике CPU/memory — будут драться
+- Cluster Autoscaler / Karpenter — больше/меньше nodes: добавляет ноду, когда pod Pending из-за нехватки ресурсов
+- типичная цепочка: нагрузка ↑ → HPA добавил pod → не влезли → CA добавил ноду
 
 -- Плюсы
 - реакция на load без человека
@@ -32,11 +53,12 @@
 
 -- Минусы
 - CPU-only часто плохой proxy для реальной нагрузки (очередь, latency)
-- cold start новых pod (особенно JVM)
-- scale down слишком агрессивный → thrashing
+- реакция с задержкой: сбор метрик + cold start новых pod (особенно JVM) + возможно новая нода
+- scale down слишком агрессивный → thrashing (то вверх, то вниз)
+- memory как метрика плоха для языков с GC: память не освобождается обратно → не scale down
 
 -- Настройка
 - metrics-server
-- HPA: min 2, max 20, targetCPUUtilization 60–70
+- HPA: min 2, max 20, averageUtilization 60–70
 - behavior.scaleDown.stabilizationWindowSeconds: 300
 - для очередей — custom metric (depth) или KEDA

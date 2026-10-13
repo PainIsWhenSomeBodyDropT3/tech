@@ -1,0 +1,26 @@
+--- Exam topics (git)
+- each question = what you can really be asked in an interview
+- notes on the topic — path in [brackets] next to the block header; if the answer is in another file, the path is next to the question
+
+--- Basics  [git/basics]
+? What are commit, branch and HEAD in git?
+? How does git fetch differ from git pull?
+? What's the difference between merge and rebase? When to use each?
+? Why shouldn't you rebase a shared (pushed) branch?
+? What is a fast-forward merge?
+? Why is git push --force-with-lease better than --force?
+? What does git cherry-pick do and when is it needed?
+? How does git reset differ from git revert?
+? What's the difference between reset --soft, --mixed and --hard?
+? How do you resolve a conflict during merge/rebase?
+? What are git stash, git bisect, git blame?
+? What is detached HEAD and why is it dangerous?
+? What branching strategies exist?
+
+--- Submodules  [git/submodules]
+? What is a git submodule and how does the parent store a reference to it?
+? How does a submodule differ from subtree and vendoring?
+? Why is the submodule folder empty after clone and how do you fix it?
+? How do you update a submodule and commit that in the parent?
+? Why is there often a detached HEAD inside a submodule?
+? Pros and cons of submodules?

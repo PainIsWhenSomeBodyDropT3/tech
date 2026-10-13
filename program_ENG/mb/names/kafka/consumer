@@ -1,29 +1,46 @@
 --- Kafka Consumer
 - reads records from partition log by offset; usually in a consumer group
-- pull model: consumer requests batches itself (not push from broker)
+- pull model: consumer requests batches itself (poll/fetch), not push from broker
+  * plus: the consumer sets its own pace, a slow consumer isn't flooded
+- offset — record number in a partition; consumer stores "how far it has read" (committed offset)
 
--- Isolation / read semantics (transactional producers)
--- read_uncommitted
+-- Isolation / read semantics (for transactional producers)
+-- read_uncommitted (default)
 - sees uncommitted transactional messages too; faster/simpler
-- risk of "dirty" data that will later abort
-
+- risk of "dirty" data that will later be aborted
 -- read_committed
 - only committed; aborted are skipped
-- higher consistency for transactional workloads
+- reads up to LSO (last stable offset) — while a transaction is open, the consumer won't move past it
+- needed for exactly-once chains
 
 -- Commit offsets
-- auto-commit vs manual commit after successful processing
-- at-least-once is typical: process → commit; crash before commit → reprocess
-- forget commit / commit before side-effect → dupes or loss (semantics)
+- committed offset is stored in the internal topic __consumer_offsets (compacted)
+- auto-commit (enable.auto.commit=true, every 5s): commits what poll returned, even if not processed yet
+  * crash → some messages lost or processed again
+- manual commit after successful processing → at-least-once: process → commit; crash before commit → reprocess
+- commit before side-effect → loss; after without dedup → dupes
+- auto.offset.reset — where to start if there's no committed offset (new group) or it was removed by retention
+  * latest (default) — only new messages; earliest — from the beginning of the log
 
 -- Consumer group
-- parallelism: one partition ≤ one active consumer in the group
+- consumers with the same group.id split the topic's partitions between them
+- one partition → at most one consumer in the group (this is how order is preserved)
 - consumers > partitions → extras idle
-- group.id on client glues group members
-- read partition leaders; Kafka stores group offsets (__consumer_offsets)
-- join/leave → rebalance (processing pause — risk)
-- several groups on one topic = independent "subscribers" (fan-out)
+- several groups on one topic = independent "subscribers" (fan-out), each with its own offsets
+- by default read from the leader; since 2.4 can read from the nearest follower replica (client.rack, KIP-392)
+- consumer lag = last offset in partition − group's committed offset → main "we can't keep up" metric
+
+-- Rebalance
+- redistribution of partitions among the group's consumers
+- when: consumer join/leave, crash (no heartbeat within session.timeout.ms), partition count changed
+- poll not called for longer than max.poll.interval.ms (default 5 min) → consumer considered dead → rebalance
+  * typical cause: slow processing of a batch
+- eager rebalance (old): everyone gives up all partitions → "stop the world"
+- cooperative (incremental): only the needed partitions move, the rest keep working
+- static membership (group.instance.id): pod restart within session.timeout doesn't trigger rebalance
+- Kafka 4.0: new protocol (KIP-848, group.protocol=consumer) — the broker coordinates rebalance, no global pause
 
 -- Setup / practice
 - enable.auto.commit=false + commit after successful side-effect (or EOS)
-- session.timeout / max.poll.* for processing time; batch size deliberately
+- max.poll.records / max.poll.interval.ms for processing time
+- idempotent handler (repeats after rebalance are inevitable)

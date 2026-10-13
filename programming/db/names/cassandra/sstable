@@ -20,7 +20,7 @@
 - false positive возможен, false negative — нет
 
 -- CompressionInfo / Summary / TOC / Digest
-- метаданные сжатия, summary index, checksums, список компонентов
+- метаданные сжатия, Summary (выборка из Index в RAM — быстро найти нужный участок Index), checksums, список компонентов
 
 -- Жизненный цикл
 1. Memtable flush → новый SSTable set
@@ -44,7 +44,7 @@
 - tombstones занимают место до grace + compaction
 
 -- Подводные камни
-- считать SSTable «одной таблицей SQL» — это файлы одной column family
+- считать SSTable «одной таблицей SQL» — у одной таблицы много SSTable, и один ключ может быть размазан по нескольким
 - отключать compression «для скорости» без бенчмарка
 - bloom filter слишком маленький → много лишних seeks
 - ручное удаление файлов SSTable — коррупция

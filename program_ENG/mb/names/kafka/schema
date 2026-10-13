@@ -1,50 +1,61 @@
 --- Schema (Kafka)
 - message structure contract between producer and consumer
-- without schema — breaking changes silently break consumers
+- the Kafka broker itself doesn't check schemas — it sees only bytes
+- without schema — breaking changes (a renamed field) silently break consumers
+
+-- Schema Registry
+- separate service (Confluent / Apicurio / Redpanda), stores schema versions per subject
+- producer registers/looks up the schema → gets a schema id
+- the message carries not the schema but a 5-byte prefix: magic byte 0 + 4-byte schema id
+- consumer fetches the schema by id from the registry (cached) and deserializes
+- when a new version is registered, the registry checks compatibility → rejects incompatible ones
 
 -- Why schema
 - payload validation on produce/consume
-- evolution without full redeploy of all services
-- contract documentation (topic-value schema)
+- evolution without redeploying all services at once
+- contract documentation (subject topic-value)
 
 -- Formats
 -- JSON
 - human readable, schema optional (JSON Schema)
-- large payload, no compact binary
-- loose typing
-
+- large payload (field names in every message), loose typing
 -- Avro
-- compact binary, schema embedded by id (with registry)
-- strong typing, default values, unions
+- compact binary: no field names in data → can't read without the schema
+- strong typing, default values, unions (union {null, string} = nullable field)
 - de-facto standard in Kafka ecosystem (Confluent)
-
 -- Protobuf
-- compact, codegen, backward compat via field numbers
-- popular in gRPC + Kafka combo
+- compact, codegen; compatibility via field numbers (tags)
+  * never change/reuse a field number; removed ones go to reserved
+- popular in gRPC + Kafka combo, convenient in Go
 
 -- Avro vs JSON vs Protobuf (brief)
-- Avro: best for Kafka + schema registry, evolution rules
+- Avro: best for Kafka + schema registry, strict evolution rules
 - Protobuf: gRPC shops, strict codegen
 - JSON: simplicity, debug, but worse evolution and size
 
 -- Compatibility modes
--- BACKWARD (default)
-- new schema can read old data
-- can add fields with defaults, don't delete required
-
+-- BACKWARD (default in Confluent SR)
+- new schema can read data written with the old one
+- allowed: delete fields, add fields WITH default
+- deploy order: upgrade consumers first, then producers
 -- FORWARD
-- old consumer reads new data
-- can delete fields with defaults
-
+- old schema can read data written with the new one
+- allowed: add fields, delete fields WITH default
+- deploy order: producers first, then consumers
 -- FULL
-- backward + forward
-
+- backward + forward: add/delete only fields with defaults; any deploy order
+-- *_TRANSITIVE
+- checked against ALL previous versions, not only the latest
 -- NONE
-- anything goes — dangerous
+- no checks — dangerous
+
+-- Example
+- v1 {id, name}; v2 adds email without default
+  * BACKWARD: no — new reader reads an old message, there's nowhere to get email from
+  * with default "" → OK
 
 -- Setup
-- Schema Registry HA (3 nodes)
-- subject naming: topic-value strategy
+- Schema Registry HA (several instances)
+- subject naming: TopicNameStrategy (topic-value / topic-key)
 - CI: schema compatibility check before deploy
-- producer: AvroSerializer + registry URL
-- consumer: specific reader vs generic record
+- producer: Avro/Protobuf serializer + registry URL; auto.register.schemas=false in prod

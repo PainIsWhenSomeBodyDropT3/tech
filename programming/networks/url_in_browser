@@ -1,0 +1,52 @@
+--- Что происходит, когда вводишь URL в браузер (https://example.com/page)
+- классический вопрос собеседования: проверяет понимание всего стека сразу
+- ответ — цепочка: URL → DNS → TCP → TLS → HTTP → обработка на сервере → рендеринг
+
+-- 1. Разбор URL
+- схема (https → порт 443 по умолчанию), host (example.com), path (/page), query (?a=1)
+- HSTS: если домен в HSTS-списке браузера — сразу https, даже если ввели http
+- если ввели не URL, а просто текст — это поисковый запрос
+
+-- 2. DNS: имя → IP
+- кеш браузера → кеш ОС (+ /etc/hosts) → рекурсивный резолвер (провайдер / 8.8.8.8)
+- резолвер при промахе кеша: root → TLD (.com) → authoritative NS домена → A/AAAA-запись
+- ответ кешируется на TTL записи
+- подробнее — [networks/прикладной]
+
+-- 3. Как пакеты уходят с машины (L3/L2)
+- ОС по маске подсети видит: IP сервера в чужой сети → отправлять на default gateway
+- ARP: узнать MAC роутера; кадр уходит на роутер
+- домашний роутер делает NAT (приватный IP:port → публичный), дальше пакеты маршрутизируются по интернету hop-by-hop
+- подробнее — [networks/сетевой], [networks/канальный]
+
+-- 4. TCP handshake
+- SYN → SYN-ACK → ACK (1 RTT); ОС выдаёт клиенту ephemeral port
+- для HTTP/3 вместо TCP — QUIC поверх UDP (транспорт и TLS объединены)
+- подробнее — [networks/tcp_handshake]
+
+-- 5. TLS handshake
+- ClientHello (SNI = example.com, ALPN = h2 / http/1.1 — какой HTTP использовать) → ServerHello + сертификат
+- браузер проверяет цепочку сертификатов до root CA, домен, срок
+- ECDHE → общий симметричный ключ; TLS 1.3 — 1 RTT
+- подробнее — [networks/шифрование]
+
+-- 6. HTTP-запрос и ответ
+- GET /page + заголовки Host, Cookie, Accept…; в HTTP/2 — бинарные фреймы, много запросов в одном соединении
+- путь на стороне сервера: CDN / load balancer (часто терминирует TLS) → reverse proxy → приложение → БД / кеш
+- ответ: статус (200 / 301 redirect / 304 Not Modified…), заголовки (Cache-Control, Set-Cookie), тело (HTML)
+- подробнее — [web/http]
+
+-- 7. Рендеринг
+- HTML → DOM, CSS → CSSOM → render tree → layout → paint
+- найденные ресурсы (CSS, JS, картинки) грузятся тем же путём, часто по уже открытому соединению (keep-alive / мультиплексирование)
+- синхронный <script> блокирует парсинг HTML (поэтому async / defer)
+
+-- Сколько RTT до первого байта (холодный старт)
+- DNS (если не в кеше) + TCP 1 RTT + TLS 1.3 1 RTT (TLS 1.2 — 2) + HTTP-запрос 1 RTT
+- поэтому ускоряют: keep-alive / connection pool, TLS resumption, HTTP/3 (QUIC: транспорт+TLS за 1 RTT, 0-RTT при повторе), CDN ближе к пользователю
+
+-- Где может сломаться (дебаг)
+- DNS: NXDOMAIN / старый IP из кеша → dig
+- TCP: timeout (firewall дропает) / connection refused (никто не слушает порт) → nc, telnet, tcpdump
+- TLS: истёк сертификат, не тот домен, нет intermediate → openssl s_client
+- HTTP: 4xx/5xx → curl -v

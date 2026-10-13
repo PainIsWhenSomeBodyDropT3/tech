@@ -1,16 +1,20 @@
 --- Kafka Message (Record)
 - единица данных в Kafka: как «строка» в append-only log partition
 - producer пишет record → broker append → consumer читает по offset
+- после чтения не удаляется (удаляет только retention/compaction)
 
 -- Зачем понимать структуру
 - key влияет на partition и ordering
 - headers — metadata без парсинга value
-- serializer/deserializer должны совпадать у producer и consumer
+- serializer/deserializer должны совпадать у producer и consumer (брокер видит только bytes)
 
 -- Структура Record
 -- key
-- optional bytes; null → sticky/round-robin partitioner
-- одинаковый key → одна partition → порядок внутри key
+- optional bytes
+- key != null → partition = hash(key) % numPartitions (murmur2) → одинаковый key → одна partition → порядок внутри key
+  * пример: key=order_id → все события одного заказа строго по порядку
+- увеличили число partitions → тот же key может попасть в другую partition (порядок per key ломается на переходе)
+- key == null → sticky partitioner: заполняет batch в одну partition, потом переключается (равномерно, но без порядка)
 
 -- value
 - payload (bytes); основной бизнес-контент
@@ -18,14 +22,14 @@
 
 -- headers / timestamp / offset
 - headers: trace-id, schema version (не влияют на partition)
-- timestamp: CreateTime или LogAppendTime
+- timestamp: CreateTime (ставит producer) или LogAppendTime (ставит broker) — настройка топика
 - offset/partition назначает broker при append
 
 -- Форматы value
-- JSON — просто, большой size; Avro/Protobuf — compact + Registry
+- JSON — просто, большой size; Avro/Protobuf — compact + Schema Registry
 - raw bytes — max control, zero contract
 
 -- Практика
 - key = business entity id; correlation_id в headers
-- value ≤ hundreds KB; large blobs → claim-check (S3)
+- value ≤ сотни KB (default лимит ~1MB); large blobs → claim-check (S3 + ссылка в сообщении)
 - Avro/Protobuf + Schema Registry для prod

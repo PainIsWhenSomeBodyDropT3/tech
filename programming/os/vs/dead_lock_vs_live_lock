@@ -9,12 +9,13 @@
 - A держит R1, ждёт R2
 - B держит R2, ждёт R1
 - оба ждут вечно
+- в Go то же самое с каналами: goroutine пишет в небуферизованный канал, а читателя нет
 
--- Условия Коффмана (все сразу)
-- mutual exclusion
-- hold and wait
-- no preemption
-- circular wait
+-- Условия Коффмана (нужны все 4 сразу; сломай любое — deadlock невозможен)
+- mutual exclusion — ресурс может держать только один
+- hold and wait — держу один ресурс и жду другой
+- no preemption — ресурс нельзя отобрать силой, только отдать добровольно
+- circular wait — цикл ожидания: A ждёт B, B ждёт A
 
 -- Livelock
 - потоки активны, но постоянно «уступают» / retry без полезной работы
@@ -23,23 +24,24 @@
 -- Пример
 - A видит конфликт → отпускает и пробует снова
 - B делает то же симметрично
-- оба вечно вежливы, работа не идёт
+- оба вечно вежливы, работа не идёт (как двое в коридоре шагают в одну сторону)
 
 -- vs Starvation
 - starvation: система прогрессирует, жертва — нет
 - deadlock/livelock: группа участников без progress
 
 -- Как избегать deadlock
-- единый порядок захвата locks
-- try-lock + backoff / timeout
-- lock hierarchy; избегать nested locks
+- единый порядок захвата locks (всегда сначала R1, потом R2) — ломает circular wait
+- try-lock + backoff / timeout (context с таймаутом в Go)
+- lock hierarchy; избегать nested locks и вызовов чужого кода под lock
 - предпочитать channels / single-owner designs
 
 -- Как избегать livelock
-- randomized backoff
+- randomized backoff (случайная пауза ломает симметрию)
 - один «лидер» решает конфликт
 - ограничить retries → fail / escalate
 
 -- Детекция
-- deadlock: thread dump — циклы wait-for graph
+- deadlock: thread dump — циклы в wait-for graph; БД сами находят deadlock и откатывают одну транзакцию
+- Go runtime: "fatal error: all goroutines are asleep - deadlock!" — только если заблокированы ВСЕ goroutine; частичный deadlock не ловится → смотреть goroutine dump (pprof)
 - livelock: high CPU + нулевой throughput метрик

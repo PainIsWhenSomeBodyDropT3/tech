@@ -1,5 +1,5 @@
 --- Memtable (Cassandra)
-- in-memory sorted buffer of fresh writes
+- in-memory sorted buffer of fresh writes (each table has its own Memtable)
 - after CommitLog data lives here until flush to disk
 - part of LSM write path: CommitLog → Memtable → SSTable
 
@@ -10,9 +10,9 @@
 
 -- Lifecycle
 1. write → CommitLog + Memtable
-2. Memtable grows (by partition key / clustering)
+2. Memtable grows; data in it is kept sorted by partition key / clustering
 3. threshold (heap / size / time) → flush
-4. new immutable SSTable created
+4. new immutable SSTable created (sequential write since data is already sorted)
 5. new Memtable accepts writes
 
 -- Reads

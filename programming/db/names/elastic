@@ -1,34 +1,57 @@
---- Elastic
-- nosql
-- OLAP
-- BASE
-- all data in json
-- no joins, no transactions
+--- Elasticsearch
+- распределённый поисковый движок на базе Apache Lucene; данные — JSON-документы
+- задачи: полнотекстовый поиск (товары, статьи), логи и метрики (ELK: Elasticsearch + Logstash + Kibana),
+  аналитика через aggregations
+- nosql, BASE, near real-time (документ доступен поиску примерно через 1 c после записи)
+- no joins, no transactions (есть ограниченные nested / parent-child)
+- обычно НЕ основная БД: source of truth — PG и т.п., в Elastic данные дублируются (CDC / очередь) для поиска
 
---- node 
-- еще один отдельный процесса эластика на другом сервере(если говорить про кластер)
-- используется для хранения шардов(как primary так и replica), но тут есть ограничение,
-что на одной ноде не может быть primary и replica шарда, которые относятся к одному index
-- uses cache чтобы заново не запрашивать данные
+--- Inverted index (обратный индекс) — почему поиск быстрый
+- для каждого слова (term) хранится список документов, где оно встречается
+  * doc1: "red apple", doc2: "green apple" → apple → [1,2]; red → [1]; green → [2]
+- поиск «apple» = взять готовый список, а не сканировать все тексты (как LIKE '%apple%' в SQL)
+- analyzer при индексации и поиске: tokenizer (разбить на слова) + filters (lowercase, стемминг «apples» → «apple», стоп-слова)
+- релевантность (score) — BM25: чаще слово в документе и реже по всей базе → выше в выдаче
 
---- index 
-- группа шардов, которые каким-то образом связаны
+--- node
+- отдельный процесс эластика (обычно на отдельном сервере), кластер = несколько нод
+- используется для хранения шардов (как primary так и replica)
+- ограничение: primary шард и его же replica не могут лежать на одной ноде (иначе падение ноды убьёт обе копии);
+  шарды разных номеров на одной ноде — норм
+- роли: master (управляет кластером: какие индексы, где шарды), data (хранит шарды, выполняет запросы),
+  ingest (предобработка документов), coordinating (принимает запрос, раскидывает по шардам, собирает ответ)
+- кэши (query cache, request cache) чтобы заново не считать одинаковые запросы
 
---- shards 
-- группа документов
-- шарды распределяются между нодами
+--- index
+- логическая коллекция однотипных документов (≈ таблица), напр. products, logs-2024.10.14
+- физически разбит на шарды
+- число primary шардов задаётся при создании и потом не меняется (только reindex / split / shrink);
+  число реплик можно менять в любой момент
+
+--- shards
+- шард = отдельный Lucene-индекс, хранит часть документов индекса
+- шарды распределяются между нодами → параллельный поиск и масштабирование
+- в какой шард попадёт документ: shard = hash(_routing, по умолчанию _id) % число_primary_шардов
+  * поэтому число primary шардов нельзя поменять — сломается расчёт
 
 -- shards types
-- primary
-- replica
+- primary — принимает запись первым, затем пересылает её на replica
+- replica — копия primary: отказоустойчивость (стала primary при падении ноды) + обслуживает чтение/поиск
 
 --- Document
-- просто наши данные в json
+- просто наши данные в json, у каждого есть _id
+- изменение = переиндексация документа целиком (новая версия, старая помечается удалённой)
+- optimistic concurrency: if_seq_no + if_primary_term при записи (как version-поле в SQL)
 
--- mappings 
-- schema definition that contains data types, fields
-- generates dynamicly for every index for every field in index
-- if we want to chage mapping - we need to reindex
-- to optimaze search - remove dynamic mappings, remove some fields from mapping that are not used in search
-
-
+-- mappings
+- schema definition that contains data types, fields (≈ схема таблицы)
+- dynamic mapping: если поля нет в mapping, тип угадывается по первому значению
+- text vs keyword:
+  * text — проходит analyzer, для полнотекстового поиска
+  * keyword — хранится как есть, для точного совпадения, сортировки, агрегаций (status, email)
+- if we want to change mapping (тип существующего поля) - we need to reindex:
+  создать новый индекс с новым mapping → _reindex API → переключить alias на новый индекс
+  * добавить НОВОЕ поле можно без reindex
+- to optimize search - отключить dynamic mapping (explicit mapping), не индексировать поля, по которым не ищут
+  (index: false) — меньше места, быстрее
+- mapping explosion: dynamic mapping на произвольных ключах JSON → тысячи полей → кластер деградирует

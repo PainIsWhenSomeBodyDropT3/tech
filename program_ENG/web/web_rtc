@@ -1,18 +1,24 @@
 --- WebRTC
 - peer-to-peer realtime media/data in the browser (and native)
-- low latency: audio/video + DataChannel
-- built-in media pipelines: capture, encode, sync, jitter buffer
+- low latency: audio/video + DataChannel (arbitrary data)
+- built-in media pipelines: capture, encode, sync, jitter buffer, echo cancellation
+- transport is mostly UDP (losing a frame is better than delay), encryption is mandatory
 
 -- Stack (simplified)
-- signaling (outside the bundle): who calls whom — via your WS/HTTP
-- ICE + STUN/TURN: NAT traversal
-- DTLS-SRTP: media encryption
-- SRTP — secure realtime transport
+- signaling (not part of WebRTC, you build it): exchange of SDP offer/answer and ICE candidates via your WS/HTTP
+  * SDP — session description: codecs, tracks, keys (DTLS fingerprint)
+- ICE (Interactive Connectivity Establishment): gathers candidate addresses and finds a working pair to connect
+  * STUN — server tells the client its public IP:port behind NAT (cheap, does not proxy traffic)
+  * TURN — relay server: all media goes through it when direct P2P is impossible (symmetric NAT, firewall) — expensive
+- DTLS — handshake and key exchange over UDP
+- SRTP (Secure Real-time Transport Protocol) — encrypts the audio/video packets with keys from DTLS (DTLS-SRTP)
+- DataChannel — SCTP over DTLS (reliable/ordered or unreliable like UDP)
 
 -- vs WebSocket
 -- WebRTC
-- media + sync + congestion for realtime
-- often P2P (or SFU), not "just a TCP stream to your API"
+- media + sync + congestion control for realtime
+- often P2P (or via SFU), not "just a TCP stream to your API"
+- UDP → no HOL blocking, a lost frame is simply skipped
 
 -- WebSocket
 - arbitrary messages over TCP to the server
@@ -23,11 +29,18 @@
 - low-latency data channel (games, sync cursors)
 
 -- When bad / painful
-- large conferences without SFU/MCU — mesh O(N²)
+- large conferences without SFU/MCU — mesh: each sends its stream to N−1 participants → upload and CPU grow with N
 - corporate NAT without TURN — calls do not connect
 - scaling TURN/SFU = separate infra
 
 -- Topologies
-- mesh: each to each
-- SFU: selective forwarding unit
-- MCU: mix on the server (CPU heavy)
+- mesh: each to each (ok up to ~4–6 participants)
+- SFU (Selective Forwarding Unit): each sends 1 stream to the server, the server forwards it to the others without re-encoding
+  → the standard for group calls (Zoom/Meet-like), simulcast — several qualities of one stream
+- MCU (Multipoint Control Unit): server decodes and mixes everything into one stream (CPU heavy, but easy for the client)
+
+-- Pitfalls
+- "WebRTC = no server" — signaling + STUN/TURN are almost always needed
+- forgotten TURN in prod → a noticeable share of calls (around 10–20%, more in corporate networks) fail to connect
+- confusing WebRTC media with recording to your CDN (need ingest / SFU with recording)
+- battery/CPU on mobile with many tracks

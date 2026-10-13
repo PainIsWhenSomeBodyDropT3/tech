@@ -1,17 +1,26 @@
 --- Outbox / Inbox pattern
 - patterns for reliable event delivery between services and DB
 - solve: «wrote to DB, but event didn't reach the broker» (or vice versa)
+- root of the problem (dual write): the DB and the broker are two different systems with no shared transaction
 
 -- Outbox
 -- problem
 - need atomically: save entity + publish event
-- without the pattern: DB commit ok, publish fail → inconsistency
-- or publish ok, DB rollback → ghost event
+- without the pattern: DB commit ok, publish fail → inconsistency (the order exists, but the warehouse never learned)
+- or publish ok, DB rollback → ghost event (an event about an order that doesn't exist)
 
 -- solution
 - in the same local transaction write business data + a row to the outbox table
+```
+BEGIN;
+  INSERT INTO orders (...) VALUES (...);
+  INSERT INTO outbox (id, aggregate_id, event_type, payload) VALUES (...);
+COMMIT;  -- both or nothing
+```
 - a separate relay process (polling or CDC/Debezium) reads outbox → publishes to broker → marks sent
-- at-least-once delivery from outbox
+  * polling — periodically SELECT unprocessed rows
+  * CDC (change data capture) — reads the DB WAL/binlog and turns new outbox rows into messages, no polling
+- at-least-once delivery from outbox: relay crashed after publish but before marking sent → publishes again
 
 -- outbox table (minimum)
 - id (UUID), aggregate_id, event_type, payload, created_at, processed_at
@@ -21,18 +30,21 @@
 - consumer got the event, processed it, but crashed before ack → redelivery → duplicate processing
 
 -- solution
-- before processing: write message_id to inbox table (unique constraint) in the same TX as the side effect
-- duplicate message_id → skip (idempotent consumer)
-- or: inbox + business update in one transaction
+- in one transaction with the business change: INSERT message_id into inbox table (unique constraint) + business update
+- duplicate message_id → unique violation → skip (idempotent consumer)
+- commit the transaction, then ack to the broker; if we crash between them — the repeat is filtered out by the inbox
+- side effects outside the DB (email, payment provider call) can't be wrapped in the transaction →
+  pass an idempotency key to the external service or keep a separate "sent" status
 
 -- Where used
 - microservices with event-driven sync
+- saga steps (each step: local transaction + event)
 - CQRS projections (event → read model)
 - integrating monolith → external systems
 
 -- Pros
 - guaranteed eventual publish (if relay works)
-- no distributed transaction
+- no distributed transaction (no 2PC needed)
 - works with any broker (Kafka, Rabbit, SQS)
 
 -- Cons
@@ -41,13 +53,15 @@
 - duplicate events possible → consumer idempotency required (inbox)
 
 -- Pitfalls
-- relay without idempotency on the publish side → duplicates in topic
-- ordering: outbox polling by created_at can break order per aggregate — partition by aggregate_id
+- relay crashes between publish and marking sent → duplicate in topic; this is normal and handled on the consumer side (inbox)
+- ordering: several relay workers / polling by created_at can break order per aggregate —
+  publish with key = aggregate_id (one partition) and process rows of one aggregate sequentially
 - forgetting cleanup of processed outbox → table grows
 - CDC lag, schema migration of outbox table
 
 -- Setup
 - outbox: same TX as business write
 - relay: Debezium CDC (preferred) or scheduled poller with FOR UPDATE SKIP LOCKED
+  (SKIP LOCKED — several poller instances won't take the same rows, locked rows are skipped)
 - inbox: unique(message_id), process in TX
 - retention/cleanup job for processed rows

@@ -1,28 +1,40 @@
 --- Functions in PostgreSQL / SQL
-- subroutine returning a value (scalar / set / table); called from SQL expressions
-- unlike PROCEDURE: has RETURN; can be in SELECT/WHERE/JOIN; different transaction model
+- a subroutine returning a value (scalar / set / table); called from SQL expressions
+- unlike a PROCEDURE: has a return value; usable in SELECT/WHERE/JOIN;
+  runs inside the caller's transaction and can't COMMIT/ROLLBACK
 
 -- Why
-- encapsulate repeated logic next to data
+- encapsulate repeated logic next to the data
 - formatting, validation, computed fields
-- access restriction: GRANT EXECUTE without direct SELECT on tables (security definer — careful)
+- access restriction: GRANT EXECUTE without direct SELECT on tables
+  (SECURITY DEFINER — the function runs with the owner's rights, not the caller's — careful)
 
 -- Types
-- built-in: UPPER/LOWER, COALESCE, CAST/CONVERT, aggregates SUM/AVG/COUNT/MAX/MIN
+- built-in: UPPER/LOWER, COALESCE, CAST(x AS int) / x::int, now(), aggregates SUM/AVG/COUNT/MAX/MIN
 - user-defined (UDF): SQL / PL/pgSQL / PL/Python etc.
 - scalar — one value
-- set-returning (RETURNS SETOF / TABLE) — "table-like"
-- window — separate story (OVER), don't confuse with ordinary UDF
-- IMMUTABLE / STABLE / VOLATILE — optimizer hint (cache/expression indexes)
+- set-returning (RETURNS SETOF / TABLE) — "table-like", used in FROM: SELECT * FROM f(…)
+- window — separate story (OVER), don't confuse with ordinary UDFs
+- trigger functions — RETURNS trigger (see triggers)
+
+-- Volatility (IMMUTABLE / STABLE / VOLATILE) — a promise to the optimizer
+- IMMUTABLE — same arguments always give the same result, doesn't read the DB (lower(text), math)
+  * can be pre-computed at planning time; only such functions are allowed in expression indexes
+- STABLE — same result within one query, may read tables (now(), lookup in a reference table)
+  * usable for Index Scan: WHERE created_at > now() - interval '1 day'
+- VOLATILE (default) — may change on every call or have side effects (random(), nextval(), INSERT)
+  * evaluated for every row, blocks optimizations
 
 -- CREATE (idea)
-- CREATE FUNCTION f(x int) RETURNS int LANGUAGE sql AS $$ SELECT x + 1 $$;
-- PL/pgSQL: variables, IF, LOOP, EXCEPTION
+- CREATE FUNCTION add_one(x int) RETURNS int LANGUAGE sql IMMUTABLE AS $$ SELECT x + 1 $$;
+- SELECT add_one(id) FROM t;
+- PL/pgSQL: variables, IF, LOOP, EXCEPTION (an EXCEPTION block = a savepoint, not free)
 
 -- Function vs Procedure (PG)
-- FUNCTION: return value; in expressions; until PG11 couldn't COMMIT inside
-- PROCEDURE: CALL; can COMMIT/ROLLBACK inside (PG11+)
-- both live in DB → vendor lock-in
+- FUNCTION: returns a value; called in expressions; can never COMMIT/ROLLBACK inside
+- PROCEDURE (PG 11+): called with CALL; not usable in SELECT; results only via OUT/INOUT parameters;
+  can COMMIT/ROLLBACK inside (if CALL isn't inside an explicit BEGIN … block)
+- both live in the DB → vendor lock-in
 
 -- Pros
 - SQL readability; reuse across clients
@@ -30,18 +42,18 @@
 - security barrier / RLS helpers
 
 -- Cons
-- debugging harder than app code
+- debugging is harder than app code
 - business logic in DB → harder evolution and CI
-- bad VOLATILE in WHERE kills optimizations
+- a VOLATILE function in WHERE prevents index use and runs for every row
 - DBMS dependency
 
 -- Pitfalls
-- SECURITY DEFINER without fixed search_path → privilege escalation
-- mark VOLATILE as IMMUTABLE → wrong cache/index
-- heavy function on every row of huge SELECT
-- duplicate same logic in app and DB
+- SECURITY DEFINER without a fixed search_path → privilege escalation (tables/functions spoofed via your own schema)
+- marking VOLATILE as IMMUTABLE → wrong cache/index (e.g. the function reads a table but the index on it is "frozen")
+- a heavy function on every row of a huge SELECT
+- duplicating the same logic in app and DB
 
 -- Practice
-- pure computations → IMMUTABLE; read tables → STABLE
-- thick business logic in app; in DB — constraints + thin helpers
+- pure computations → IMMUTABLE; read tables → STABLE; modify data → VOLATILE
+- keep thick business logic in the app; in the DB — constraints + thin helpers
 - test SQL functions via migrations + integration tests

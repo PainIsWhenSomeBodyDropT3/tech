@@ -1,36 +1,70 @@
 --- Kubernetes architecture
-- control plane (master) + worker nodes; declarative desired state → controllers reconcile
+- control plane (master) + worker nodes
+- declarative model: you write the desired state (YAML: "I want 3 replicas"), controllers loop and
+  bring actual state to desired (reconcile loop) — not "run a command" but "reach a state"
 - API — the only control point for the cluster
 
 -- Control plane (master)
 -- kube-apiserver
-- cluster front: authn/authz, admission, CRUD of objects
-- kubectl / controllers / kubelet talk here (not "directly to etcd")
+- cluster front: authn (who you are) → authz/RBAC (what you may do) → admission (validate/mutate object) → write to etcd
+- kubectl / controllers / scheduler / kubelet talk only here (not "directly to etcd")
+- stateless, scales horizontally (several replicas behind an LB)
+- watch API: clients subscribe to object changes instead of polling
 
 -- etcd
-- distributed KV: source of truth for config and state
+- distributed KV (Raft): source of truth for config and state (see etcd)
 - without etcd backup — no cluster after losing control plane data
 
--- scheduler
-- picks node for Pod by resources, affinity, taints/tolerations
+-- scheduler (kube-scheduler)
+- picks a node for a Pod that has no nodeName yet
+- 2 phases: filter (drop unsuitable nodes: not enough requests, taints, nodeSelector/affinity)
+  → score (rank the rest) → bind (write nodeName into the Pod)
+- does not start the pod itself — the kubelet of the chosen node does
 
--- controller-manager
-- Replication/Deployment/Job/Node… controllers keep actual ≈ desired
-- cloud-controller-manager — cloud integrations (LB, nodes, routes)
+-- controller-manager (kube-controller-manager)
+- one process with many controllers: Deployment, ReplicaSet, Job, Node, EndpointSlice, GC…
+- each controller: watch objects → compare desired vs actual → create/delete objects
+- cloud-controller-manager — cloud integrations: create a cloud LB for Service type LoadBalancer,
+  detect that a VM was deleted (Node controller), routes
 
 -- Worker node
 -- kubelet
-- node agent: pulls PodSpecs from API, manages runtime, reports status
+- node agent: sees pods assigned to its node, asks the runtime to start containers
+- mounts volumes, runs probes, reports pod/node status to the API
 
 -- kube-proxy
-- programs Service network rules (iptables/IPVS/nft); not "all of CNI"
+- programs Service network rules on every node (iptables/IPVS/nftables):
+  ClusterIP:port → DNAT to one of the pod IPs
+- not "all of CNI": pod↔pod connectivity across nodes is provided by the CNI plugin (Calico, Cilium, Flannel)
+- Cilium can replace kube-proxy (eBPF)
 
 -- container runtime
-- containerd/CRI-O (Docker as runtime deprecated in k8s); CRI interface
+- containerd / CRI-O via CRI (Container Runtime Interface — gRPC API between kubelet and runtime)
+- dockershim removed in 1.24 → Docker Engine is no longer a k8s runtime,
+  but images built with Docker still work (they are standard OCI images)
+
+-- Addons
+- CoreDNS — in-cluster DNS (my-svc.my-ns.svc.cluster.local)
+- CNI plugin, metrics-server (for HPA / kubectl top), ingress controller
 
 -- Pod
-- minimal schedulable unit: 1+ containers, shared net/IPC/volumes
+- minimal schedulable unit: 1+ containers, shared net/IPC/volumes (see pod)
+
+-- What happens on kubectl apply -f deployment.yaml (common question)
+1. kubectl → API server: authn/authz/admission → Deployment stored in etcd
+2. Deployment controller sees the new Deployment → creates a ReplicaSet
+3. ReplicaSet controller → creates N Pods (without nodeName)
+4. scheduler sees pending pods → picks nodes → writes nodeName
+5. kubelet on the node sees its pod → runtime pulls the image, starts containers, CNI assigns an IP
+6. pod passes readiness → EndpointSlice controller adds its IP to the Service → kube-proxy updates rules
+
+-- Namespace, labels, RBAC (basics)
+- namespace — logical partition of the cluster (teams/environments); quota, RBAC, NetworkPolicy attach to it
+- labels — key/value on objects; selectors on them link Service→Pod, RS→Pod
+- RBAC: Role/ClusterRole (which verbs on which resources) + RoleBinding (to whom: user/group/ServiceAccount)
+- ServiceAccount — the pod's identity for calling the API
 
 -- GC / cleanup
-- kubelet/container GC: images, exited containers; etcd doesn't clean "logic" itself
-- Failed/Succeeded Pods, ReplicaSets — TTL policies / deploy history
+- garbage collector (in controller-manager) via ownerReferences: delete a Deployment → its RSs → their Pods (cascading delete)
+- kubelet GC: removes unused images and exited containers on the node (by disk thresholds)
+- finished Jobs/Pods and old ReplicaSets don't vanish by themselves — ttlSecondsAfterFinished, revisionHistoryLimit

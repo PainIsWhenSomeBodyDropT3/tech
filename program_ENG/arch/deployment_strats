@@ -1,34 +1,64 @@
 --- Deployment Strategies
 - ways to roll out a new version with different trade-offs: downtime / rollback / cost / risk
 - choice depends on SLA, API/DB compatibility, and ability to run 2 versions
+- blast radius — how many users are affected if the new version is broken
 
 -- Blue/Green
-- blue — current version, green — new
-- when green is ready, all traffic switches B → G (router/LB/DNS)
-- fast rollback: send traffic back to blue while green hasn't "passed checks"
+- blue — current version, green — new; two full identical environments
+- green is brought up alongside, smoke tests run without user traffic
+- when green is ready, all traffic switches B → G at once (router/LB/DNS/k8s Service selector)
+- fast rollback: blue is still alive → just switch traffic back to blue
 - costs ~2× resources while both versions live
+- the DB is usually shared → the schema must suit both versions (see expand/contract below)
 
--- Canary / Rolling
-- Rolling: new version gradually replaces old on instances/pods
-- Canary: small % of traffic to new version, then expand
+-- Rolling
+- new version gradually replaces old on instances/pods (N at a time)
+- default strategy of a k8s Deployment (RollingUpdate: maxSurge — how many extra pods may be created,
+  maxUnavailable — how many pods may be missing)
+- no extra resources and no downtime, but rollback is gradual too
+- during the rollout both versions serve traffic at the same time
+
+-- Canary
+- a small % of traffic (1–5%) or a group of users goes to the new version, watch metrics, then expand 10% → 50% → 100%
+- goal — verify the technical health of the release on a small audience (errors, latency)
+- automatic rollback based on metrics (Argo Rollouts, Flagger)
 - need backward-compatible API and DB schema (two versions at once)
 - metrics/alerts on canary — otherwise a "gradual" rollout = slow incident
 
 -- A/B
-- traffic split (e.g. 90/10) to compare behavior/metrics
+- traffic split (e.g. 90/10 or 50/50) by user attribute (cookie, region, user_id) to compare
+  business metrics (conversion, clicks) — a product experiment, not a reliability check
+- difference from canary: canary — "did it break?", A/B — "which variant is better for the business?"
+- often done with feature flags rather than separate deployments
 - old and new often hit one DB → migrations only expand/contract
+
+-- Shadow (mirroring)
+- a copy of real traffic is also sent to the new version, its responses are ignored
+- checks load/behavior with no risk to users; careful with side effects (emails, payments)
 
 -- Recreate
 - fully stop old → deploy new; simple, but downtime
 - rollback slower than Blue/Green (must bring old back up again)
+- k8s: strategy Recreate; fits when two versions can't run at the same time
 
 -- One Service — Multiple Deployments (k8s)
 - one Service / Ingress, several Deployments (versions/experiments)
 - a form of A/B; routing is harder (weights, headers, canary ingress)
 - risk of desync with shared DB and "version conflict" of contracts
 
+-- Feature flags
+- new feature code ships disabled and is enabled by config for a % of users
+- separates deploy (ship the code) from release (turn the feature on); rollback = turn the flag off
+
+-- Expand / Contract (DB migrations with parallel versions)
+- expand: only add (new nullable column/table), the old version doesn't break
+- both versions work; the new one writes to both places / backfills data
+- contract: once the old version is gone — drop the old column
+- example of renaming a column: add new → write to both → migrate data → read from new → drop old
+
 -- Pros / cons (summary)
 - Blue/Green: fast rollback, expensive on resources
+- Rolling: cheap, no downtime, but slow rollback and two versions mixed
 - Canary: smaller blast radius, harder observability + compatibility
 - Recreate: cheap/simple, you pay with downtime
 - Multi-deploy: flexible for experiments, ops hell without mature mesh/ingress
@@ -36,3 +66,4 @@
 -- Pitfalls
 - incompatible DB migrations with parallel versions — classic fail
 - sticky sessions + rolling → some users stay on old version longer than expected
+- no readiness probe → traffic goes to a pod that isn't ready yet

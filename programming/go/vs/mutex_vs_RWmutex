@@ -16,10 +16,13 @@
 - текущие readers дочитывают; затем writer; потом readers снова
 
 -- Приоритет записи (важно)
-- поток вызвал Lock() → новые RLock() ждут
+- goroutine вызвала Lock() → новые RLock() ждут
 - активные RLock держатели завершают работу
 - после Unlock писателя — ждут читатели и следующие писатели
 - цель: избежать writer starvation при бесконечном потоке readers
+- ловушки:
+  * рекурсивный RLock в той же goroutine + ждущий writer → deadlock (второй RLock ждет writer'а, writer ждет первый RLock)
+  * нельзя «апгрейдить» RLock до Lock: Lock под своим же RLock → deadlock; сначала RUnlock, потом Lock (и перепроверить состояние)
 
 -- Когда Mutex
 - короткий critical section

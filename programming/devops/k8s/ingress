@@ -1,11 +1,12 @@
 --- Ingress
-- API-объект: правила маршрутизации HTTP/HTTPS снаружи → Service
-- сам по себе ничего не слушает — нужен Ingress Controller
+- встроенный API-объект (networking.k8s.io/v1): правила маршрутизации HTTP/HTTPS снаружи → Service
+- сам по себе ничего не слушает — нужен Ingress Controller (см. ingress_controller)
+- путь запроса: client → cloud LB → ingress controller pod (nginx/envoy) → pod'ы backend Service
 
 -- Зачем
 - один entrypoint (LB/IP) на много сервисов
-- host-based и path-based routing
-- TLS termination на edge
+- host-based и path-based routing (L7 — смотрит на Host header и URL)
+- TLS termination на edge (HTTPS снаружи, внутри кластера HTTP)
 
 -- Правила
 -- host-based
@@ -15,20 +16,44 @@
 -- path-based
 - /api → api-svc
 - / → frontend-svc
-- pathType: Exact | Prefix | ImplementationSpecific
+- pathType:
+  * Exact — только точный путь (/api, но не /api/)
+  * Prefix — по элементам пути: /api матчит /api и /api/users, но не /apiv2
+  * ImplementationSpecific — как решит controller
+- при нескольких совпадениях побеждает самый длинный путь
+
+-- Пример
+  apiVersion: networking.k8s.io/v1
+  kind: Ingress
+  spec:
+    ingressClassName: nginx
+    tls: [{hosts: [api.example.com], secretName: api-tls}]
+    rules:
+    - host: api.example.com
+      http:
+        paths:
+        - path: /v1
+          pathType: Prefix
+          backend: {service: {name: api-svc, port: {number: 80}}}
 
 -- TLS
-- secretName с tls.crt / tls.key (тип kubernetes)
-- SNI: один IP — много сертификатов
-- cert-manager часто выпускает cert автоматически
+- secretName → Secret типа kubernetes.io/tls с ключами tls.crt / tls.key
+- SNI (клиент в TLS handshake сообщает hostname): один IP — много сертификатов
+- cert-manager часто выпускает cert автоматически (Let's Encrypt) и продлевает
 
 -- Что Ingress НЕ делает
 - не L4 TCP/UDP routing (есть exceptions у некоторых controllers / Gateway API)
-- не заменяет Service внутри кластера
+- не заменяет Service внутри кластера — Ingress ссылается на Service
 
 -- Ingress vs Service LoadBalancer
 - LB на каждый Service = дорого / много IP
 - Ingress = один LB + virtual hosts
+
+-- Ingress vs Gateway API
+- Ingress API заморожен (не развивается, но не deprecated); всё нестандартное — через annotations controller'а
+- Gateway API — преемник: GatewayClass / Gateway (кто слушает порт, ведёт infra-команда)
+  / HTTPRoute, GRPCRoute, TCPRoute (маршруты, ведут команды сервисов)
+- в Gateway API стандартно: weight-based canary, header matching, L4 — без vendor annotations
 
 -- Плюсы
 - централизованный HTTP edge
@@ -39,7 +64,7 @@
 - сложные L7 фичи → vendor lock на controller
 
 -- Настройка
-- Ingress resource + IngressClassName
+- Ingress resource + ingressClassName
 - TLS secret или cert-manager Certificate
 - backend: Service name + port
 - см. также ingress_controller

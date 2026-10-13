@@ -1,32 +1,54 @@
 --- REST
-- architectural style for network APIs (Roy Fielding), not "JSON over HTTP"
-- a set of constraints → cache, scalability, evolution
+- REpresentational State Transfer — architectural style for network APIs (Roy Fielding, 2000), not "JSON over HTTP"
+- a set of constraints → cache, scalability, independent evolution of client and server
+- resource = an entity with a URL (/users/42); the client works with its representation (JSON, XML)
 
 -- REST constraints
 -- Client–Server
-- UI and data/storage are separated; independent evolve
+- UI and data/storage are separated; client and server evolve independently
 
 -- Stateless
-- each request contains everything needed for processing (often + auth)
+- each request contains everything needed for processing (often + auth: token in a header)
+- the server does not remember "conversation context" between requests → any instance can serve it → easy scaling
 - session on the server weakens this constraint
 
 -- Cache
-- responses explicitly cacheable / non-cacheable
+- responses are explicitly marked cacheable / non-cacheable (Cache-Control, ETag)
 - reduces latency and load
 
 -- Uniform interface
-- resources, representations, self-descriptive messages, HATEOAS (in theory)
-- in practice: HTTP verbs + resource URLs + media types
+- one uniform way to work with any resource:
+  * resources identified by URL
+  * manipulation via representations (send JSON → server updates the resource)
+  * self-descriptive messages: method, Content-Type, status code tell what is happening
+  * HATEOAS: response contains links to possible next actions
+    {"id":42, "links":{"cancel":"/orders/42/cancel"}} — rare in practice
+- in practice: HTTP verbs + resource URLs + media types + status codes
 
 -- Layered system
-- client does not know about LB / gateway / proxies behind them
+- client does not know whether it talks to the server directly or via LB / gateway / proxy / CDN
 
 -- Code on Demand (optional)
-- server sends code to the client (JS) — rarely discussed in API design
+- server sends code to the client (JS) — the only optional constraint, rarely discussed in API design
 
 -- RESTful vs RESTlike
 -- RESTful
-- actually follows the constraints (at least stateless + uniform + cache)
+- actually follows the constraints (at least stateless + uniform interface + cache)
 
 -- RESTlike
 - "HTTP + JSON CRUD" without cache/hypermedia — what the market usually means
+
+-- Richardson Maturity Model (REST "maturity" levels)
+- 0: one endpoint, everything via POST (RPC over HTTP)
+- 1: resources (/users, /orders)
+- 2: + proper HTTP methods and status codes — most "REST APIs" are here
+- 3: + HATEOAS
+
+--- API design practice
+- URLs are plural nouns, the action is the method: GET /users/42, POST /users, DELETE /users/42
+- nesting for relations: GET /users/42/orders
+- filter/sort/pagination via query: /orders?status=paid&limit=20&cursor=abc
+- pagination: offset (simple, but slow on large offsets and "jumps" on inserts) vs cursor/keyset (stable)
+- proper codes: 201 + Location on create, 400/422 validation, 404, 409 conflict
+- versioning: /v1/... in the URL (more common) or via a header
+- do not break the contract: adding fields is ok, removing/changing types — only in a new version

@@ -1,7 +1,8 @@
 --- Pod
-- minimal deployable unit in Kubernetes
-- 1+ containers sharing network namespace and volumes
+- minimal deployable unit in Kubernetes (you can't run a container alone — only inside a pod)
+- 1+ containers sharing a network namespace (one IP, shared ports) and volumes
 - usually 1 app container (+ sidecar: proxy, log shipper)
+- a pod is ephemeral: when it dies, a new pod with a new name and IP is created (it isn't "resurrected")
 
 -- Why
 - atomic scheduling unit: live together, die together on one node
@@ -9,24 +10,50 @@
 - shared volumes for data exchange
 
 -- Lifecycle
-- Pending → Running → Succeeded/Failed
-- restartPolicy: Always | OnFailure | Never
+- phase: Pending (accepted but not running: waiting for scheduler or pulling the image) → Running
+  → Succeeded (all containers exited 0) / Failed (at least one exited with error); Unknown — node not responding
+- restartPolicy: Always (default) | OnFailure | Never — applies to containers inside the pod,
+  restart happens in the same pod on the same node
+- common statuses in kubectl get pods (not a phase but a container waiting reason):
+  * CrashLoopBackOff — container crashes right after start, kubelet restarts it with delay 10s, 20s, 40s… up to 5 min
+  * ImagePullBackOff / ErrImagePull — no image, wrong tag, missing imagePullSecrets
+  * Pending for long — no node has enough requests, taint, PVC not bound
+  * OOMKilled — container exceeded its memory limit (exit 137)
+- debug: kubectl describe pod (events at the bottom), kubectl logs <pod> --previous (logs of the crashed container),
+  kubectl get events, kubectl exec / kubectl debug
+
+-- Pod termination (graceful shutdown)
+1. pod marked for deletion → in parallel: removed from Service Endpoints + kubelet runs the preStop hook
+2. after preStop the container gets SIGTERM → app should stop accepting new requests, finish current ones, exit
+3. after terminationGracePeriodSeconds (default 30, counted from deletion start) — SIGKILL
+- removal from Endpoints is async → traffic may still arrive for a few seconds:
+  preStop: sleep 5 or wait a couple of seconds in the app after SIGTERM
+- in Go: signal.NotifyContext(ctx, syscall.SIGTERM) → server.Shutdown(ctx)
 
 -- Key fields
-- containers / initContainers / ephemeralContainers
-- resources.requests/limits → QoS
+- containers / initContainers / ephemeralContainers (temporary debug container via kubectl debug)
+- resources.requests/limits → QoS (see qos_requests_limits)
 - probes: liveness, readiness, startup (see probes)
-- volumes, env, securityContext
-- nodeSelector / affinity / tolerations / priorityClassName
+- volumes, env, securityContext (runAsNonRoot, readOnlyRootFilesystem)
+- nodeSelector / affinity / tolerations / priorityClassName (see taint)
+- serviceAccountName — identity for API access
+- minReadySeconds / progressDeadlineSeconds — Deployment fields, not Pod (see deployment)
 
 -- Init containers
-- sequentially before main containers
-- for migrations, wait-for-deps, setup permissions
+- run sequentially before main containers; each must succeed, otherwise the pod doesn't start
+- for migrations, wait-for-deps (wait for DB), setup permissions, fetch config
+- native sidecar (1.29+, GA 1.33): initContainer with restartPolicy: Always — starts before the app and lives for the whole pod life
+
+-- Multi-container patterns
+- sidecar — helps the main one (Envoy proxy, log shipper, config reloader)
+- ambassador — outbound proxy (app talks to localhost, ambassador to the right DB cluster)
+- adapter — normalizes app output to a standard (metrics exporter)
 
 -- Don't create bare pods in prod
-- no self-heal when the node dies
+- a pod without a controller isn't recreated when the node dies / it is deleted
 - use Deployment / StatefulSet / DaemonSet / Job
 
 -- Practice
 - 1 process = 1 container = 1 responsibility
 - sidecar only when really needed (mesh, logs)
+- app handles SIGTERM and shuts down cleanly; logs go to stdout/stderr

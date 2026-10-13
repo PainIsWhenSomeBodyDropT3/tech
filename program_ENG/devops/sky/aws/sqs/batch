@@ -1,6 +1,6 @@
 --- SQS Batch
 - batch API: up to 10 messages per one Send/Receive/Delete request
-- total batch size up to 256 KB
+- total batch size — within the same limit as one message (1 MiB, previously 256 KB)
 - lowers latency and cost (fewer API calls), raises throughput
 
 -- Why
@@ -22,6 +22,11 @@
 - after successful processing — batch delete by ReceiptHandle
 - partial failure: retry only failed handles
 - undeleted → visible again after timeout → duplicate processing
+
+-- Lambda + SQS batch
+- Lambda receives up to 10 messages (Standard — up to 10000 with a batching window)
+- by default one fails → the whole batch returns → successful ones get reprocessed
+- ReportBatchItemFailures: the function returns batchItemFailures with ids of failed ones → only those return
 
 -- Pitfalls
 - ignore failed entries in batch response

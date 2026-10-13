@@ -9,7 +9,7 @@
 
 -- Hosted zone
 - container of records for a domain (public or private VPC)
-- NS/SOA — delegation to Route 53 NS
+- NS/SOA — created automatically; you put the NS records (4 Route 53 servers) at the domain registrar → delegation
 - private zone: DNS inside VPC
 
 -- Record
@@ -18,15 +18,20 @@
 
 -- Types (common)
 - A / AAAA — name → IPv4 / IPv6
-- CNAME — name → name (can't be on apex in classic DNS)
-- Alias (Route 53) — to ALB/CloudFront/S3/other record, including apex
+- CNAME — name → name (www.example.com → app.herokuapp.com); not allowed on apex (example.com) because apex already has NS/SOA and CNAME can't coexist with other records
+- Alias (Route 53) — a pointer to an AWS resource (ALB/CloudFront/S3/API GW/another record), including apex
+  * Route 53 resolves it to current IPs itself (ALB IPs change); Alias queries to AWS resources are free
 - MX, TXT, NS, SRV — mail, verification, delegation
 
 -- Routing policies
-- Simple; Weighted (canary); Latency; Geo / Geoproximity
+- Simple — one record, no health checks
+- Weighted — traffic shares (90/10) → canary, blue/green
+- Latency — answers with the region that has the lowest latency for the client
+- Geolocation — by client's country/continent (regulation, localization); Geoproximity — by distance + bias
 - Failover (primary/secondary + health check)
 - Multivalue answer — several IPs with checks (not a full LB)
 
 -- Health checks
 - HTTP/HTTPS/TCP or CloudWatch-based
-- DNS failover is slower than LB: depends on TTL and resolver caches
+- DNS failover is slower than LB: depends on TTL and resolver caches (TTL 300 → clients may hit the old IP for up to 5 min)
+- Route 53 vs ALB: Route 53 picks an endpoint at DNS time (often across regions); ALB balances every HTTP request within a region

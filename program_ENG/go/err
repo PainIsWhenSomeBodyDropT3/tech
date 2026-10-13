@@ -1,30 +1,45 @@
 --- Errors in Go
-- error — interface with Error() string method
-- values, not exceptions: if err != nil explicitly
+- error — a built-in interface with one method: type error interface { Error() string }
+- values, not exceptions: a function returns err as its last result, the caller explicitly checks if err != nil
 - sentinel + wrapping (fmt.Errorf %w) — standard model
-
 
 -- Creation
 - errors.New("msg") — sentinel / simple error
-- fmt.Errorf("ctx: %w", err) — wrap with chain
-- fmt.Errorf("ctx: %v", err) — without unwrap (Is/As break)
-- custom type + Unwrap() for fields/codes
+  * sentinel — a predeclared package error variable: var ErrNotFound = errors.New("not found")
+- fmt.Errorf("ctx: %w", err) — wrap: adds context and keeps the original error inside (chain)
+- fmt.Errorf("ctx: %v", err) — text only, no unwrap (Is/As won't find the original error anymore)
+- custom type + Unwrap() for fields/codes:
+  type NotFoundError struct{ ID string }
+  func (e *NotFoundError) Error() string { return "not found: " + e.ID }
+- errors.Join(e1, e2) / several %w in one Errorf (Go 1.20+) — combine errors; Is/As check all of them
 
 -- errors.Is
-- target in unwrap chain? if errors.Is(err, sql.ErrNoRows)
-- == or Is(error) bool method
+- is a specific error (value) somewhere in the unwrap chain? if errors.Is(err, sql.ErrNoRows)
+- compares each error in the chain via == or its Is(error) bool method
+- err == ErrX without Is breaks as soon as someone wraps the error
 
 -- errors.As
-- find typed error in chain: var e *MyErr; errors.As(err, &e)
+- is there an error of the needed TYPE in the chain; if yes — stores it in a variable:
+  var e *NotFoundError
+  if errors.As(err, &e) { log.Println(e.ID) }
 - when you need fields (code, retryable)
+- Is — compare with a value, As — search by type
 
--- errgroup (x/sync/errgroup)
-- group of G + first error → cancel context
-- Wait() → first non-nil; fail-fast fan-out
-- don't confuse with WaitGroup (no error there)
+-- typed nil trap
+- func f() error { var e *MyErr = nil; return e } → f() != nil (an interface with a type and nil value; see interface)
+- return nil explicitly
 
+-- errgroup (golang.org/x/sync/errgroup)
+- group of goroutines + first error → cancel context
+- g, ctx := errgroup.WithContext(ctx); g.Go(func() error {...}); err := g.Wait()
+- Wait() → first non-nil; fail-fast fan-out; SetLimit(n) — limits parallelism
+- don't confuse with WaitGroup (no error and no cancellation there)
+
+-- error vs panic
+- error — expected situations (no record, timeout, invalid input)
+- panic — programmer bug / unrecoverable state (see defer_panic_recover)
 
 -- Practice
 - wrap at boundaries: fmt.Errorf("repo.Get: %w", err)
-- log once at the top
+- log once at the top (otherwise one error shows up in logs N times)
 - tests via Is/As, not exact string

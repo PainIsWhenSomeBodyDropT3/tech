@@ -1,57 +1,97 @@
 --- Indexes
-- data structure created to speed up data search and sorting
-- provides performance gain only for reads
+- a separate data structure (usually a tree) that quickly maps a column value to the row address (TID = page + position)
+- without an index a lookup = Seq Scan: read the whole table
+- speeds up reads: WHERE, JOIN, ORDER BY, and also UPDATE/DELETE with WHERE (they need to find rows too)
+- cost: every INSERT/UPDATE (of an indexed column)/DELETE updates ALL indexes of the table + disk space
+  → extra indexes slow down writes and prevent HOT updates (see MVCC)
 
 --- Global types
 -- clustered
-- 1 per table and is stored together with the table (no additional data structure is created)
-- most often in B-tree form
-- defines the order of storing rows in the table, thanks to this fast access to data because they are already sorted
-- insertion, update or deletion of rows may require rebuilding the physical order of data,
-which can slow down read operations.
+- the table itself is stored in index order (data = index leaves), hence 1 per table
+- fast range access by key: rows are already adjacent and sorted
+- insert/update may require splitting pages (page split) → slower writes
+- this is how MySQL InnoDB (clustered by PK) and MS SQL work
+- IMPORTANT: PostgreSQL has NO clustered indexes
+  * the table (heap) is an unordered "heap", all indexes are separate structures (non-clustered)
+  * CLUSTER t USING idx physically re-sorts the table once, but the order is not maintained
+    on later inserts; takes an ACCESS EXCLUSIVE lock
+  * similar effect in PG: BRIN on "naturally ordered" data, covering index (INCLUDE) for index-only scans
 
--- non-clustered
-- several per table and separate data structures will be created
+-- non-clustered (secondary)
+- several per table, each is a separate structure storing key + reference to the row
+- read = index lookup + jump to the table for the row (in PG — to the heap by TID)
 
--- Which to choose?
-- if requests often go by ranges with small number of unique values - clustered
-- if table requires specific data storage order - clustered
+-- Which to choose? (in DBMSs where there is a choice)
+- frequent range queries on one key / storage order needed — clustered
+- queries on different fields, insert/update speed matters — non-clustered
 
-- range requests, but on fields with large number of unique values - non-clustered
-- if requests often go to the table, but on different fields - non-clustered
-- if insertion, update, deletion speed is important - non-clustered
+--- Index kinds by key structure
+- single-column — on one column
+- composite (multicolumn): (a, b, c)
+  * leftmost prefix rule: helps WHERE a=…, a=… AND b=…, but almost not WHERE b=… (PG 18: skip scan can use the index without a, if a has few distinct values)
+  * column order: first columns with "=" conditions, then range/sort columns
+- unique (UNIQUE) — also a constraint; PK and UNIQUE create it automatically
+- partial: CREATE INDEX … WHERE status = 'active' — indexes only some rows, smaller and faster
+- expression: CREATE INDEX ON users (lower(email)) → works for WHERE lower(email) = …
+  (the function must be IMMUTABLE)
+- covering: CREATE INDEX … (user_id) INCLUDE (amount) — needed columns live in the index → Index Only Scan
+- spatial (GiST/SP-GiST), inverted (GIN) — see below
 
---- Index types
-- single-dimensional
-- composite
-- spatial 
-- inverted
-- unique 
-
--- B-tree 
-- good for comparison, filtering, sorting
-- under the hood b\b+ tree
-- problem - long insertion because tree is rebalanced
+--- Index types in PG (access method, USING …)
+-- B-tree (default)
+- balanced tree (in PG — a B+tree variant: data in leaves, leaves linked in a list)
+- operators: =, <, >, <=, >=, BETWEEN, IN, IS NULL, LIKE 'abc%' (prefix), ORDER BY without a sort
+- lookup O(log n); the tree is shallow (3–4 levels even for millions of rows)
+- insert is O(log n) too; rebalancing means occasional page splits, not "rebuilding the whole tree"
+- fits 90% of cases
 
 -- HASH
-- search by exact value very fast
-- collisions are possible
-- range requests - bad idea
+- stores value hashes → only the = operator
+- no ranges, no sorting, no uniqueness; can't be multicolumn
+- hash collisions are handled internally (value is re-checked), they don't affect results
+- WAL-logged since PG 10 (before that it didn't survive a crash and wasn't replicated)
+- rarely beats B-tree in practice; sometimes smaller for long keys (e.g. URLs)
 
--- Bitmap
-- for columns with small number of unique values
-- works great with =; !=; AND, OR...,
-- takes little space 
-- fast filtering
-- low request cost
-- expensive index rebuild and data update
+-- Bitmap (don't mix these up)
+- Oracle and others have a persistent bitmap index: for low-cardinality columns (gender, status),
+  compact, great at combining AND/OR conditions, but expensive on frequent updates (OLAP, not OLTP)
+- PG has NO such index type; it has Bitmap Index Scan — a way of reading ANY index:
+  * the index is used to build an in-memory bitmap of matching table pages, then pages are read in physical order
+  * several indexes can be combined (BitmapAnd / BitmapOr): WHERE a = 1 OR b = 2
+  * see query_optimizator
 
--- GIN 
-- for full-text search
-- need to store a lot of info about indexing
+-- GIN (Generalized Inverted Index)
+- inverted index: "element → list of rows containing it"
+- for composite values: full-text search (tsvector), arrays (@>, &&), JSONB (@>, ?), pg_trgm for LIKE '%abc%'
+- fast search, but heavy insert/update (one row = many elements) and large size
+- fastupdate: new entries accumulate in a pending list and are merged in batches → faster writes, slower search until merged
 
--- GIST 
-- for search on non-standard data types
+-- GiST (Generalized Search Tree)
+- a "framework" for trees over non-standard types: geometry, ranges (tsrange), full text, IP
+- operators "overlaps", "contains", "nearest" (ORDER BY point <-> '(0,0)' LIMIT 10 — KNN search)
+- required for EXCLUDE constraints (e.g. "bookings of one room must not overlap in time")
+- SP-GiST — variant for unevenly distributed data (quad-trees, prefix trees)
 
 -- GEO
-- for geo data
+- PG has no separate "geo" index type: geo data (PostGIS) is indexed with GiST (or SP-GiST, BRIN)
+
+-- BRIN (Block Range Index)
+- stores min/max for every block range (128 pages by default)
+- tiny size; effective only if the data is physically ordered by the column
+  (append-only logs, created_at, auto-increment)
+- useless on randomly scattered data
+
+--- When an index is NOT used (common question)
+- the query returns a large share of the table — Seq Scan is cheaper (low selectivity)
+- function/expression over the column: WHERE lower(email) = … without an expression index; WHERE created_at::date = …
+- type mismatch (comparing the column with another type → implicit cast of the column)
+- LIKE '%abc' (not a prefix) for B-tree; composite index without its leftmost column
+- stale statistics → wrong row count estimate (ANALYZE)
+- tiny table — simpler to read it whole
+
+--- Practice
+- CREATE INDEX CONCURRENTLY — doesn't block writes (slower, can't run in a transaction, leaves an INVALID index on failure)
+- index FK columns (PG doesn't create those automatically)
+- find unused ones: pg_stat_user_indexes.idx_scan = 0
+- REINDEX CONCURRENTLY for index bloat
+- check with EXPLAIN (ANALYZE) instead of "believing" the index is used

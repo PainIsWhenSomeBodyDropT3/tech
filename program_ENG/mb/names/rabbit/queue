@@ -1,29 +1,47 @@
 --- RabbitMQ Queue
 - message buffer after routing via exchange+binding
 - consumers subscribe to queue (competing consumers share work)
+- a message is deleted after the consumer's ack
 
 -- Classic queue
-- traditional; in cluster master + mirrors (if policy)
-- write/read via master; simple features (priority etc.)
-- ok for small/simple clusters; HA mirrors — careful at scale
+- traditional; lives on one node, no replication
+- node down → queue unavailable (and non-durable/transient messages lost)
+- HA via mirroring (mirrored queues) — deprecated, removed in RabbitMQ 4.0
+- ok for temporary/unimportant queues, exclusive reply queues
 
 -- Quorum queue
-- replicated log on Raft; for large/dynamic clusters
-- R/W via leader (master-queue); max resilience via log
-- no classic priorities; different feature set vs classic
-- preferred path for new important queues in a cluster
+- replicated log on Raft; a write is confirmed when a majority of replicas stored it
+- R/W via leader; on leader failure a new one is elected from replicas
+- always durable; recommended type for important queues in a cluster
+- delivery-limit (default 20 in 4.0): message redelivered too many times → to DLX or dropped (poison protection)
+- priorities: supported since 4.0, but only 2 levels (normal/high); classic supports up to 255
+- quorum: 3 replicas survive 1 node failure, 5 — two
 
--- Properties / "extensions" (often with type)
--- durable — queue metadata survives broker restart
--- persistent messages — body to disk (together with durable for meaning)
--- exclusive / auto-delete — lifecycle tied to connection
--- TTL / length limit — time-based and overflow (drop/reject/DLX)
--- priority — priorities (classic; not quorum)
--- DLX / dead-letter — unprocessed/rejected go to another exchange
+-- Stream queue
+- append-only log (like a Kafka partition), reading doesn't delete; consumer specifies offset
+- for fan-out to many consumers, replay, large volumes
+
+-- Queue properties / arguments
+-- durable — queue definition survives broker restart (messages — only if persistent)
+-- persistent messages (delivery_mode=2) — body to disk; meaningful only in a durable queue
+-- exclusive — queue belongs to one connection, deleted when it closes
+-- auto-delete — deleted when the last consumer unsubscribes
+-- TTL (x-message-ttl) / length limit (x-max-length) — on expiry/overflow: drop or to DLX
+-- priority (x-max-priority) — messages with higher priority are delivered first
+-- DLX (x-dead-letter-exchange) — exchange where "dead" messages go
+
+-- Dead letter (DLX / DLQ)
+- a message becomes dead-lettered when:
+  * consumer did nack/reject with requeue=false
+  * TTL expired
+  * queue overflowed (x-max-length, overflow=reject/drop-head)
+  * delivery-limit exceeded (quorum)
+- DLX is a regular exchange; the queue bound to it = DLQ (inspect/triage/replay)
+- delayed retry: nack → DLX → retry queue with TTL → after TTL back to the work exchange
 
 -- Delivery behavior
 - FIFO within queue (with caveats for priority/requeue)
-- competing consumers → parallelism, but order between them isn't "global"
+- competing consumers → parallelism, but processing order between them isn't "global"
 
 -- Setup / practice
 - for HA prod: quorum + durable + confirms/acks

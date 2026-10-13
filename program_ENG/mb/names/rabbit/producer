@@ -3,9 +3,9 @@
 - guarantees depend on confirms, mandatory, and queue type
 
 -- Why settings
-- without confirms "write to socket" ≠ "broker accepted"
+- without confirms "wrote to socket" ≠ "broker accepted"
 - unroutable are silently dropped (without mandatory/AE)
-- retry after confirm timeout → duplicates possible
+- retry after confirm timeout → duplicates possible (confirm lost, but the message arrived)
 
 -- Publish path
 1. basicPublish(exchange, routingKey, props, body)
@@ -15,12 +15,15 @@
 
 -- Acknowledgements
 -- without confirms — max throughput, min guarantees
--- publisher confirms — broker ack/nack
-  - classic: confirm from master; quorum: after quorum replicate
--- mandatory + return — unroutable → basic.return
--- AMQP tx — heavy; confirms usually better
+-- publisher confirms (confirm.select on a channel) — broker asynchronously sends ack/nack per message
+  - classic queue: ack after a persistent message is written to disk
+  - quorum queue: ack after a majority of replicas wrote it
+  - nack — the broker couldn't accept it (internal error) → retry
+- mandatory=true + basic.return — an unroutable message is returned to the producer instead of being lost
+-- AMQP tx (tx.select/tx.commit) — synchronous, every commit waits for disk → many times slower; confirms are better
 
 -- Setup
-- prod: confirms + durable topology + delivery_mode=2
+- prod: confirms + durable topology + delivery_mode=2 (persistent)
 - quorum for critical data; AE/mandatory + metrics
-- limit outstanding confirms; monitor nacks/unroutable
+- limit the number of outstanding confirms (window), don't wait synchronously for each confirm
+- monitor nacks/unroutable; account for flow control (memory/disk alarm blocks publishing)

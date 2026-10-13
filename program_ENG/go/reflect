@@ -4,8 +4,13 @@
 - simpler alternatives: %T, type switch, generics
 
 -- Basics
-- TypeOf / ValueOf; Kind() — Struct/Slice/Ptr/...
-- Elem() — Ptr/Interface; Field/Method/Set on Value
+- TypeOf / ValueOf; Kind() — Struct/Slice/Pointer/...
+  * Type — the named type (main.User), Kind — its category (struct)
+- Elem() — Pointer/Interface: the value pointed to; Field/Method/Set on Value
+- a value can be changed only via a pointer (settable Value):
+  v := reflect.ValueOf(&x).Elem(); v.SetInt(42)   // ValueOf(x).SetInt → panic: unaddressable
+  * CanSet() == false for unexported fields
+- tags: reflect.TypeOf(u).Field(i).Tag.Get("json")
 
 -- When needed
 - json/yaml tags, DI, ORM, validators
@@ -22,6 +27,10 @@
 
 -- unsafe.Pointer
 - bypass type system: cast / pointer arithmetic
+- unsafe.Pointer — "any pointer": *T → unsafe.Pointer → *U; uintptr is just a number (GC doesn't track it)
+- unsafe.Sizeof/Alignof/Offsetof — sizes and field offsets (at compile time)
+- Go 1.20+: unsafe.String / unsafe.StringData / unsafe.Slice — []byte ↔ string without copying
+  (don't modify the bytes after turning them into a string)
 - cases: bytes→struct zero-copy, proto, map/interface internals
 - unsafe ≠ reflect: reflect is more checkable; unsafe — UB risk
 - KeepAlive, alignment/padding; wrong cast → corruption

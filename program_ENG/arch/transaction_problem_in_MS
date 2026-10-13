@@ -1,32 +1,54 @@
 --- Transaction problem in microservices
-- lack of unified database
-- complexity of ensuring ACID due to inter-service interaction
+- no single database: each service has its own DB (Database per service)
+- hard to ensure ACID due to inter-service interaction: BEGIN/COMMIT works only inside one DB
+- example: an order = Order service (create order) + Payment (charge money) + Inventory (reserve goods);
+  if the warehouse refuses after the money was charged — the money must be returned
 
 --- Solutions
--- 2 phase commit
-- transactions wait for each other's execution - therefore executed very slowly
-- possible deadlocks
-- active waiting that consumes many resources
-- suitable if number of microservices is small, for example 2
-- applied when 100% atomicity is necessary
+-- 2 phase commit (2PC)
+- a coordinator + participants (DBs/services), two phases:
+  * prepare: the coordinator asks everyone "ready to commit?"; each does the work, holds locks and votes yes/no
+  * commit: all yes → the coordinator sends commit to everyone; at least one no → rollback for everyone
+- gives atomicity: either everyone committed or nobody did
+- transactions wait for each other (network round-trips) - therefore executed very slowly
+- locks are held the whole time while waiting → low throughput, deadlocks are possible
+- blocking protocol: if the coordinator dies after prepare, participants hang with locks held,
+  not knowing whether to commit or abort
+- the coordinator is a single point of failure
+- many brokers and NoSQL DBs don't support XA/2PC
+- suitable if the number of participants is small (e.g. 2 DBs) and strict atomicity is needed
 
 --- SAGA
-- alternative to 2PC, consisting of sequence of local transactions,
-each having corresponding compensating transaction
+- alternative to 2PC, consisting of a sequence of local transactions,
+each having a corresponding compensating transaction
+- each step commits immediately in its own DB; on failure at step N compensations for steps N-1..1 run in reverse order
+- example: CreateOrder(PENDING) → ChargePayment → ReserveStock ✗ → compensations: RefundPayment → CancelOrder
+- a compensation is a semantic undo (refund the money), not a rollback: the data was already visible to others
+- steps and compensations must be idempotent and retryable (messages can be duplicated)
+- no isolation (the I in ACID): others see intermediate states (order created but not paid)
+  * fixes: semantic lock — PENDING status until the saga completes; step ordering (risky steps first)
+- gives eventual consistency, not point-in-time atomicity
+- each step reliably sends its event/command via outbox (see arch/outbox_inbox)
 
 -- Orchestration
-- central service that knows how to interact with other services (call
-their methods and handle responses)
+- a central service (orchestrator) that knows how to interact with other services (call
+their methods and handle responses) and stores the saga state
 - suitable for complex systems
-- easy to add new steps
+- easy to add new steps, the whole flow is visible in one place
 - responsibility for compensating transactions is here
-- single point of failure
+- single point of failure (mitigated: saga state in the DB, several instances)
 - how to scale it and how it handles scalable services
 - another additional component that needs to be maintained
+- ready-made engines: Temporal, Camunda
 
 -- Choreography
-- each service knows which events it needs to subscribe to
-- no scaling problem with services
-- complexity of debugging interaction in large system
+- each service knows which events it needs to subscribe to and which event to send next
+  (OrderCreated → Payment listens → PaymentCharged → Inventory listens → ...)
+- no central component and none of its scaling problems
+- hard to debug interaction in a large system: the whole flow isn't visible in one place, risk of cyclic dependencies
 - each service is responsible for implementing compensating transactions
+- good for simple sagas of 2–4 steps
 
+-- TCC (Try-Confirm-Cancel)
+- a variant: try — reserve a resource (freeze money), confirm — make it final, cancel — release the reservation
+- similar to 2PC in spirit, but at the business API level without DB locks

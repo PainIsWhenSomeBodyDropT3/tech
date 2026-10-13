@@ -4,11 +4,14 @@
 
 -- Why state
 - without state Terraform doesn't know what's already created (will try to create again)
-- stores sensitive attrs (DB passwords etc.) — state = secret
+- stores sensitive attrs (DB passwords etc.) in plain text — state = secret
+- by default a local terraform.tfstate file in the current directory (local backend)
 
 -- Drift / manual changes
 - resource changed outside Terraform (disk size etc.)
-- on apply Terraform may want to restore to config (update/replace)
+- plan/apply refreshes → sees reality ≠ config → proposes to bring it back to config (update/replace)
+- options: revert the manual change via apply; move the change into .tf; or lifecycle ignore_changes
+- detecting drift: regular plan -detailed-exitcode in CI (exit 2 = changes present)
 
 -- Changes in .tf
 - plan shows create/update/destroy/replace relative to state
@@ -22,9 +25,22 @@
 -- Best practice: remote state
 -- S3 (typical AWS)
 - store remotely; versioning on bucket
-- locking (DynamoDB / native S3 lock) against parallel apply
+- locking against parallel apply: while one apply holds the lock, a second one waits/fails with a lock error
+  * previously — a DynamoDB table; since Terraform 1.10+ — native S3 lock (use_lockfile = true), DynamoDB variant deprecated
 - encryption at rest; strict IAM; separate state per env
 - workspaces or 1 state = 1 env (prod never together with dev)
+```
+terraform {
+  backend "s3" {
+    bucket       = "my-tf-state"
+    key          = "prod/network/terraform.tfstate"
+    region       = "eu-central-1"
+    encrypt      = true
+    use_lockfile = true
+  }
+}
+```
+- data from another state: data "terraform_remote_state" (read outputs of another stack)
 
 -- Terraform Cloud / Enterprise
 - remote backend: store + lock + versions + encryption + ACL

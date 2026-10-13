@@ -1,5 +1,5 @@
 --- BASE
-- consistency model for distributed systems (antipode of ACID)
+- consistency model for distributed systems (contrasted with ACID)
 - Basically Available, Soft state, Eventual consistency
 - typical for NoSQL (Cassandra, DynamoDB, Riak) and AP systems per CAP
 
@@ -20,8 +20,13 @@
 
 -- Eventual Consistency
 - without new updates all replicas converge to one value
+- example: a like/post becomes visible to a friend not instantly but a second later, when the replica catches up
 - convergence time depends on replication, repair, network
-- conflict resolution: LWW, vector clocks, CRDT, application merge
+- conflict resolution (when one record was changed on different replicas):
+  * LWW (last write wins) — the write with the larger timestamp wins; simple, but silently loses data
+  * vector clocks — per-node versions, tell "conflict or one write is newer"
+  * CRDT — data structures that merge without conflicts (counters, sets)
+  * application merge — the app merges versions itself (cart = union)
 
 -- BASE vs ACID
 -- ACID
@@ -33,13 +38,15 @@
 - feeds, counters, session cache, IoT, social
 
 -- Tunable consistency (Cassandra example)
-- ONE / QUORUM / ALL on read and write
+- ONE / QUORUM / ALL on read and write (how many replicas must respond)
+- QUORUM = RF/2 + 1 (RF — number of replicas); with R + W > RF a read is guaranteed to see the latest write
+  * example: RF=3, W=QUORUM(2), R=QUORUM(2) → 2+2 > 3 → strong consistency
 - can approach "almost ACID" at the cost of latency/availability
 
 -- Pros
 - high availability and scale-out
 - easier to shard without global locks
-- cheaper latency on write path
+- lower write latency: no need to wait for acks from all replicas
 
 -- Cons
 - complex semantics for developers
@@ -48,6 +55,6 @@
 
 -- Pitfalls
 - "eventual" ≠ "soon" — under partition it can take long
-- read-your-writes is not free
+- read-your-writes is not free (wrote to one replica, read from another — old value)
 - confusing BASE with "no consistency" — consistency exists, but delayed
-- business rules in app layer instead of DB constraints
+- invariants have to be checked in the app — there are no DB constraints across nodes

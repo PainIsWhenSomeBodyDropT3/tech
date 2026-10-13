@@ -1,27 +1,39 @@
 --- Functions в PostgreSQL / SQL
 - подпрограмма, возвращающая значение (scalar / set / table); вызывается из SQL-выражений
-- в отличие от PROCEDURE: есть RETURN; можно в SELECT/WHERE/JOIN; другая модель транзакций
+- в отличие от PROCEDURE: есть возвращаемое значение; можно в SELECT/WHERE/JOIN;
+  выполняется внутри транзакции вызывающего и не может делать COMMIT/ROLLBACK
 
 -- Зачем
 - инкапсуляция повторяющейся логики рядом с данными
 - форматирование, валидация, вычисляемые поля
-- ограничение доступа: GRANT EXECUTE без прямого SELECT на таблицы (security definer — осторожно)
+- ограничение доступа: GRANT EXECUTE без прямого SELECT на таблицы
+  (SECURITY DEFINER — функция выполняется с правами владельца, а не вызывающего — осторожно)
 
 -- Типы
-- встроенные: UPPER/LOWER, COALESCE, CAST/CONVERT, агрегаты SUM/AVG/COUNT/MAX/MIN
+- встроенные: UPPER/LOWER, COALESCE, CAST(x AS int) / x::int, now(), агрегаты SUM/AVG/COUNT/MAX/MIN
 - пользовательские (UDF): SQL / PL/pgSQL / PL/Python и др.
 - скалярные — одно значение
-- set-returning (RETURNS SETOF / TABLE) — «табличные»
+- set-returning (RETURNS SETOF / TABLE) — «табличные», используются в FROM: SELECT * FROM f(…)
 - оконные — отдельная история (OVER), не путать с обычными UDF
-- IMMUTABLE / STABLE / VOLATILE — подсказка оптимизатору (кэш/индексы expression)
+- триггерные — RETURNS trigger (см. triggers)
+
+-- Volatility (IMMUTABLE / STABLE / VOLATILE) — обещание оптимизатору
+- IMMUTABLE — при тех же аргументах всегда тот же результат, не читает БД (lower(text), математика)
+  * можно вычислить заранее при планировании; только такие функции разрешены в индексах по выражению
+- STABLE — тот же результат в рамках одного запроса, может читать таблицы (now(), lookup по справочнику)
+  * можно использовать для Index Scan: WHERE created_at > now() - interval '1 day'
+- VOLATILE (default) — может меняться при каждом вызове или иметь side effects (random(), nextval(), INSERT)
+  * вызывается для каждой строки, мешает оптимизациям
 
 -- CREATE (идея)
-- CREATE FUNCTION f(x int) RETURNS int LANGUAGE sql AS $$ SELECT x + 1 $$;
-- PL/pgSQL: переменные, IF, LOOP, EXCEPTION
+- CREATE FUNCTION add_one(x int) RETURNS int LANGUAGE sql IMMUTABLE AS $$ SELECT x + 1 $$;
+- SELECT add_one(id) FROM t;
+- PL/pgSQL: переменные, IF, LOOP, EXCEPTION (блок EXCEPTION = savepoint, не бесплатный)
 
 -- Function vs Procedure (PG)
-- FUNCTION: return value; в выражениях; до PG11 не мог делать COMMIT внутри
-- PROCEDURE: CALL; может COMMIT/ROLLBACK внутри (PG11+)
+- FUNCTION: возвращает значение; вызывается в выражениях; COMMIT/ROLLBACK внутри нельзя никогда
+- PROCEDURE (PG 11+): вызывается CALL; не используется в SELECT; результат только через OUT/INOUT-параметры;
+  может делать COMMIT/ROLLBACK внутри (если CALL не внутри явного BEGIN … блока)
 - оба живут в БД → vendor lock-in
 
 -- Плюсы
@@ -32,16 +44,16 @@
 -- Минусы
 - отладка сложнее app-кода
 - бизнес-логика в БД → сложнее эволюция и CI
-- плохие VOLATILE в WHERE убивают оптимизации
+- VOLATILE-функция в WHERE мешает использовать индекс и вызывается на каждую строку
 - зависимость от СУБД
 
 -- Подводные камни
-- SECURITY DEFINER без фиксации search_path → privilege escalation
-- пометить VOLATILE как IMMUTABLE → неверный кэш/индекс
+- SECURITY DEFINER без фиксации search_path → privilege escalation (подмена таблиц/функций через свою схему)
+- пометить VOLATILE как IMMUTABLE → неверный кэш/индекс (например, функция читает таблицу, а индекс по ней «застыл»)
 - тяжёлая функция на каждую строку огромного SELECT
 - дублировать ту же логику в app и в БД
 
 -- Практика
-- чистые вычисления → IMMUTABLE; читают таблицы → STABLE
+- чистые вычисления → IMMUTABLE; читают таблицы → STABLE; изменяют данные → VOLATILE
 - толстую бизнес-логику держать в app; в БД — constraints + тонкие helpers
 - тестировать SQL-функции миграциями + integration tests

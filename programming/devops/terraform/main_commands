@@ -1,37 +1,52 @@
 --- Main commands
 
--- terraform init.
-- Этот шаг загружает необходимые бинарные файлы провайдеров и настраивает локальную среду.
-Обычно это делается один раз при настройке или при обновлении версий провайдеров.
+-- terraform init
+- скачивает providers и modules, настраивает backend (где хранится state), создаёт .terraform/ и .terraform.lock.hcl
+- запускать при первом клоне, при смене providers/modules/backend (init -upgrade — обновить версии)
 
--- terraform validate 
-- для проверки синтаксической корректности,
+-- terraform fmt / validate
+- fmt — форматирует .tf по стандарту (в CI: fmt -check)
+- validate — проверка синтаксиса и внутренней согласованности (типы, ссылки) без обращения к облаку
 
--- terraform plan 
-- для создания плана выполнения, который показывает, какие изменения будут внесены для достижения желаемого состояния.
-- Это своего рода сухой прогон, позволяющий проверить, что произойдет, прежде чем вносить реальные изменения.
-- Сравнивает текущее состояние инфраструктуры (записанное в файле состояния) с желаемым состоянием,
-определенным в конфигурационных файлах
-- can run in parallel
+-- terraform plan
+- строит план выполнения: что будет create (+) / update (~) / destroy (-) / replace (-/+)
+- dry run: ничего не меняет в инфраструктуре
+- сравнивает конфиг (.tf) со state, предварительно обновив state реальностью (refresh)
+- plan -out=tfplan → apply tfplan: применится ровно то, что ревьюили (типичный CI-паттерн)
+- ресурсы графа обрабатываются параллельно (-parallelism=10 по умолчанию); state при этом блокируется (lock)
 
 -- terraform apply
-- для применения изменений к инфраструктуре.
-- Эта команда создает новые ресурсы или изменяет существующие в соответствии с планом.
+- применяет изменения: создаёт новые ресурсы или меняет существующие по плану
+- без готового plan-файла сам делает plan и спрашивает yes (-auto-approve — без вопроса)
+- apply -replace=aws_instance.web — принудительно пересоздать ресурс (замена устаревшего terraform taint)
 
--- terraform show
-- to list all information about resouces managed by terraform
+-- terraform show / output / state
+- show — показать state или сохранённый plan в читаемом виде
+- output — значения outputs (output -json для скриптов)
+- state list / state show ADDR — какие ресурсы в state
+- state mv — переименовать адрес без пересоздания (или декларативно: блок moved {})
+- state rm — убрать ресурс из state, не удаляя его в облаке (перестать им управлять)
 
--- terraform refresh or terraform apply -refresh-only or terraform plan -refresh-only
-- обновляет файл состояния 
+-- terraform apply -refresh-only (старое: terraform refresh — deprecated)
+- обновляет state по реальной инфраструктуре, ничего не меняя в ресурсах
+- -refresh-only сначала показывает diff state и спрашивает подтверждение (refresh писал молча)
 
 -- terraform destroy
-- уничтожает все ресурсы
+- уничтожает все ресурсы, которые есть в state текущего workspace (не всё в аккаунте)
+- -target=ADDR — только конкретный ресурс (для аварий, не для рутины)
 
 -- terraform import
-- если необходимо перевести ресурсы под управление тераформом
+- взять существующий ресурс (созданный руками) под управление Terraform
+- terraform import aws_s3_bucket.logs my-bucket — записывает в state; HCL пишешь сам
+- с 1.5+ декларативно: блок import { to = ..., id = ... } + plan -generate-config-out=gen.tf
 
 -- terraform workspace
-- предназначены чтобы управлять несколькими средами(dev qa prod) используюя одинаковые ресурсы,
-но разный набор input values(из .tfvars)
+- один и тот же код, но отдельный state на каждый workspace (dev qa prod); в коде доступен terraform.workspace
+- разные input values подаются через .tfvars
 - terraform workspace new dev && terraform apply -var-file=./environments/dev.tfvars -auto-approve
 - terraform workspace new prod && terraform apply -var-file=./environments/prod.tfvars -auto-approve
+- ограничение: тот же backend и те же credentials для всех env → для жёсткой изоляции prod
+  чаще делают отдельные директории/backends на env (или отдельные AWS-аккаунты)
+
+-- terraform force-unlock LOCK_ID
+- снять зависший lock (процесс упал во время apply); только если уверен, что никто не применяет

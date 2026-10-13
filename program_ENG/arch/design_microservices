@@ -3,32 +3,39 @@
 - goal: boundaries, data, contracts, stack — deliberate, not "sliced Controllers"
 
 -- Why
-- avoid distributed monolith
+- avoid distributed monolith — services are formally separate but can only be deployed together,
+  share a DB or make chains of synchronous calls (the downsides of both worlds)
 - lock non-functional early (latency, consistency, scale)
 
 -- Checklist
 -- Requirements
 - functional: what the service does
-- non-functional: RPS, latency SLO, availability, compliance
+- non-functional: RPS, latency SLO, availability, compliance (GDPR, PCI DSS)
+- estimate load: read/write RPS, data volume per year, peaks
 
 -- Boundaries (DDD)
-- bounded context / business capability
+- bounded context / business capability (see arch/DDD)
 - what stays inside aggregate, what goes out via API/events
 - don't slice by layers (all "repositories" into one service)
+- sign of good boundaries: a feature usually changes one service; few synchronous calls between services
 
 -- Data
-- own DB per service (Database per service)
-- selection criteria: SQL vs NoSQL, consistency, query patterns
+- own DB per service (Database per service): other services don't touch your tables, only via API/events
+  * why: independent schema changes and deploys, load isolation
+  * cost: no JOIN and ACID transactions across services → API composition / CQRS / saga
+- selection criteria: SQL vs NoSQL, consistency, query patterns (how we'll read: by key, search, analytics)
+- DB schema: entities, keys, indexes for the main queries
 - replication, sharding, indexes, mat views — if you need scale
 
 -- Interaction
 - sync: REST, gRPC, GraphQL, WebSocket — when you need an answer now
 - async: Kafka/Rabbit/NATS/SQS — decouple, fan-out, buffer
-- explain broker choice (ordering, throughput, semantics)
+- explain broker choice (ordering, throughput, semantics) — see arch/microservice_rpc
 
 -- API
-- request/response contract, versioning, idempotency
+- request/response contract, versioning, idempotency (repeating a request with the same idempotency key doesn't create a duplicate)
 - errors, timeouts, retries from the client's point of view
+- pagination, limits (rate limit)
 
 -- Internal architecture
 - layered / hexagonal / modular monolith inside the service
@@ -47,5 +54,5 @@
 - over-design for small CRUD
 
 -- Pitfalls
-- shared DB between services "temporarily"
-- services too small (nanoservice hell)
+- shared DB between services "temporarily" (temporary becomes permanent)
+- services too small (nanoservice hell): network calls and ops overhead cost more than the benefit

@@ -1,35 +1,44 @@
 --- Race condition / data race
-- результат зависит от порядка исполнения concurrent threads
-- data race (строгий): concurrent write+write или write+read без sync → UB (C/C++/Go race detector)
+- race condition: результат зависит от порядка исполнения concurrent threads (логическая ошибка)
+- data race (строгий термин): два потока одновременно обращаются к одной памяти, хотя бы один пишет, и между ними нет синхронизации
+  * C/C++ — undefined behavior; Go — непредсказуемый результат, для multi-word значений (interface, slice, string) — вплоть до порчи памяти
+- это разные вещи: можно иметь race condition без data race (check-then-act на atomic-ах) и наоборот
 
 -- Когда возникает
 - shared mutable state без синхронизации
-- check-then-act: if (!exists) create — два потока оба создают
+- check-then-act: if (!exists) create — два потока оба проверили, оба создают
 - init once без Once/call_once
 
 -- Пример
-- counter++ не атомарный: read-modify-write разъезжается
-- map write без mutex в Go → panic / corruption
+- counter++ не атомарный: это 3 шага read → modify → write; два потока читают 5, оба пишут 6 → одно увеличение потеряно
+  var n int
+  for i := 0; i < 1000; i++ { go func() { n++ }() }   // итог часто < 1000
+- concurrent запись в map в Go → runtime падает с "fatal error: concurrent map writes" (это не panic, recover не поможет)
 
 -- Как предотвращать
 -- Mutex / RWMutex
-- exclusive critical section
+- exclusive critical section (RWMutex: много читателей или один писатель)
 
 -- Atomic / CAS
 - для простых счётчиков и flags
 
+-- Monitor
+- mutex + condition variables, связанные с объектом: «захватить, проверить условие, если не выполнено — уснуть, отпустив lock»
+- Java synchronized + wait/notify; в Go аналог — sync.Mutex + sync.Cond
+
 -- Channels / message passing
-- share memory by communicating (Go style)
+- share memory by communicating (Go style): у данных один владелец, остальные шлют ему сообщения
 
 -- Immutable / copy-on-write
 - нет shared writes
 
 -- Hardware primitives под капотом
-- TSL / test-and-set — spinlock building block
-- XCHG — atomic exchange
-- CAS — compare-and-swap без «блокировки объекта» на уровне API
+- TSL / test-and-set — атомарно «записать 1 и вернуть старое значение»; кирпичик spinlock'а
+- XCHG — atomic exchange (обмен регистра и памяти за одну атомарную операцию)
+- CAS — compare-and-swap: записать, только если значение не изменилось
+- futex — механизм Linux для mutex: без конкуренции lock берётся одним atomic в user space; syscall только чтобы уснуть/разбудить
 
 -- Детекция
-- ThreadSanitizer (C/C++), go test -race
+- ThreadSanitizer (C/C++), go test -race / go run -race (ловит только реально случившиеся гонки → нужны тесты с нагрузкой)
 - stress tests под load
 - code review: кто владеет записью?

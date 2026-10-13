@@ -1,35 +1,62 @@
---- WAL - write ahead log
-- writing all changes to log, and only then to tables
-- i.e. if at the moment of insert\update\delete data is written to log, but database breaks after writing
-to log, then on restart database can restore data from log
-- this is point D in ACID
+--- WAL — Write-Ahead Log
+- rule: every change is first written to the log (WAL) on disk, and only then to table/index files
+- on COMMIT PG fsyncs only the WAL (sequential append to the end of a file — fast);
+  modified table pages ("dirty" pages in shared_buffers) are written to disk later, in the background
+- if the server crashes after commit but before pages are written: on startup PG replays WAL from the last checkpoint
+  (crash recovery) → committed data is restored, uncommitted is invisible
+- this provides D (durability) in ACID and helps A (atomicity): a transaction without a COMMIT record in WAL is treated as rolled back
+- WAL is the foundation of replication and PITR (point-in-time recovery)
+
+-- Internals (brief)
+- WAL = stream of records like "on page X change these bytes", split into 16MB segment files (pg_wal/)
+- LSN (Log Sequence Number) — position in WAL; replica lag is measured with it
+- checkpoint — periodically flushes all dirty pages to disk; WAL before the checkpoint is no longer needed for recovery
+  * frequent checkpoints → more I/O; rare ones → longer recovery (max_wal_size, checkpoint_timeout)
+- full_page_writes — the first change of a page after a checkpoint writes the whole page to WAL (protects from torn writes)
+- synchronous_commit = off — COMMIT doesn't wait for WAL fsync: faster, but a crash can lose the last
+  transactions (the DB itself is not corrupted)
 
 ---- WAL replication
---- Streaming (basically asynchronous\synchronous master-slave)
-- like in real time
-- changed data blocks are transferred to slave, not SQL operations
-- can be both synchronous and asynchronous
-- if master dies, then slave will replace it
--- master settings
-- wal_level=replica
-- max_wal_senders - number of replicas
-- create role for replica and in pg_hba.conf - allow connections for replicas
--- slave settings
-- wal-method=stream
-- master_host - master address
+--- Streaming (physical) — master → replica (primary → standby)
+- primary continuously sends WAL records over the network (walsender process), the replica (walreceiver) replays them
+- physical page changes are sent (WAL bytes), not SQL → the replica is an exact byte-level copy of the whole cluster
+  (all databases, same PG major version)
+- replica is read-only (hot standby): reads allowed, writes are not
+- asynchronous (default): primary doesn't wait for the replica → faster, but if primary dies the last transactions may be lost
+- synchronous: COMMIT waits for replica confirmation (synchronous_standby_names) → no loss, but higher latency,
+  and if the sync replica is down — commits hang
+- replication slot — primary keeps WAL until the replica fetches it (replica never falls "hopelessly behind");
+  but a dead slot = WAL piles up → primary's disk fills up
+- if primary dies — the replica does NOT become master by itself: it needs promote (pg_ctl promote / pg_promote())
+  manually or via an HA tool (Patroni) — see replication_tools
+-- primary settings
+- wal_level = replica
+- max_wal_senders — max number of concurrent replica connections
+- create a role with REPLICATION privilege and allow its connection in pg_hba.conf
+-- replica settings
+- initial copy: pg_basebackup -h primary -D datadir -R --wal-method=stream
+  (-R writes primary_conninfo and creates standby.signal itself)
+- primary_conninfo — connection string to primary (PG 12+: in postgresql.conf; before that recovery.conf, master_host etc.)
+- hot_standby = on — allow reads on the replica
 
---- Archival
-- if network slows down and doesn't allow using streaming
-- same essence as streaming, only transfers are rarer and larger amount of data
+--- Archive (log shipping, file-based)
+- primary copies every filled 16MB WAL segment to an archive (archive_mode = on, archive_command)
+- replica/restore takes segments from the archive (restore_command)
+- same idea as streaming, but data arrives as whole files → larger lag (until the segment is filled)
+- used when the network is unreliable, for PITR (base backup + WAL archive → restore to any moment), as a fallback for streaming
+- tools: pgBackRest, Barman, WAL-G
 
 --- Logical
-- when need to replicate separate tables not entire database
-- here not blocks are transferred but SQL queries
--- on master
-- wal_level=logical
-- CREATE PUBLICATION [publication_name] FOR TABLE mytable;
--- on slave
-- CREATE SUBSCRIPTION [name] CONNECTION [address] PUBLICATION [publication_name];
--- possible to integrate with kafka and other systems
-- if about kafka, then here need to configure logical replication + Debezium + Kafka Connect
-
+- replicates changes of selected tables, not the whole cluster
+- WAL is decoded into logical row changes ("row (…) inserted into table X", "row with PK=5 updated")
+  — neither SQL queries nor page bytes
+- subscriber is a normal writable DB, can be a different major version → used for zero-downtime upgrades
+- not replicated: DDL (create the schema yourself), large objects, sequence values (at least up to PG 18)
+- UPDATE/DELETE require REPLICA IDENTITY on the table (usually the PK)
+-- on primary (publisher)
+- wal_level = logical
+- CREATE PUBLICATION pub_name FOR TABLE mytable;
+-- on subscriber
+- CREATE SUBSCRIPTION sub_name CONNECTION 'host=… dbname=…' PUBLICATION pub_name;
+-- integration with Kafka and other systems (CDC — Change Data Capture)
+- logical replication (wal_level = logical, slot) + Debezium (Kafka Connect source) → table changes flow into Kafka topics

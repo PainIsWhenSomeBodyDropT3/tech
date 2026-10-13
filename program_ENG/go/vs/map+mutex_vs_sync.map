@@ -10,8 +10,11 @@
 
 -- sync.Map
 - Store/Load/LoadOrStore/Delete/Range
-- read-only map (often lock-free Load) + dirty under mutex
-- dirty gradually promoted to read
+- before Go 1.24: read-only map (lock-free Load via atomic) + dirty map under a mutex;
+  after N misses in read the whole dirty map becomes the new read
+- Go 1.24+: rewritten as a concurrent hash-trie — faster, especially for writes and disjoint keys; same API
+- methods Go 1.20+: Swap, CompareAndSwap, CompareAndDelete; Go 1.23+: Clear
+- keys/values are any: type assertions needed, no type safety
 - not a universal map replacement
 
 -- When sync.Map
@@ -26,4 +29,5 @@
 -- Pros / cons
 - map+mutex: simple, type-safe, flexible section
 - sync.Map: convenient cache-like API; interface{} allocations
-- write-heavy sync.Map degrades; Range consistency weaker
+- write-heavy sync.Map degrades (especially before 1.24); Range is not a snapshot: it may or may not see concurrent changes
+- alternative under high load: a sharded map (N chunks of map+mutex, shard chosen by key hash)

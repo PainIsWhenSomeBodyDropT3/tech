@@ -1,6 +1,6 @@
 --- Polling (short / regular)
 - client cyclically asks the server: "any updates?"
-- interval N seconds/ms — fixed or with jitter
+- interval N seconds/ms — fixed or with jitter (random spread so clients do not hit the server in sync)
 
 -- How it looks
 - loop: GET /status → sleep N → repeat
@@ -19,6 +19,7 @@
 -- When appropriate
 - rare updates, non-critical latency
 - admin panels, soft refresh
+- status of a long job (POST /jobs → 202 Accepted + id → GET /jobs/{id} until done)
 - prototypes / tests "something changes"
 - firewalls that cut WS/SSE
 
@@ -27,6 +28,12 @@
 - long poll: fewer empty responses
 - WS/SSE: push, harder ops
 
+-- Optimizations
+- ETag + If-None-Match: nothing changed → 304 Not Modified without a body
+- adaptive interval / backoff: no changes for a long time → poll less often
+- the server can suggest the interval (Retry-After / a field in the response)
+
 -- Pitfalls
-- N=1s on a million clients = DDoS yourself
+- N=1s on a million clients = 1M RPS — DDoS yourself
 - without ETag — shipping the same JSON for nothing
+- without jitter all clients poll in sync after a restart → load spikes

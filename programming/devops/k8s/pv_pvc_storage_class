@@ -1,28 +1,45 @@
 --- PV, PVC, StorageClass
-- PV — кусок стораджа в кластере (диск, NFS, cloud volume)
-- PVC — запрос приложения «дай мне X Gi с такими свойствами»
-- StorageClass — «как динамически создать PV» (provisioner + параметры)
+- PV (PersistentVolume) — кусок стораджа в кластере (диск, NFS, cloud volume); cluster-scoped объект
+- PVC (PersistentVolumeClaim) — запрос приложения «дай мне X Gi с такими свойствами»; живёт в namespace
+- StorageClass — «как динамически создать PV» (provisioner/CSI driver + параметры: тип диска, iops)
+- аналогия: PV ≈ нода (ресурс), PVC ≈ pod (потребитель ресурса)
+- данные в PV переживают рестарт и пересоздание pod (в отличие от emptyDir — живёт только пока жив pod)
 
 -- Зачем
 - отделить app от деталей диска (EBS type, zone, iops)
 - динамический provision вместо ручных PV
 
 -- Binding
-- static: админ создал PV → PVC bind по capacity/accessModes/class
-- dynamic: PVC ссылается на StorageClass → provisioner создаёт PV
+- static: админ заранее создал PV → PVC bind к подходящему по capacity/accessModes/class
+- dynamic: PVC ссылается на StorageClass → provisioner сам создаёт диск в облаке и PV
+- связь PVC↔PV один к одному
+- volumeBindingMode у StorageClass:
+  * Immediate — диск создаётся сразу при создании PVC (может оказаться в другой AZ, чем потом pod)
+  * WaitForFirstConsumer — диск создаётся, когда scheduler выбрал ноду для pod → в правильной зоне
+- default StorageClass (annotation is-default-class) — используется, если в PVC не указан класс
 
--- Access modes
-- RWO — ReadWriteOnce (один node) — типичный cloud disk
-- ROX — ReadOnlyMany
-- RWX — ReadWriteMany (NFS, EFS, CephFS) — много node/pod
+-- Access modes (про ноды, не pod'ы)
+- RWO — ReadWriteOnce: read-write с одной node (несколько pod на этой ноде могут) — типичный cloud disk (EBS)
+- RWOP — ReadWriteOncePod (GA 1.29): строго один pod
+- ROX — ReadOnlyMany: read-only со многих нод
+- RWX — ReadWriteMany (NFS, EFS, CephFS) — read-write со многих node/pod
 
--- Reclaim policy (PV)
-- Retain — после delete PVC диск остаётся (ручная чистка)
-- Delete — удалить volume в cloud
+-- Жизненный цикл PV
+- Available (свободен) → Bound (привязан к PVC) → Released (PVC удалён, данные ещё на диске) → удалён / ручная чистка
+- Released PV не привязывается к новому PVC автоматически (защита чужих данных)
+
+-- Reclaim policy (PV) — что делать с диском после удаления PVC
+- Retain — диск и PV остаются (ручная чистка, данные можно спасти)
+- Delete — удалить volume в cloud (default для динамических PV из StorageClass)
 - Recycle — deprecated
 
+-- Прочее
+- allowVolumeExpansion: true в StorageClass → можно увеличить размер PVC (уменьшить — нельзя)
+- CSI (Container Storage Interface) — стандартный плагин для стораджей (aws-ebs-csi-driver, …)
+- VolumeSnapshot — снапшоты через CSI
+
 -- StatefulSet
-- volumeClaimTemplates → свой PVC на pod-0, pod-1…
+- volumeClaimTemplates → свой PVC на pod-0, pod-1… (data-app-0, data-app-1)
 
 -- Настройка
 - создать StorageClass (или взять default cloud)

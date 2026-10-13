@@ -1,12 +1,18 @@
 --- Redis — in-memory key-value / data structure store
 - NoSQL: key → structure; data in RAM (+ persistence optionally)
 - ultra-low latency; not a relational DB and not a PG replacement "for everything"
+- commands execute in ONE thread (event loop) → each command is atomic, no races between commands
+  * since 6.0 there are I/O threads for networking, but commands are still executed sequentially
+  * consequence: one slow command (KEYS *, huge DEL) blocks everyone
 
 -- Why
-- cache (cache-aside / write-through)
+- cache:
+  * cache-aside: read from Redis → miss → read from DB → put into Redis with TTL
+  * write-through: write to DB and update the cache right away
 - session / rate limit / feature flags
 - queues and streams; pub/sub for fan-out
-- distributed locks (SET NX PX + careful unlock)
+- distributed locks: SET lock:order:1 <token> NX PX 30000 (set only if absent, with TTL);
+  unlock — via a Lua script "delete only if value = my token" (so you don't release someone else's lock)
 - leaderboards (sorted set), realtime counters
 
 -- Data structures
@@ -19,14 +25,33 @@
 - Bitmap / HyperLogLog / Geo — special cases
 
 -- Persistence / durability
-- RDB snapshot — rare, faster restart, can lose minutes
-- AOF — command journal; fsync policies tradeoff durability↔latency
-- replication: async replica; Sentinel / Cluster for HA
+- RDB snapshot — periodic snapshot of the whole memory to a file (fork + copy-on-write); compact, fast restart,
+  but changes since the last snapshot are lost (minutes)
+- AOF — log of all write commands; appendfsync: always (safe, slow) / everysec (default, loss ≤ ~1 s) / no
+- both can be enabled
+- replication: async replica; Sentinel (watches the master and does failover) / Cluster for HA
+- Cluster: 16384 hash slots, slot = CRC16(key) % 16384, slots are distributed across masters
+  * multi-key commands only if all keys are in one slot → hash tags: {user:1}:cart and {user:1}:profile
 
 -- Transactions / atomicity
-- MULTI/EXEC — command queue, not full isolation like SQL
-- Lua scripts — atomic block on server
+- MULTI/EXEC — commands are queued and executed back-to-back as one block, nobody can interleave
+  * but there is NO rollback: if one command fails during EXEC, the others still execute
+  * WATCH key — optimistic lock: if key changed before EXEC, the transaction is cancelled (EXEC returns nil) → retry
+- Lua scripts (EVAL) / Functions — atomic block on server, can have conditions (read → decide → write)
 - no classic rollback multi-key ACID across Cluster shards
+
+-- Pub/Sub vs Streams
+- Pub/Sub: PUBLISH to a channel → only subscribers connected right now receive it
+  * fire-and-forget: no storage, no ack; a subscriber disconnected — messages are lost
+- Streams (XADD / XREADGROUP / XACK): messages are stored, consumer groups, processing acknowledgment
+  * suitable for a reliable queue (mini-Kafka)
+
+-- Expiration / eviction
+- TTL (EXPIRE): a key is deleted lazily (on access) + by background sampling
+- maxmemory-policy — what to do when memory is full:
+  * noeviction (default) — errors on writes
+  * allkeys-lru / allkeys-lfu — evict rarely used keys of any kind (for a pure cache)
+  * volatile-lru / volatile-ttl — only keys with TTL
 
 -- Pros
 - microsecond latency; rich structures
@@ -44,7 +69,8 @@
 - store critical money only in Redis without disk/replica
 - lock without TTL → deadlock forever
 - hot key on one slot; big key (mega-hash) → latency spikes
-- cache stampede without singleflight/jitter
+- cache stampede: a popular key's TTL expires → thousands of requests hit the DB at once
+  * fix: singleflight / lock on recompute, jitter (random TTL spread), early refresh
 
 -- Practice / setup
 - maxmemory + eviction policy (allkeys-lru etc.) deliberately

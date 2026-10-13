@@ -3,25 +3,30 @@
 - один долгий HTTP response вместо многих poll'ов
 
 -- Механика
-- Transfer-Encoding: chunked (HTTP/1.1)
-- каждый chunk: size + data
+- HTTP/1.1: Transfer-Encoding: chunked (вместо Content-Length)
+- каждый chunk: размер в hex + CRLF + data + CRLF
 - завершение: chunk размера 0 → дальше можно trailers / close
+- HTTP/2 и HTTP/3: chunked не используется (запрещён) — тело и так идёт DATA-фреймами, стримится нативно
+- в Go: net/http сам включает chunked, если не задан Content-Length;
+  чтобы клиент получил данные сразу — w.(http.Flusher).Flush() после записи (иначе буфер ~4KB)
 
 -- Зачем
 - генерация больших файлов / export на лету
 - LLM token stream, logs tail (иногда)
 - progressive download: клиент начинает читать раньше EOF
+- NDJSON (по одному JSON-объекту на строку) — удобный формат для стрима записей
 
 -- Плюсы
 - один request — много данных по мере готовности
-- не нужно буферизовать весь результат на сервере
+- не нужно буферизовать весь результат на сервере (память O(chunk), а не O(всего ответа))
 - работает в рамках обычного HTTP
 
 -- Минусы
 - промежуточные прокси/CDN могут буферизовать → «стрим» приедет целиком
 - timeouts на LB/client при долгой генерации
 - сложнее retry посередине (частичный ответ уже ушёл)
-- backpressure и cancel надо продумывать
+- статус-код уже отправлен (200) — ошибку в середине стрима надо сигнализировать внутри данных / trailer
+- backpressure и cancel надо продумывать (клиент ушёл → r.Context() отменён → прекратить генерацию)
 
 -- vs SSE / WebSocket
 -- Chunked download/stream
@@ -34,12 +39,12 @@
 - duplex после Upgrade; не «HTTP body stream»
 
 -- Практика
-- отключить buffering на nginx (X-Accel-Buffering, proxy_buffering)
+- отключить buffering на nginx (X-Accel-Buffering: no, proxy_buffering off)
 - Heartbeat/comments чтобы LB не резал idle
 - Content-Type правильный; не обещать Content-Length если chunked
 
 -- Подводные камни
-- CDN «оптимизация» убивает realtime chunks
+- CDN «оптимизация» / gzip-буферизация убивает realtime chunks
 - клиентский http lib буферит до complete
 - путать streaming upload (client body) с response streaming
 - нет идемпотентного resume без Range/checkpoint

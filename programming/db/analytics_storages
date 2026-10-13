@@ -3,15 +3,17 @@
 - классика: Data Lake → Warehouse → Mart; современный гибрид — Lakehouse
 
 -- Data Lake
-- сырые данные всех типов (structured / semi / unstructured), схема «на чтение» (schema-on-read)
+- сырые данные всех типов (structured / semi / unstructured), схема «на чтение» (schema-on-read):
+  кладём файлы как есть (JSON, CSV, логи, картинки), структуру интерпретируем при чтении
 - дёшево: object storage / HDD (S3, GCS, HDFS)
 - качество данных часто плохое → тяжело искать и доверять
 - хорошо для архива, ML feature raw dump, replay
 - минусы: data swamp без каталога/governance; нет сильных ACID-гарантий «из коробки»
 
 -- Data Warehouse (DWH)
-- структурированные данные, schema-on-write
-- ETL/ELT: Extract → Transform/Load → единая модель
+- структурированные данные, schema-on-write: данные проверяются и приводятся к схеме ДО записи
+- ETL: Extract → Transform (в отдельном движке) → Load уже чистых данных
+- ELT: Extract → Load сырьём в DWH → Transform внутри DWH SQL'ем (dbt) — современный вариант для облачных DWH
 - высокое качество, BI-friendly (SQL, кубы, дашборды)
 - минусы: дорого менять схему; latency из-за пайплайнов; стоимость compute/storage
 - примеры: Snowflake, Redshift, BigQuery, Greenplum
@@ -24,7 +26,7 @@
 -- Data Lakehouse
 - Lake + Warehouse: дешёвое озеро + табличный слой (ACID/transactions поверх files)
 - гибкая и жёсткая схема одновременно; open formats (Parquet/Iceberg/Delta/Hudi)
-- плюс: один storage, batch+streaming, time travel
+- плюс: один storage, batch+streaming, time travel (запрос к данным «как было на вчера»)
 - минус: сложность платформы; нужно дисциплина catalog/governance
 - примеры: Databricks Lakehouse, BigLake, Snowflake Iceberg tables
 
@@ -37,4 +39,5 @@
 -- Подводные камни
 - путать Lake с «готовой аналитикой» — без transform это свалка
 - недооценивать cost egress/compute на cloud warehouse
-- забывать data catalog, lineage, retention — потом не найти источник цифры
+- забывать data catalog, lineage (откуда пришла колонка), retention — потом не найти источник цифры
+- отставание данных (data freshness): batch ETL раз в сутки → отчёт показывает вчерашний день; нужно — streaming/CDC

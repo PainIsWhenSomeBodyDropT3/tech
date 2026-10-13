@@ -1,26 +1,47 @@
 --- AWS Lambda
 - FaaS: code runs in response to an event; pay-per-use
-- profitable for low/spiky traffic, short runtime, autoscaler without servers
+- cost-effective for low/spiky traffic and short tasks: autoscaling without your own servers, idle = $0
+- Go: runtime provided.al2023 (a bootstrap binary), the old go1.x runtime is deprecated
 
 -- Why
 - glue: S3/SQS/API GW/EventBridge → function
 - fast workers without EC2 fleet for bursty jobs
 
+-- Invocation types (common question)
+- synchronous — the caller waits for the response (API Gateway, ALB, SDK Invoke); the client retries errors itself
+- asynchronous — the event goes into an internal queue (S3, SNS, EventBridge); Lambda retries 2 times itself,
+  then → DLQ / on-failure destination
+- event source mapping — Lambda polls the source itself (SQS, Kinesis, DynamoDB Streams, Kafka) and invokes the function in batches
+
 -- Limits
 - max duration 15 min
-- package: ~50 MB zip (direct) / more via S3; image up to ~10 GB
-- /tmp, concurrency quotas, ephemeral filesystem
+- memory 128 MB … 10 GB (CPU is allocated proportionally to memory)
+- package: 50 MB zip for direct upload, 250 MB unzipped (including layers); image up to 10 GB
+- /tmp: 512 MB by default, up to 10 GB; ephemeral — not for storage
+- synchronous invocation payload up to 6 MB
+- concurrency: by default 1000 concurrent executions per region/account (can be raised);
+  reserved concurrency — guarantee/cap the limit for a specific function
 - cold start on new execution environments
 
 -- Cold start
-- first invoke after idle → init runtime + code (+ VPC ENI — worse)
+- first invoke after idle → download code + init runtime + function init code (everything outside the handler)
+- VPC: creating an ENI used to add seconds; since 2019 (Hyperplane ENI) this penalty is mostly gone
 - after execution the environment lives ~minutes more (reuse = warm)
+- one environment handles one request at a time; parallel requests = parallel environments
+- warm reuse: globals / DB connection pool created outside the handler are reused across invocations
+```go
+var db = mustOpenDB() // runs once per cold start
+func handler(ctx context.Context, e Event) error { return db.PingContext(ctx) }
+func main() { lambda.Start(handler) }
+```
+- many Lambdas × their own pool to RDS = exhausted connections → RDS Proxy
+- SnapStart (Java, Python, .NET) — snapshot of an initialized environment → fast start
 - every scale-out = potential cold start
 - Provisioned Concurrency keeps hot — you pay constantly
 
 -- Cost
 - requests × GB-seconds (memory × time) + data transfer
-- more memory → more CPU share (often speeds up and cheapens wall time)
+- more memory → more CPU share → the function runs faster, and the total cost often stays the same or even drops
 - integrations with other AWS services — separate $ and latency
 
 -- Pros
@@ -35,6 +56,8 @@
 -- What we deploy
 - code (zip → S3 / container image → ECR) + config (env, memory, timeout, IAM, triggers)
 - versions (immutable) + aliases (prod/stage point to version)
+  * $LATEST — the mutable "draft" version: every code update changes it immediately → don't reference it in prod
+  * publish-version → immutable v7; alias prod → v7; rollback = alias to v6
 - infra nearby: Terraform / SAM / Serverless Framework / CDK / CloudFormation
 
 -- Typical pipeline

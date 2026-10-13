@@ -16,10 +16,13 @@
 - current readers finish; then writer; then readers again
 
 -- Write priority (important)
-- thread called Lock() → new RLock() wait
+- a goroutine called Lock() → new RLock() wait
 - active RLock holders finish work
 - after writer Unlock — waiting readers and next writers
 - goal: avoid writer starvation under endless reader stream
+- traps:
+  * recursive RLock in the same goroutine + a waiting writer → deadlock (the second RLock waits for the writer, the writer waits for the first RLock)
+  * can't "upgrade" RLock to Lock: Lock under your own RLock → deadlock; RUnlock first, then Lock (and re-check the state)
 
 -- When Mutex
 - short critical section

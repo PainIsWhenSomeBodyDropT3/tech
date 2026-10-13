@@ -11,9 +11,9 @@
 - валидация на consumer
 
 -- Properties (основные)
-- delivery_mode: 1 non-persistent / 2 persistent
+- delivery_mode: 1 transient (не переживает рестарт брокера) / 2 persistent (на диск, если queue durable)
 - content_type, message_id, correlation_id, reply_to
-- expiration (per-message TTL), priority (нужна priority queue)
+- expiration (per-message TTL в мс, строкой), priority (работает только в queue с x-max-priority)
 - timestamp / app_id — аудит
 
 -- Headers

@@ -9,12 +9,13 @@
 - A holds R1, waits for R2
 - B holds R2, waits for R1
 - both wait forever
+- same in Go with channels: a goroutine sends to an unbuffered channel and there is no reader
 
--- Coffman conditions (all at once)
-- mutual exclusion
-- hold and wait
-- no preemption
-- circular wait
+-- Coffman conditions (all 4 at once; break any one — deadlock is impossible)
+- mutual exclusion — a resource can be held by only one
+- hold and wait — holding one resource while waiting for another
+- no preemption — a resource can't be taken by force, only released voluntarily
+- circular wait — a wait cycle: A waits for B, B waits for A
 
 -- Livelock
 - threads are active, but constantly "yield" / retry with no useful work
@@ -23,23 +24,24 @@
 -- Example
 - A sees conflict → releases and tries again
 - B does the same symmetrically
-- both forever polite, work does not proceed
+- both forever polite, work does not proceed (like two people in a corridor stepping the same way)
 
 -- vs Starvation
 - starvation: system progresses, victim does not
 - deadlock/livelock: group of participants with no progress
 
 -- How to avoid deadlock
-- single lock acquisition order
-- try-lock + backoff / timeout
-- lock hierarchy; avoid nested locks
+- single lock acquisition order (always R1 first, then R2) — breaks circular wait
+- try-lock + backoff / timeout (context with timeout in Go)
+- lock hierarchy; avoid nested locks and calling foreign code under a lock
 - prefer channels / single-owner designs
 
 -- How to avoid livelock
-- randomized backoff
+- randomized backoff (a random pause breaks the symmetry)
 - one "leader" resolves the conflict
 - limit retries → fail / escalate
 
 -- Detection
-- deadlock: thread dump — wait-for graph cycles
+- deadlock: thread dump — wait-for graph cycles; databases detect deadlocks themselves and roll back one transaction
+- Go runtime: "fatal error: all goroutines are asleep - deadlock!" — only if ALL goroutines are blocked; a partial deadlock is not caught → look at a goroutine dump (pprof)
 - livelock: high CPU + zero throughput metrics

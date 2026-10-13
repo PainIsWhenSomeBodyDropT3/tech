@@ -1,6 +1,8 @@
 --- Docker vs Virtual Machine
 - контейнер: изоляция процесса поверх shared kernel хоста
 - VM: полная гостевая ОС поверх гипервизора (Type-1 / Type-2)
+  * Type-1 (bare-metal): гипервизор прямо на железе — ESXi, KVM, Hyper-V, Xen (облака)
+  * Type-2 (hosted): гипервизор как программа в хост-ОС — VirtualBox, VMware Workstation
 
 -- Зачем сравнивать
 - выбрать уровень изоляции vs плотность / скорость старта
@@ -10,6 +12,7 @@
 -- Container
 - process + filesystem + network (cgroups, namespaces)
 - syscalls идут в ядро хоста напрямую
+- следствие: Linux-контейнер требует Linux-ядро (Docker Desktop на Mac/Windows тайно поднимает Linux VM)
 
 -- VM
 - целую ОС (kernel + userspace)
@@ -34,7 +37,8 @@
 
 -- Минусы контейнеров
 - weaker kernel isolation; noisy neighbor без limits
-- stateful + чужой OS guest — боль
+- нельзя другое ядро/ОС (Windows-приложение на Linux-хосте) — только VM
+- stateful (БД) в контейнерах требует продуманных volumes/бэкапов
 
 -- Плюсы VM
 - strong isolation, разные OS, compliance «полная машина»

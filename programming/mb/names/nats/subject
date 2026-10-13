@@ -11,6 +11,7 @@
 - токены через точку: orders.created, us.east.orders.created
 - publish: только полный subject, wildcards запрещены
 - case-sensitive; пустые токены / trailing dot — плохо
+- префиксы $JS., $SYS., _INBOX. — служебные (JetStream API, system, reply inbox-ы)
 
 -- Wildcards (только subscribe / stream filter)
 -- *
@@ -19,7 +20,9 @@
 
 -- >
 - один или более токенов в хвосте: orders.> → orders.created, orders.created.v2
+- сам orders НЕ матчит (нужен хотя бы один токен после точки)
 - должен быть последним токеном
+- аналог в RabbitMQ topic exchange: * = *, # ≈ > (но # матчит и ноль слов)
 
 -- Примеры
 - sensors.temp.us.east — конкретный leaf

@@ -1,103 +1,155 @@
 --- Темы к экзамену (Go)
-- смотри конспекты в go по названию блока
+- каждый вопрос = то, что реально могут спросить на собеседовании
+- конспект по теме — путь в [скобках] у заголовка блока; если ответ в другом файле — путь указан у вопроса
 
---- Runtime, scheduler
-- GMP: G, M, P, GOMAXPROCS
-- локальные и глобальные очереди, work stealing
-- NetPoller: паркинг/распарк при сетевых и неблокирующих вызовах
-- блокирующий syscall: новый M
+--- Runtime и scheduler  [go/scheduler, go/runtime]
+? Что такое модель GMP? Что такое G, M и P и как они связаны?
+? Чему по умолчанию равен GOMAXPROCS и что меняется в контейнере?
+? Как устроены очереди планировщика и что такое work stealing?
+? Кооперативный или вытесняющий планировщик в Go? Что изменилось в Go 1.14?
+? Что происходит, когда goroutine делает блокирующий syscall (чтение файла)?
+? Что происходит, когда goroutine читает из сокета, а данных нет?
+? 10 000 goroutines ждут HTTP-ответов. Сколько OS threads будет создано?
+? Как растет стек goroutine и что будет при бесконечной рекурсии?
 
---- Goroutine vs OS thread
+--- Goroutine vs OS thread  [go/vs/goroutine_vs_os_thread]
+? Чем goroutine отличается от OS thread и почему goroutines «дешевые»?
+? Можно ли «убить» goroutine снаружи или узнать ее ID?
 
---- GC
-- триггеры: GOGC, GOMEMLIMIT
-- mark, sweep, STW (идея)
+--- GC  [go/garbage_collector]
+? Какой GC в Go? Объясни: concurrent, mark-and-sweep, non-generational, non-compacting.
+? Как работает трехцветная разметка и зачем нужен write barrier?
+? Когда запускается GC? Что делают GOGC и GOMEMLIMIT?
+? Где есть STW и сколько длится?
+? Что такое mark assist и почему много аллокаций увеличивает latency?
+? Как уменьшить нагрузку на GC?
 
---- Compiler
-- escape analysis, heap vs stack
-- inlining: когда да/нет
-- флаги -gcflags -m, -l
+--- Compiler  [go/compiler]
+? Что такое escape analysis? Когда переменная попадет в heap?
+? Что такое inlining, когда функция не инлайнится и как это проверить?
+? Как измерить аллокации в коде?
 
---- Slice
-- внутренняя структура len, cap, указатель
-- nil / zero value, make, append и рост cap
-- передача в функцию, copy, full slice expression [i:j:k]
-- гонки при конкурентной записи
+--- Slice  [go/slice]
+? Как устроен слайс внутри и чем он отличается от массива?
+? Чем nil-слайс отличается от пустого? Что будет при s[0], len(s), append(s, 1) для nil-слайса?
+? Что происходит при append, когда cap закончилась? Как растет cap?
+? Что видит вызывающий, если функция меняет слайс: s[0] = x? append(s, x)?
+? Что такое full slice expression a[low:high:max] и зачем он нужен?
+? Что будет при конкурентном append в один слайс? А при записи в разные индексы?
+? Как маленький подслайс может держать в памяти большой массив?
 
---- Map
-- бакеты, overflow, эвакуация, load factor
-- какие типы нельзя в ключе
-- конкурентный доступ, указатель на элемент
-- nil map
+--- Map  [go/maps]
+? Как устроена map внутри (классическая реализация до Go 1.24)?
+? Что такое эвакуация и когда она начинается?
+? Что изменилось в map в Go 1.24?
+? Какие типы не могут быть ключом map и почему?
+? Что будет при конкурентной записи в map? Поможет ли recover?
+? Почему нельзя взять &m[k] и почему не компилируется m[k].Field = 1?
+? Что будет при чтении и записи в nil map?
+? Почему порядок range по map случайный? Освобождается ли память после delete?
 
---- String
-- байты, UTF-8, неизменяемость
-- len vs rune count
+--- String  [go/string]
+? Как устроена строка и почему она неизменяемая?
+? Чем отличаются len(s) и количество символов? byte vs rune?
+? Почему конкатенация в цикле медленная и как правильно?
+? Копируется ли память при string ↔ []byte?
 
---- Struct
-- сравнение, кастинг
-- struct{} — зачем
+--- Struct  [go/structs]
+? Когда структуры можно сравнивать через ==? Можно ли struct как ключ map?
+? Можно ли присвоить/сконвертировать две разные структуры с одинаковыми полями?
+? Зачем нужен struct{}? Сколько он весит?
+? Что такое теги структур и как их читают?
 
---- Interface
-- пустой any vs интерфейс с методами
-- itable, *data
-- nil interface vs nil concrete value
+--- Interface  [go/interface]
+? Как интерфейс устроен в runtime? Чем empty interface (any) отличается от интерфейса с методами?
+? Почему тип T не реализует интерфейс, если метод объявлен на *T?
+? Что такое type assertion и type switch? Что будет при неверном assertion?
+? Где объявлять интерфейс и какого размера?
 
---- ООП в Go
-- инкапсуляция (экспорт)
-- embedding вместо наследования
-- интерфейсы и неявная реализация
-- New* вместо конструкторов
+--- ООП в Go  [go/OOP]
+? Как в Go реализованы инкапсуляция, наследование и полиморфизм?
+? Embedding — это наследование? Чем отличается?
+? Как в Go делают конструкторы и почему важен рабочий zero value?
+? Когда метод делать на pointer receiver, а когда на value?
 
---- Errors
-- интерфейс error
-- errors.Is, errors.As
-- errgroup (идея)
+--- Errors  [go/err]
+? Что такое error в Go и почему ошибки — значения, а не исключения?
+? Как обернуть ошибку и потом проверить ее? Чем errors.Is отличается от errors.As?
+? Чем %w отличается от %v в fmt.Errorf?
+? Что такое errgroup и чем отличается от WaitGroup?
+? Когда использовать panic вместо error?
 
---- defer, panic, recover
-- порядок LIFO, вызовы в defer
-- panic в goroutine
+--- defer, panic, recover  [go/defer_panic_recover]
+? В каком порядке выполняются defer'ы и когда вычисляются их аргументы?
+? Что будет, если goroutine запаникует, а recover стоит только в main?
+? Где работает recover и что он не может поймать?
+? Чем опасен defer в цикле? Выполнится ли defer при os.Exit?
 
---- Каналы
-- hchan, буферизованный / небуферизованный
-- close, ok, select
-- nil-канал — блокировка
-- синхронизация через sendq/recvq
+--- Каналы  [go/chans]
+? Как канал устроен внутри (hchan)?
+? Чем буферизованный канал отличается от небуферизованного?
+? Что будет при send / recv / close для nil-канала, открытого и закрытого?
+? Кто должен закрывать канал и обязательно ли его закрывать?
+? Как работает select? Что если готовы несколько case? Зачем default и nil-канал в select?
+? Как отправка в unbuffered канал передает данные получателю?
+? Что такое утечка goroutine и как ее получить на каналах?
 
---- sync
-- Mutex, RWMutex
-- WaitGroup
-- Cond
-- sync.Pool
-- Mutex vs RWMutex
-- map+RWMutex vs sync.Map — когда что
+--- sync  [go/sync, go/vs/mutex_vs_RWmutex, go/vs/map+mutex_vs_sync.map]
+? Когда использовать Mutex, а когда каналы?
+? Чем RWMutex отличается от Mutex и когда он медленнее?
+? goroutine держит RLock и снова вызывает RLock, а в это время другой вызвал Lock — что будет?
+? Как правильно использовать WaitGroup? Типичные ошибки?
+? Зачем sync.Once и sync.Cond?
+? Что такое sync.Pool и почему в нем нельзя хранить соединения?
+? map+RWMutex или sync.Map — когда что?
+? Что такое atomic и когда он лучше mutex?
+? Почему нельзя копировать Mutex/WaitGroup?
 
---- Паттерны concurrency
-- worker pool, fan-in/fan-out, pipeline
-- (ordone, tee, bridge, queue — если спросят «расширенно»)
+--- Паттерны concurrency  [go/concurrency_patterns]
+? Что такое worker pool и как его написать?
+? Что такое fan-out и fan-in? Сохраняется ли порядок?
+? Что такое pipeline и как остановить его при раннем выходе потребителя?
+? Что такое or-done, tee, bridge, queue?
+? Как ограничить число одновременных запросов без пула воркеров?
+? Зачем context и как правильно его использовать?
+? Запрос к 3 репликам, нужен первый ответ — как сделать?
 
---- Generics
-- синтаксис type parameter, constraints, ~
-- comparable, Ordered
-- ограничения: методы, any, операторы
-- dictionaries + GCShape vs stenciling (идея)
+--- Generics  [go/generics]
+? Как объявить generic-функцию и тип? Когда тип выводится, а когда нужен явно?
+? Что такое constraint? Чем интерфейс-constraint отличается от обычного интерфейса?
+? Что означает ~ в constraint?
+? Что такое comparable и cmp.Ordered? Чем отличаются?
+? Какие есть ограничения generics в Go?
+? Как generics реализованы в компиляторе? Почему generic-код бывает медленнее?
 
---- reflect, unsafe
-- reflect.Type/Value, %T
-- unsafe.Pointer — зачем
+--- reflect, unsafe  [go/reflect]
+? Что такое reflect и когда он оправдан?
+? Чем Type отличается от Kind? Как изменить значение через reflect?
+? Что выбрать, если надо узнать тип значения: reflect, type switch или %T?
+? Зачем unsafe.Pointer и чем это опасно?
 
---- testing
-- T, B, M
-- table-driven, suite
-- t.Parallel, интеграционные тесты
+--- testing  [go/test]
+? Что такое testing.T, testing.B, testing.M, testing.F?
+? Что такое table-driven тесты и зачем t.Run?
+? Как работает t.Parallel? Какая ловушка была до Go 1.22?
+? Чем unit отличается от интеграционных тестов и как их разделять?
+? Какие флаги go test стоит знать?
 
---- go.mod, go.sum
-- require, replace, exclude
-- целостность sum
+--- go.mod, go.sum  [go/go.mod_go.sum]
+? Зачем нужны go.mod и go.sum? go.sum — это lock-файл?
+? Как Go выбирает версию зависимости (MVS)?
+? Что делают require, replace, exclude, retract? Что значит // indirect?
+? Как подключить v2 библиотеки?
+? Что делает go mod tidy и что значит строка go 1.22 в go.mod?
 
---- pprof
-- CPU, heap, mutex, sampling
+--- pprof  [go/pprof]
+? Какие профили есть в pprof и что каждый показывает?
+? Как снять профиль с работающего сервиса?
+? Что значит sampling и чем flat отличается от cum?
+? RSS сервиса постоянно растет. Что смотреть?
 
---- trace
-- scheduler, GC, горутины vs pprof
-- span, вложенность, distributed trace, context propagation
+--- trace  [go/trace]
+? Чем go tool trace отличается от pprof и когда он нужен?
+? Как снять runtime trace?
+? Что такое distributed tracing: trace, span, вложенность, context propagation?
+? Что такое head-based и tail-based sampling?

@@ -1,39 +1,51 @@
 --- GraphQL
-- 1 endpoint for all requests
-- all entities represented as graph, which allows making flexible requests
-- update\delete\create - mutations
-- HTTP under the hood
+- query language for APIs + server runtime (Facebook, 2015)
+- 1 endpoint for all requests (usually POST /graphql with JSON {query, variables})
+- all entities are represented as a graph (types + relations), the client chooses which fields and relations to get
+- reads — query; update\delete\create — mutation; events — subscription
+- transport does not matter for the spec: usually HTTP, subscriptions — usually WebSocket (graphql-ws) or SSE
+- resolver — a server function that fetches the value of one field (User.posts → SELECT ... WHERE author_id=?)
+
+-- Query example
+query {
+  user(id: "42") {
+    name
+    posts(limit: 2) { title }
+  }
+}
+- the response mirrors the query shape: {"data":{"user":{"name":"Bob","posts":[{"title":"..."}]}}}
+- one request got the user and their posts (in REST: GET /users/42 + GET /users/42/posts)
 
 --- schema (SDL - schema definition language)
+- the schema is the contract between client and server: all types, fields and operations; queries are validated against it
 -- scalar types
-- string, int, float, boolean, ID
+- String, Int, Float, Boolean, ID (case-sensitive); custom ones can be declared (scalar DateTime)
 
 -- object types
-- our custom data types
+- our custom data types (type User { ... })
 
 -- interface types
-- define common fields for other types
-- also in requests, possible to use interface name for all
-custom types that implement it
-- using construction on Type for specific type specification
+- define common fields for other types (interface Node { id: ID! }, type User implements Node)
+- a query can ask for interface fields, and type-specific fields via an inline fragment:
+  search { id ... on User { name } ... on Post { title } }
 
 -- union types
-- return one of several possible types
+- return one of several possible types, without shared fields (union SearchResult = User | Post)
 
 -- enum
-- enumeration
+- enumeration of allowed values (enum Role { ADMIN USER })
 
 -- input types
-- used for passing arguments to mutations and requests
+- used for passing complex arguments to mutations and queries (input CreateUserInput { name: String! })
 
 -- query type
-- description of how client can read data
+- description of how the client can read data
 
 -- mutation type
-- description of how client can modify\create\delete data
+- description of how the client can modify\create\delete data
 
 -- subscription type
-- client subscription to events from server (can be done via web sockets)
+- client subscription to events from the server (usually via WebSocket)
 
 ---
 type User {
@@ -52,19 +64,27 @@ type Post {
 -- one user has many posts
 -- post has one author
 - posts - field name
-- limit - argument with type Int
-- Post! - always returns non-empty structure
-- [Post!]! - always returns non-empty array of non-empty structures
+- limit - argument with type Int (no ! → optional)
+- ! = non-null: the field is never null
+- Post! - always a Post object, never null
+- [Post!]! - the list itself is not null (but may be empty []), and its items are not null
+- [Post] - the list may be null and may contain null items
 
 --- GraphQL pros
-- pagination support
-- flexible resource requests
-- ability to subscribe to events
-- typed schema on server side
-- single req for multi response
-- backward compatibility support
+- no overfetching (extra fields) and no underfetching (needing several requests) — the client asks for exactly what it needs
+- one request instead of several round trips (data from different resources at once) — matters for mobile
+- strongly typed schema → validation, self-documentation, introspection, client codegen
+- event subscriptions are part of the spec
+- evolution without versions: new fields are added, old ones marked @deprecated
+- pagination — not built in, but there is a standard convention (cursor connections: edges/node/pageInfo)
 
 --- GraphQL cons
-- caching not great due to request variety
-- N+1 problem - solved through batch requests
-- overfetching, underfetching problems - solved through request specification
+- HTTP caching barely works: one URL, POST, different bodies
+  → client-side cache (Apollo normalized cache), persisted queries via GET
+- N+1 problem: query 100 posts with author → 1 query for posts + 100 queries for authors (a resolver per post)
+  → solved by DataLoader: batch keys within a tick → one SELECT ... WHERE id IN (...)
+- a client can send a heavy deeply nested query (user→posts→author→posts→...) → DoS
+  → depth/complexity limits, timeouts, persisted queries (whitelist)
+- errors often come with HTTP 200 + an errors array → monitoring by status codes does not work
+- harder rate limiting (queries have different "cost"), file upload is not in the spec
+- more complex on the server than REST; overkill for simple CRUD

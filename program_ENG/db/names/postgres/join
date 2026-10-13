@@ -1,51 +1,64 @@
 --- JOIN (PostgreSQL)
-- join rows of two (or more) relations by condition
-- foundation of relational model; planner chooses Nested Loop / Hash / Merge
+- combines rows of two (or more) relations by a condition
+- foundation of the relational model; the planner chooses Nested Loop / Hash / Merge
 
 -- Why
 - normalized data without duplication
-- assemble entity from several tables in one query
+- assemble an entity from several tables in one query
 - replace correlated subqueries where cheaper
 
 -- Kinds by result
+- example: users {1 Ann, 2 Bob}, orders {user_id 1, user_id 3}
 -- INNER
-- only matching rows from both sides
+- only matching rows from both sides → (Ann, order 1)
 
 -- LEFT / RIGHT OUTER
-- all rows of left (right) + matches; holes → NULL
+- all rows of the left (right) side + matches; no pair → NULL
+- users LEFT JOIN orders → (Ann, order 1), (Bob, NULL)
+- "find users without orders": LEFT JOIN … WHERE o.user_id IS NULL (anti-join; or NOT EXISTS)
 
 -- FULL OUTER
-- all from both; without pair → NULL
+- all from both; no pair → NULL → (Ann, 1), (Bob, NULL), (NULL, order of user 3)
 
 -- CROSS
-- cartesian product (careful with sizes)
+- cartesian product: N × M rows (careful with sizes)
 
+-- SELF JOIN
+- a table with itself via aliases: employees e JOIN employees m ON e.manager_id = m.id
 
--- Algorithms (EXPLAIN)
+-- Semi / Anti join
+- not written with the JOIN keyword, they come from EXISTS / NOT EXISTS (and IN): "is there a pair", rows not multiplied
+
+-- Algorithms (EXPLAIN) — details in query_optimizator
 -- Nested Loop
-- small outer + indexed inner
+- for each outer row — look up the inner side; good: small outer + index on inner
+- the only one that handles non-equality conditions (>, <, BETWEEN)
 
 -- Hash Join
-- large uniform join, hash build/probe
+- in-memory hash table on the smaller side (build), scan of the bigger side (probe)
+- large unsorted sets, = condition only
 
 -- Merge Join
-- both inputs sorted by join key
+- both inputs sorted by the join key (index or Sort), walked like a "zipper"; = condition only
 
 -- Conditions
-- ON / USING / WHERE (for outer: filter in WHERE can "kill" NULL → become inner)
+- ON — join condition; USING (col) — when the column has the same name in both tables
 - join by expression / several columns
+- NATURAL JOIN — on all same-named columns (dangerous: add a column — the query changes)
 
 -- Pros
-- flexibility of relational model
-- optimizer can pick efficient plan
+- flexibility of the relational model
+- the optimizer can pick an efficient plan
 
 -- Cons
 - many JOINs on large tables → CPU/memory
-- wrong key types → seq scan
-- fan-out: 1:N inflates result
+- different key types (int vs text, bigint vs numeric) → cast, index not used → seq scan
+- fan-out: 1:N inflates the result (JOINing two 1:N relations → cartesian blow-up, wrong SUM/COUNT)
 
 -- Pitfalls
-- WHERE on right table column in LEFT JOIN turns it into INNER
+- a filter on the right table in WHERE with LEFT JOIN turns it into INNER (NULL rows get dropped):
+  SELECT … FROM users u LEFT JOIN orders o ON o.user_id = u.id WHERE o.status = 'paid'   -- Bob is gone
+  SELECT … FROM users u LEFT JOIN orders o ON o.user_id = u.id AND o.status = 'paid'     -- Bob stays with NULL
 - SELECT * from a pile of joins — network and memory
 
 -- Practice

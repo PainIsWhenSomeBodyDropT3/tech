@@ -1,18 +1,24 @@
 --- WebRTC
 - peer-to-peer realtime media/data в браузере (и native)
-- низкая latency: аудио/видео + DataChannel
-- встроенные медиапайплайны: capture, encode, sync, jitter buffer
+- низкая latency: аудио/видео + DataChannel (произвольные данные)
+- встроенные медиапайплайны: capture, encode, sync, jitter buffer, echo cancellation
+- транспорт в основном UDP (потеря кадра лучше задержки), шифрование обязательно
 
 -- Стек (упрощённо)
-- signaling (вне бандла): кто куда звонит — через ваш WS/HTTP
-- ICE + STUN/TURN: пробой NAT
-- DTLS-SRTP: шифрование медиа
-- SRTP — secure realtime transport
+- signaling (не входит в WebRTC, делаете сами): обмен SDP offer/answer и ICE-кандидатами через ваш WS/HTTP
+  * SDP — описание сессии: какие кодеки, треки, ключи (fingerprint DTLS)
+- ICE (Interactive Connectivity Establishment): собирает кандидатов-адресов и находит рабочую пару для связи
+  * STUN — сервер говорит клиенту его публичный IP:port за NAT (дёшево, трафик не проксирует)
+  * TURN — relay-сервер: весь медиатрафик идёт через него, когда прямой P2P невозможен (симметричный NAT, firewall) — дорого
+- DTLS — handshake и обмен ключами поверх UDP
+- SRTP (Secure Real-time Transport Protocol) — шифрование самих аудио/видео пакетов ключами из DTLS (DTLS-SRTP)
+- DataChannel — SCTP поверх DTLS (можно reliable/ordered или unreliable как UDP)
 
 -- vs WebSocket
 -- WebRTC
-- медиа + sync + congestion для realtime
-- часто P2P (или SFU), не «просто TCP stream к вашему API»
+- медиа + sync + congestion control для realtime
+- часто P2P (или через SFU), не «просто TCP stream к вашему API»
+- UDP → нет HOL blocking, потерянный кадр просто пропускается
 
 -- WebSocket
 - произвольные сообщения поверх TCP к серверу
@@ -23,17 +29,18 @@
 - низколатентный data channel (игры, sync cursors)
 
 -- Когда плох / больно
-- большие конференции без SFU/MCU — mesh O(N²)
+- большие конференции без SFU/MCU — mesh: каждый шлёт свой поток N−1 участникам → upload и CPU растут с N
 - корпоративный NAT без TURN — звонки не встают
 - масштабирование TURN/SFU = отдельная infra
 
 -- Топологии
-- mesh: каждый с каждым
-- SFU: selective forwarding unit
-- MCU: mix на сервере (CPU heavy)
+- mesh: каждый с каждым (норм до ~4–6 участников)
+- SFU (Selective Forwarding Unit): каждый шлёт 1 поток на сервер, сервер пересылает его остальным без перекодирования
+  → стандарт для групповых звонков (Zoom/Meet-подобные), simulcast — несколько качеств одного потока
+- MCU (Multipoint Control Unit): сервер декодирует и микширует всё в один поток (CPU heavy, но клиенту легко)
 
 -- Подводные камни
-- «WebRTC = без сервера» — signaling + TURN почти всегда нужны
-- забытый TURN в prod = 30% звонков fail за NAT
-- путать WebRTC media с записью на ваш CDN (нужен ingest)
+- «WebRTC = без сервера» — signaling + STUN/TURN почти всегда нужны
+- забытый TURN в prod → заметная доля звонков (порядка 10–20%, в корпоративных сетях больше) не соединяется
+- путать WebRTC media с записью на ваш CDN (нужен ingest / SFU с записью)
 - батарея/CPU на мобиле при многих tracks

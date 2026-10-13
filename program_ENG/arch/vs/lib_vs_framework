@@ -4,7 +4,11 @@
 
 -- IoC (Inversion of Control)
 - flow control belongs to the framework: lifecycle, routing, DI
+- "Hollywood principle": don't call us, we'll call you — you register handlers, the framework decides when to call them
 - library: you decide when and what to call
+- Go example: http.HandleFunc("/", h) — you don't call h yourself, net/http calls it on a request (IoC in the small)
+- DI (dependency injection) — one form of IoC: dependencies are passed into an object from outside instead of being created inside
+  (more in principals/di_ioc_iocc)
 
 -- Library
 - narrow task: json, crypto, HTTP client
@@ -15,6 +19,8 @@
 - sets application structure (conventions, folders, lifecycle)
 - DI container, middleware pipeline, config
 - examples: Spring, Django, NestJS, Gin+wire patterns
+- in Go the norm is "libraries + standard library" (net/http, chi) instead of heavy frameworks;
+  Gin/Echo are more like lightweight web frameworks/routers
 
 -- Library pros
 - flexibility, less lock-in
@@ -29,7 +35,7 @@
 - unified style in the team
 
 -- Framework cons
-- vendor/framework lock-in
+- vendor/framework lock-in (business code is full of framework annotations/types — expensive to leave)
 - magic (annotations, reflection) — harder to debug
 - major upgrade — pain
 

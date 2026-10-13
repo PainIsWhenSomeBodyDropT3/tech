@@ -1,32 +1,38 @@
 --- Data structures
--- Heap 
-- under the hood dynamic array
-- finding minimum and maximum value O(1)
-- insertion, deletion, search - log(N)
+-- Heap (the data structure, not heap memory)
+- a binary tree where parent ≤ children (min-heap) or ≥ (max-heap); stored in an array (children of i → 2i+1, 2i+2)
+- get min (for a min-heap) or max (for a max-heap) — O(1); not both at once
+- insert, extract min/max — O(log N); search for an arbitrary element — O(N); build from an array — O(N)
+- uses: priority queue, schedulers, timers, top-K (container/heap in Go)
 
--- ArrayList 
-- in modern terms can say it's just array
-- fixed size
-- elements in memory go sequentially
-- search by index O(1)
-- cannot add (more than size)\delete element
+-- Array / dynamic array (ArrayList, Go slice, C++ vector)
+- array: fixed size, elements stored contiguously in memory
+- access by index O(1); search by value O(N)
+- ArrayList / slice — a dynamic array on top of a plain one: when space runs out, a bigger array is allocated (usually ×1.5–2) and data is copied
+  * append — amortized O(1); insert/delete in the middle — O(N) (elements shift)
+- contiguous memory → CPU-cache friendly
 
--- LinkedList 
-- dynamic size
-- elements in memory go randomly (because pointers are used)
-- insertion, deletion, search - O(N)
- 
--- Binary tree 
-- types = AVL, red-black - balanced; B/B+ = not balanced
+-- LinkedList
+- dynamic size, each node holds a pointer to the next (and previous in a doubly linked list)
+- elements are scattered in memory → bad for the cache
+- access by index / search — O(N)
+- insert/delete — O(1) if you already have a pointer to the node (finding the spot — O(N))
+
+-- Trees
+- BST (binary search tree): smaller on the left, larger on the right; search/insert O(log N) if balanced, O(N) worst case (degenerates into a list)
+- balanced BSTs: AVL (strict balance, faster lookups), red-black (looser balance, faster inserts; Java TreeMap, std::map)
+- B-tree / B+tree — also balanced (all leaves at the same depth) but not binary: many keys per node
+  * node = disk page → few disk reads → DB and file system indexes
+  * B+tree: data only in leaves, leaves linked in a list → fast range queries
 
 --- HashMap
-- key-value storage
-- search O(1)
-- keys are always unique
-- dynamic
-- elements are not ordered
--- Collision resolution methods
-- based on chains - each element stores pointer to linked list with key-value
-- open addressing - all elements stored in hash table array, calculated hash - this is index in this array,
-if hashes match then transition to next cell is executed
-- rehashing - when table load factor is reached -> new bigger table is created + everything is rehashed with new algorithm
+- key-value storage; index = hash(key) mod bucket array size
+- lookup/insert/delete O(1) on average, O(N) worst case (all keys in one bucket)
+- keys are unique
+- dynamic (grows)
+- elements are not ordered (in Go map iteration order is even deliberately randomized)
+-- Collision resolution methods (collision = 2 keys land in the same bucket)
+- chaining — a bucket holds a linked list (or array) of key-value pairs
+- open addressing — all elements live in the array itself; if a slot is taken, probe the next one by a rule (linear / quadratic probing)
+- rehash (growth) — when the load factor (fullness, e.g. 0.75) is reached, a bigger array is created (usually ×2) and all elements are redistributed by hash mod new size
+- in Go: before 1.24 — buckets of 8 entries + overflow buckets; since Go 1.24 — Swiss Tables (open addressing) — [go/maps]

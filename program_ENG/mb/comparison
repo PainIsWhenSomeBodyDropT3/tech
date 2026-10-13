@@ -1,0 +1,86 @@
+--- Kafka vs RabbitMQ vs NATS (+ Pub/Sub) — when to use which
+- frequent interview question: they expect not "which is better" but storage model + guarantees + use case
+
+--- The main difference — the model
+- Kafka — distributed log: messages kept by retention, the consumer moves its own offset, re-reading is possible
+  * "dumb broker, smart consumer"
+- RabbitMQ — queue with routing: the broker places messages into queues, deletes after ack
+  * "smart broker, dumb consumer"
+- NATS core — "nervous system": in-memory pub/sub, no subscriber → no message
+- NATS JetStream — lightweight persistence layer on top of NATS: streams + consumers (something between Kafka and Rabbit)
+- GCP Pub/Sub — managed pub/sub with per-message ack, zero ops
+
+--- Point-by-point comparison
+-- Storage / replay
+- Kafka: yes, by retention (days/weeks/forever), replay from any offset
+- Rabbit: no, deleted after ack (except stream queues)
+- NATS core: no; JetStream: yes (limits retention), replay by sequence/time
+-- Delivery to consumer
+- Kafka: pull (poll)
+- Rabbit: push (basic.consume) + prefetch
+- NATS: core — push; JetStream — pull (recommended) or push
+-- Processing acknowledgement
+- Kafka: commit offset (a position in a partition, not per message)
+- Rabbit: ack/nack per message
+- NATS JetStream: ack/nak/term/in-progress per message
+-- Ordering
+- Kafka: strict within a partition (per key)
+- Rabbit: FIFO within a queue, but breaks with several consumers and requeue
+- NATS: per publisher; in JetStream — by stream sequence
+-- Routing
+- Kafka: topic only (+ key → partition); filtering on the consumer
+- Rabbit: the most flexible — exchanges direct/topic/fanout/headers
+- NATS: subject + wildcards * and > (flexible, no config)
+-- Scaling consumers
+- Kafka: consumer group, parallelism ≤ number of partitions
+- Rabbit: competing consumers on a queue — add a consumer, no partition limit
+- NATS: queue groups / several instances on one pull consumer
+-- Guarantees
+- Kafka: at-least-once; exactly-once inside Kafka (idempotent producer + transactions)
+- Rabbit: at-least-once (confirms + manual ack), dedup on consumer
+- NATS core: at-most-once; JetStream: at-least-once, "exactly-once" via Msg-Id + double ack
+-- Throughput / latency
+- Kafka: max throughput (hundreds of MB/s – GB/s per cluster), latency — milliseconds to tens of ms
+- Rabbit: moderate throughput, low latency while queues are short
+- NATS core: very low latency (sub-ms), millions of msg/s; JetStream — slower than core, but lighter than Kafka
+-- Ops / resources
+- Kafka: heaviest (disks, RAM, KRaft quorum, partition tuning)
+- Rabbit: medium (Erlang, quorum queues, memory/disk alarms)
+- NATS: single Go binary, minimal ops
+- Pub/Sub: no ops at all, but you pay and are tied to GCP
+-- "Queue" features
+- Rabbit: DLX, TTL, priority, delayed retry — out of the box
+- NATS JetStream: MaxDeliver, Nak with delay, workqueue retention
+- Kafka: none of that (DLQ/retry — by hand via separate topics)
+
+--- When to use which
+-- Kafka
+- event streaming / event sourcing, event log as source of truth
+- many independent consumers of one stream + replay (analytics, a new service reads history)
+- CDC (Debezium), data pipelines, data lake integration, very high throughput
+- need per-key ordering (all events of an order in order)
+-- RabbitMQ
+- task queues / background jobs (send email, generate PDF)
+- complex routing (by type, region, headers)
+- need per-message ack, delayed retry, priorities, TTL, RPC via reply_to
+- moderate load, short-lived messages
+-- NATS
+- microservices: fast request-reply and pub/sub inside the system, low-latency signals
+- IoT/edge (leaf nodes), multi-region (supercluster)
+- JetStream — when you need persistence/a task queue but Kafka is overkill; bonus — KV store
+-- GCP Pub/Sub
+- already on GCP, need pub/sub without ops: events between Cloud Run/Functions, ingest into BigQuery
+
+--- Typical traps in the answer
+- "Kafka is a queue": no, it's a log; no per-message ack, parallelism is limited by partitions
+- "Rabbit doesn't scale": it scales for task queues, but not as an event store
+- "NATS loses messages": only core; JetStream gives at-least-once
+- exactly-once without caveats: end-to-end you still need an idempotent consumer
+
+--- Sample answer to "what would you choose?"
+- the order service publishes OrderCreated; billing, notifications, analytics read it, and another service will be added in a month
+  * Kafka: each is its own consumer group, the new service reads history from the beginning
+- report-generation workers, 30s tasks, failed ones must be retried with a delay
+  * RabbitMQ (or JetStream workqueue): competing consumers, manual ack, DLX/retry
+- services talk request-reply with latency < 1ms, losing a signal isn't critical
+  * NATS core

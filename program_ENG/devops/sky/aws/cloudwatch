@@ -13,16 +13,21 @@
 - time-series data (CPU, latency, custom counters)
 - namespace / metric name / dimensions (InstanceId, FunctionName, etc.)
 - standard AWS metrics + PutMetricData for custom
-- retention: 15 months max for older datapoints (aggregation over time)
+- metric retention: 15 months max, but with decreasing resolution:
+  * <60s (high-resolution) — 3 hours; 1 min — 15 days; 5 min — 63 days; 1 hour — 15 months
+- metrics can't be deleted — they just "age out"; each unique dimensions combination = a separate billed metric
 
 -- Logs
-- log groups / log streams
+- log group (e.g. /aws/lambda/my-fn) — a container with retention and permissions; log stream — a stream from one source (instance, container)
+- default retention — Never expire → you pay for storage forever, set it explicitly
 - ingestion from Lambda, ECS, EC2 (CloudWatch Agent), VPC Flow Logs, etc.
 - Logs Insights — SQL-like queries over logs
 - subscription filters → Lambda/Kinesis/Firehose
 
 -- Alarms
 - threshold on a metric (CPU > 80% for N minutes)
+- states: OK / ALARM / INSUFFICIENT_DATA (no data — configure separately how to treat it)
+- statistic: Average / Sum / Max / pXX — alert on p99 for latency, not on Average
 - actions: SNS, Auto Scaling, EC2 recover, Systems Manager
 - composite alarms — combination of several
 

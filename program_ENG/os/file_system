@@ -1,43 +1,60 @@
 --- File systems
 - rules for organizing data on a block device: names, metadata, block placement
-- OS provides a VFS abstraction; underneath — concrete FS (ext4, NTFS, …)
+- OS provides a VFS abstraction (a single open/read/write API); underneath — a concrete FS (ext4, NTFS, …)
 
 -- Why
 - store files/directories with permissions, metadata atomicity
 - journaling → faster recovery after crash
 - different FS — different tradeoffs: compatibility, size, features
 
+-- Inode and links (Unix)
+- inode — a structure with file metadata: size, permissions, owner, timestamps, where the data blocks are; the name is NOT in the inode
+- directory = a table "name → inode number"
+- hard link — another name for the same inode; the file is really deleted when the link count is 0 and nobody holds it open
+  * doesn't work across file systems or for directories
+- symlink (soft link) — a separate file containing a path; can "dangle" if the target is deleted; works across file systems
+- you can run out of inodes while having free space (millions of tiny files)
+
+-- File descriptor
+- fd — a number, an index in the process's table of open files: 0 stdin, 1 stdout, 2 stderr
+- in Unix "everything is a file": sockets, pipes, devices are fds too
+- open fd limit (ulimit -n) → "too many open files" on leaked files/connections (forgot Close)
+
+-- Writes and fsync
+- write() puts data into the page cache (RAM); the kernel flushes it to disk later
+- to guarantee durability (DBs, WAL) — fsync(); without it a crash / power loss can lose "written" data
+
 -- FAT / FAT32
 - File Allocation Table (cluster chains) — essentially linked allocation
 - simple, readable everywhere (USB sticks)
-- bad for large volumes/files (limits), no journal, weak permissions/ACL
+- limits: files up to 4 GB; no journal, no permissions/ACL
 - fragmentation and fragility on power loss
 
 -- exFAT
-- successor for large USB/SD; Windows + Linux + macOS
-- no rich POSIX ACL/journal like "grown-up" FS
+- FAT successor for large USB/SD (no 4 GB limit); Windows + Linux + macOS
+- no POSIX permissions or journal like "grown-up" FS
 - convenient for removable media, not for a server system disk
 
 -- NTFS
-- Windows-native: MFT, journaling, ACL, compression, encryption (EFS), hardlinks/reparse
-- linked/extent-like placement in practice is more complex than a simple FAT chain
-- excellent on Windows; on Linux — via ntfs3/ntfs-3g (permissions/perf carefully)
+- Windows-native: MFT, journaling, ACL, compression, encryption (EFS), hardlinks/reparse points
+- MFT (Master File Table) — a record per file; small files are stored right inside the MFT, large ones as extents (contiguous runs)
+- excellent on Windows; on Linux — via ntfs3/ntfs-3g (permissions/performance — carefully)
 
 -- ext4
 - default on many Linux: extents, journaling (ordered/writeback), online resize
 - POSIX permissions, xattr; good for servers
-- recovery via journal + fsck; not "Linux-only" as an idea, but Linux ecosystem
+- recovery via journal + fsck; native to Linux, Windows/macOS can't read it without third-party drivers
 
 -- Others (brief)
-- XFS — large files, parallelism; Btrfs/ZFS — snapshots, checksums (complexity cost)
-- tmpfs — in RAM; overlayfs — containers
+- XFS — large files, parallelism; Btrfs/ZFS — copy-on-write, snapshots, data checksums (complexity cost)
+- tmpfs — in RAM; overlayfs — container image layers
 
 -- Pros of journaling FS
-- fewer fsck hours after crash
+- journal: first record "what I'm about to change", then change → no full fsck needed after a crash
 - metadata more consistent
 - ACL/extended attributes for security
 
 -- Cons
-- journal ≠ full protection of user data (depends on mode)
-- wrong FS on USB → incompatibility
-- CoW FS without tuning → fill disk surprises
+- journal ≠ full protection of user data (often only metadata is journaled)
+- wrong FS on USB → incompatibility with another OS
+- CoW FS with snapshots: deleting files doesn't free space while a snapshot still holds the old blocks

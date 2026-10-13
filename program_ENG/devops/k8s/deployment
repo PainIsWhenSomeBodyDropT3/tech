@@ -1,27 +1,58 @@
 --- Deployment
 - declarative controller for stateless applications
-- manages ReplicaSets: replicas, rolling update, rollback
+- manages ReplicaSets: Deployment → ReplicaSet (one per template version) → Pods
+- replicas, rolling update, rollback
 
 -- Why
 - deploy/update app without manual RS
 - zero-downtime rollout (with proper probes)
 - revision history and rollback
 
+-- What triggers a rollout
+- only a change of spec.template (image, env, resources, pod labels…) → new RS = new revision
+- changing replicas (kubectl scale / HPA) is NOT a rollout, just scaling the current RS
+- kubectl rollout restart — adds a timestamp annotation to the template → recreates pods with the same image
+
 -- Strategies
 -- RollingUpdate (default)
-- gradually brings up new RS, drains old
-- maxUnavailable / maxSurge — rollout pace
+- gradually brings up the new RS and scales down the old: +1 new Ready → −1 old …
+- maxSurge — how many pods may be created above replicas (default 25%)
+- maxUnavailable — how many pods may be unavailable out of replicas (default 25%)
+  * replicas=4, maxSurge=1, maxUnavailable=0 → always ≥4 Ready, at most 5 pods at once
+- new pods count as ready only after the readiness probe → without it traffic hits a cold pod
+- 2 versions run at the same time → API and DB schema must be backward compatible
 
 -- Recreate
 - kills all old → brings up new
-- downtime; needed when you can't run 2 versions at once (schema lock)
+- downtime; needed when you can't run 2 versions at once:
+  * new version is incompatible with the old DB schema / data format
+  * RWO volume: a new pod on another node can't mount the disk while the old one is alive (Multi-Attach error)
+
+-- Rollback and commands
+- kubectl rollout status deploy/app — wait for the rollout to finish
+- kubectl rollout history deploy/app — list of revisions
+- kubectl rollout undo deploy/app [--to-revision=3] — rollback = scale the old RS back up
+- kubectl rollout pause / resume — batch several template changes into one rollout
 
 -- Key fields
-- replicas, selector, template
-- revisionHistoryLimit — how many old RS to keep
-- progressDeadlineSeconds — progress timeout → ProgressDeadlineExceeded
-- minReadySeconds — pod Ready N sec before counting as available
+- replicas, selector (immutable after creation), template
+- revisionHistoryLimit — how many old RSs (with 0 replicas) to keep for rollback (default 10)
+- progressDeadlineSeconds — if the rollout makes no progress for N sec (default 600) → condition
+  Progressing=False, reason ProgressDeadlineExceeded; does NOT roll back by itself — a signal for CI/alerts
+- minReadySeconds — a pod must be Ready for N sec without crashing to count as available (default 0)
+  * protects from pods that pass readiness and crash 5 sec later
 - strategy.rollingUpdate.maxSurge / maxUnavailable
+
+-- Canary / Blue-Green (how to do it)
+- blue-green: 2 Deployments (blue = old, green = new), Service selector switches to green at once
+- canary: a small Deployment with the new version behind the same Service (1 of 10 pods = ~10% traffic)
+  or an exact % via Ingress/mesh; automation — Argo Rollouts, Flagger
+
+-- PodDisruptionBudget (PDB)
+- minAvailable / maxUnavailable for pods by selector
+- protects from voluntary disruptions: kubectl drain, node upgrades, Cluster Autoscaler
+  (drain waits instead of taking down all replicas at once)
+- does not protect from a node crash (involuntary)
 
 -- Pros
 - standard for stateless
@@ -38,3 +69,5 @@
 - maxUnavailable: 0, maxSurge: 1 for careful prod
 - revisionHistoryLimit: 5–10
 - probes mandatory for safe RollingUpdate
+- PDB for prod services with replicas ≥ 2
+- with HPA don't set replicas in the manifest (otherwise every apply resets the replica count)

@@ -1,39 +1,50 @@
 --- gRPC + Load Balancing in K8s
 - problem: gRPC sits on HTTP/2 with long-lived connections
-- L4 Service (kube-proxy) balances connections, not RPCs
+- a regular ClusterIP Service (kube-proxy) is L4: it balances TCP connections, not individual RPCs
 - one client → one TCP → one pod = load skew
 
 -- Why this tip
-- "Service exists, but load hits 1 replica" — classic gRPC in K8s
+- "Service exists, 5 replicas, but all load hits 1 pod" — classic gRPC in K8s
+- same after scale up: new pods idle, existing connections won't move anywhere
 
 -- Why it breaks
-- HTTP/2 multiplex: many RPCs on one conn
-- ClusterIP LB picks backend on conn setup
-- keepalive holds conn forever → sticky to one pod
+- HTTP/2 multiplexing: many concurrent RPCs go over one TCP connection
+  (with HTTP/1.1 the client opens many connections → they spread across pods by chance)
+- kube-proxy picks a backend once — when the connection is set up (DNAT)
+- keepalive holds the conn "forever" → all the client's RPCs are stuck to one pod
 
 -- Approaches
 -- Client-side LB + headless
-- Service clusterIP: None
-- DNS returns list of pod IPs
-- gRPC client (round_robin / least_request) balances across backends
-- need resolver (dns:///service:port) and re-resolve when endpoints change
+- Service clusterIP: None → DNS returns not a VIP but the IPs of all Ready pods
+- the gRPC client opens a connection to every pod and spreads RPCs (round_robin / least_request)
+- needs the dns:/// resolver and periodic re-resolve when endpoints change
+- Go:
+    conn, err := grpc.NewClient("dns:///orders.prod.svc.cluster.local:50051",
+        grpc.WithTransportCredentials(insecure.NewCredentials()),
+        grpc.WithDefaultServiceConfig(`{"loadBalancingPolicy":"round_robin"}`))
+  * without round_robin the default policy is pick_first → everything goes to one pod again
 
 -- L7 proxy
-- Envoy / Linkerd / Istio / nginx (grpc_pass)
-- per-request balancing on proxy
+- Envoy / Linkerd / Istio / nginx (grpc_pass) — understand HTTP/2 and balance every RPC (per-request)
 - mTLS, retries, timeouts — as a bonus
+- service mesh: a sidecar next to every pod, the client configures nothing
+
+-- Server-side safety net
+- MaxConnectionAge on the server (keepalive.ServerParameters in Go): the connection is closed periodically
+  (GOAWAY) → the client reconnects and picks a pod again
+- cheap, works even with a plain ClusterIP, but balancing is coarse (per connection)
 
 -- Pros of headless+client LB
-- simple, no mesh
+- simple, no mesh, no extra hop
 - works if you control clients
 
 -- Cons
-- not all clients can / are configured correctly
-- DNS TTL / stale endpoints → errors after scale down
+- not all clients can / are configured correctly (each language configured separately)
+- DNS TTL / stale endpoints → errors after scale down; the client sees new pods with a delay
 - retry/hedging still needs thought
 
 -- Setup (minimum)
 - headless Service in front of gRPC Deployment/STS
 - client: dns resolver + round_robin
-- readiness probe; graceful shutdown (GOAWAY) on stop
+- readiness probe (otherwise a not-ready pod gets into DNS); graceful shutdown (GOAWAY) on stop
 - or service mesh if many languages/teams

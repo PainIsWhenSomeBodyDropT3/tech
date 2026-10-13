@@ -1,15 +1,26 @@
 --- Metrics
-- numeric measurements of system behavior over time
+- numeric measurements of system behavior over time (time series: name + labels + value + timestamp)
 - basis for monitoring, alerts, capacity planning
+- observability = metrics + logs + traces:
+  * metrics — aggregated numbers: "how many/how fast" (cheap, for alerts and graphs)
+  * logs — individual events with details: "what exactly happened" in a specific request
+  * traces — the path of one request through all services (spans): "where exactly it's slow"
 
 -- Why
 - see degradation before user complaints
 - SLI/SLO: latency, error rate, saturation
 - post-incident: what broke and when
 
+-- SLI / SLO / SLA
+- SLI (indicator) — what we measure: % of successful requests, p99 latency
+- SLO (objective) — internal target for an SLI: 99.9% of requests succeed over 30 days, p99 < 300ms
+- SLA (agreement) — contract with the customer with consequences (penalties), usually looser than the SLO
+- error budget = 100% − SLO (at 99.9% — ~43 min of downtime per month); budget spent → fix reliability, not features
+
 -- What we collect
 - CPU, RAM, disk I/O, network
 - latency (p50/p95/p99), throughput (RPS)
+  * p99 = 300ms → 99% of requests are faster than 300ms, 1% slower
 - errors (5xx, app exceptions)
 - business: orders/min, checkout success rate
 - deps: DB connections, broker lag, cache hit ratio
@@ -17,31 +28,39 @@
 
 -- How we collect
 - exporters / agents (node_exporter, mysqld_exporter, CloudWatch Agent)
-- app instrumentation (Prometheus client, OpenTelemetry)
-- pull (Prometheus scrape) vs push (Pushgateway, CW PutMetricData)
+  * exporter — a separate process that takes metrics of a third-party system (OS, MySQL)
+    and exposes them in Prometheus format over HTTP /metrics
+- app instrumentation (Prometheus client, OpenTelemetry) — metrics from the service's own code
+- pull (Prometheus itself scrapes /metrics) vs push (the service sends them: Pushgateway for
+  short-lived batch jobs, CW PutMetricData)
 
--- Metric types
-- counter — only grows (requests_total)
-- gauge — up/down (queue_depth, goroutines)
-- histogram / summary — latency distribution
+-- Metric types (Prometheus)
+- counter — only grows (requests_total); you look at the rate: rate(requests_total[5m])
+- gauge — up/down (queue_depth, goroutines, memory)
+- histogram — counts hits into buckets (≤0.1s, ≤0.5s, ...); percentiles are computed on the server
+  (histogram_quantile), can be aggregated across all instances
+- summary — the client computes percentiles itself; more precise, but NOT aggregatable across instances
+  (average of several pods' p99 ≠ p99 of the whole service)
 
 -- Pros
 - quantitative decisions, not "feels slow"
 - alerts and auto-scaling on numbers
 
 -- Cons
-- cardinality explosion (labels on user_id)
+- cardinality explosion: every unique label combination = a separate time series;
+  a user_id label with a million users = a million series → the TSDB falls over
 - noise without proper SLI
 - storage cost (CW, TSDB)
 
 -- Pitfalls
 - average hides spikes — look at percentiles
 - no RED/USE method → holes in observability
-- metrics without owner and runbook
+- metrics without owner and runbook (instructions on "what to do when this alert fires")
 - confuse metrics with logs and traces
 
 -- Practice
-- RED: Rate, Errors, Duration per service
-- USE: Utilization, Saturation, Errors on resources
-- alert on SLO burn, not every CPU spike
+- RED (for services): Rate (RPS), Errors, Duration (latency)
+- USE (for resources: CPU, disk, connection pool): Utilization, Saturation (waiting queue), Errors
+- golden signals (Google SRE): latency, traffic, errors, saturation
+- alert on SLO burn (how fast the error budget is being spent), not every CPU spike
 - dashboards: golden signals + drill-down

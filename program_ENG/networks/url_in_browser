@@ -1,0 +1,52 @@
+--- What happens when you type a URL into the browser (https://example.com/page)
+- a classic interview question: it checks understanding of the whole stack at once
+- the answer is a chain: URL → DNS → TCP → TLS → HTTP → server-side processing → rendering
+
+-- 1. Parsing the URL
+- scheme (https → port 443 by default), host (example.com), path (/page), query (?a=1)
+- HSTS: if the domain is in the browser's HSTS list — go straight to https even if http was typed
+- if it's plain text rather than a URL — it becomes a search query
+
+-- 2. DNS: name → IP
+- browser cache → OS cache (+ /etc/hosts) → recursive resolver (ISP / 8.8.8.8)
+- on a cache miss the resolver goes: root → TLD (.com) → the domain's authoritative NS → A/AAAA record
+- the answer is cached for the record's TTL
+- details — [networks/application_layer]
+
+-- 3. How packets leave the machine (L3/L2)
+- by the subnet mask the OS sees the server IP is in another network → send to the default gateway
+- ARP: find the router's MAC; the frame goes to the router
+- the home router does NAT (private IP:port → public), then packets are routed across the internet hop-by-hop
+- details — [networks/network_layer], [networks/data_link_layer]
+
+-- 4. TCP handshake
+- SYN → SYN-ACK → ACK (1 RTT); the OS assigns the client an ephemeral port
+- for HTTP/3 — QUIC over UDP instead of TCP (transport and TLS combined)
+- details — [networks/tcp_handshake]
+
+-- 5. TLS handshake
+- ClientHello (SNI = example.com, ALPN = h2 / http/1.1 — which HTTP to use) → ServerHello + certificate
+- the browser verifies the certificate chain up to a root CA, the domain, the expiry
+- ECDHE → shared symmetric key; TLS 1.3 — 1 RTT
+- details — [networks/encryption]
+
+-- 6. HTTP request and response
+- GET /page + headers Host, Cookie, Accept…; in HTTP/2 — binary frames, many requests over one connection
+- server-side path: CDN / load balancer (often terminates TLS) → reverse proxy → application → DB / cache
+- response: status (200 / 301 redirect / 304 Not Modified…), headers (Cache-Control, Set-Cookie), body (HTML)
+- details — [web/http]
+
+-- 7. Rendering
+- HTML → DOM, CSS → CSSOM → render tree → layout → paint
+- discovered resources (CSS, JS, images) are fetched the same way, often over the already open connection (keep-alive / multiplexing)
+- a synchronous <script> blocks HTML parsing (hence async / defer)
+
+-- How many RTTs until the first byte (cold start)
+- DNS (if not cached) + TCP 1 RTT + TLS 1.3 1 RTT (TLS 1.2 — 2) + HTTP request 1 RTT
+- hence the speedups: keep-alive / connection pool, TLS resumption, HTTP/3 (QUIC: transport+TLS in 1 RTT, 0-RTT on repeat), CDN closer to the user
+
+-- Where it can break (debugging)
+- DNS: NXDOMAIN / stale IP from cache → dig
+- TCP: timeout (firewall drops) / connection refused (nobody listens on the port) → nc, telnet, tcpdump
+- TLS: expired certificate, wrong domain, missing intermediate → openssl s_client
+- HTTP: 4xx/5xx → curl -v

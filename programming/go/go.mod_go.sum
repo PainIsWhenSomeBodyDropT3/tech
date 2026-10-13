@@ -1,32 +1,47 @@
 --- go.mod / go.sum
-- module mode: зависимости и версии
-- go.mod — декларация; go.sum — checksums (integrity)
+- module mode (Go modules): зависимости и версии описаны в репо, без GOPATH
+- go.mod — декларация (какой модуль и какие версии нужны); go.sum — checksums (integrity)
+- версии — semver тэги в git: v1.4.2; без тэга — pseudo-version v0.0.0-20240101120000-abcdef123456
 
 -- go.mod
-- module — import path prefix
-- go — мин. версия языка / toolchain hint
-- require — deps + версии (прямые и // indirect)
-- replace — подмена пути/версии (local fork)
-- exclude — запрет версии; retract — отозвать свои (авторам)
-- toolchain — зафиксировать toolchain
+- module — import path prefix (github.com/org/app)
+- go — минимальная версия Go для модуля (с Go 1.21 — обязательное требование: старый toolchain откажется/скачает новый);
+  также включает семантику языка этой версии (например, переменная цикла per-iteration с go 1.22)
+- toolchain — какой toolchain предпочесть (go1.23.4)
+- require — deps + версии (прямые и // indirect — нужны транзитивно, но не импортируются напрямую)
+- replace — подмена пути/версии (local fork): replace x => ../x
+- exclude — запрет конкретной версии зависимости; retract — автор модуля помечает свои версии как отозванные
+- tool (Go 1.24+) — зависимости-утилиты (go tool <name>), вместо tools.go
 
 -- MVS / indirect
-- Minimal Version Selection — минимально достаточные версии
-- go mod tidy синхронизирует go.mod/sum с реальными import
+- Minimal Version Selection: из всех требований к модулю в графе берется МАКСИМАЛЬНАЯ из минимально требуемых версий,
+  а не последняя опубликованная
+  * A требует X v1.2, B требует X v1.4 → берется v1.4, даже если есть v1.9
+- поэтому сборка воспроизводима без отдельного lock-файла; обновление — только явно (go get)
+- go mod tidy синхронизирует go.mod/sum с реальными import (добавляет недостающие, удаляет лишние)
+
+-- major версии
+- v2+ — это другой import path: module github.com/org/lib/v2, import "github.com/org/lib/v2"
+- поэтому v1 и v2 одной библиотеки могут жить в одной сборке
 
 -- go.sum
-- module + version + hash (+ иногда /go.mod hash)
-- проверка целостности скачанного модуля
-- коммитить в VCS обязательно для apps
+- строки: module + version + hash содержимого (h1:...), отдельно хэш его go.mod (/go.mod)
+- проверка целостности скачанного модуля: изменился код под тем же тэгом → ошибка
+- хэши сверяются с публичной базой sum.golang.org (GOSUMDB); для приватных — GOPRIVATE/GONOSUMDB
+- это не lock-файл (версии выбирает go.mod + MVS), а только проверка
+- коммитить в VCS обязательно (и для apps, и для libs)
 
 -- Команды
 - go get pkg@ver | go mod tidy | download | verify
-- go list -m all — дерево модулей
+- go list -m all — все модули сборки; go mod graph / go mod why — откуда зависимость
+- go mod vendor — скопировать зависимости в vendor/ (оффлайн/аудит)
+- go work (1.18+) — workspace: разработка нескольких модулей одновременно без replace
 
 -- replace
-- replace x => ../x — local; не тащить в published libs без нужды
+- replace x => ../x — local; не тащить в published libs без нужды (у потребителей библиотеки replace игнорируется)
 - не путать с exclude
 
 -- Практика
-- tidy перед PR; CI: verify + build
-- apps: commit go.mod + go.sum
+- tidy перед PR; CI: go mod verify + build + проверка, что tidy ничего не меняет
+- commit go.mod + go.sum
+- GOPROXY (proxy.golang.org) — кэш модулей; для приватных репо — GOPRIVATE

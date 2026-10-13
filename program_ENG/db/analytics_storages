@@ -3,15 +3,17 @@
 - classic: Data Lake → Warehouse → Mart; modern hybrid — Lakehouse
 
 -- Data Lake
-- raw data of all types (structured / semi / unstructured), schema "on read" (schema-on-read)
+- raw data of all types (structured / semi / unstructured), schema "on read" (schema-on-read):
+  files stored as is (JSON, CSV, logs, images), structure is interpreted at read time
 - cheap: object storage / HDD (S3, GCS, HDFS)
 - data quality often poor → hard to search and trust
 - good for archive, ML feature raw dump, replay
 - cons: data swamp without catalog/governance; no strong ACID guarantees "out of the box"
 
 -- Data Warehouse (DWH)
-- structured data, schema-on-write
-- ETL/ELT: Extract → Transform/Load → unified model
+- structured data, schema-on-write: data is validated and shaped to the schema BEFORE writing
+- ETL: Extract → Transform (in a separate engine) → Load already clean data
+- ELT: Extract → Load raw into DWH → Transform inside DWH with SQL (dbt) — modern approach for cloud DWH
 - high quality, BI-friendly (SQL, cubes, dashboards)
 - cons: expensive to change schema; latency due to pipelines; compute/storage cost
 - examples: Snowflake, Redshift, BigQuery, Greenplum
@@ -24,7 +26,7 @@
 -- Data Lakehouse
 - Lake + Warehouse: cheap lake + table layer (ACID/transactions over files)
 - flexible and strict schema at once; open formats (Parquet/Iceberg/Delta/Hudi)
-- pro: one storage, batch+streaming, time travel
+- pro: one storage, batch+streaming, time travel (query data "as of yesterday")
 - con: platform complexity; need catalog/governance discipline
 - examples: Databricks Lakehouse, BigLake, Snowflake Iceberg tables
 
@@ -37,4 +39,5 @@
 -- Pitfalls
 - confusing Lake with "ready analytics" — without transform it's a dump
 - underestimating cost egress/compute on cloud warehouse
-- forgetting data catalog, lineage, retention — later can't find the number source
+- forgetting data catalog, lineage (where a column came from), retention — later can't find the number source
+- data lag (freshness): daily batch ETL → report shows yesterday; if needed — streaming/CDC

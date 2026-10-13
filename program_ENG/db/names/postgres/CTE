@@ -1,45 +1,67 @@
 --- CTE (Common Table Expression)
 - named temporary result inside one SQL query (WITH … AS (…))
-- readability: splits complex SQL into steps; can reference multiple times
+- readability: splits complex SQL into steps; can be referenced multiple times
 - recursion support (WITH RECURSIVE) — trees, graphs, hierarchies
+  WITH active AS (SELECT * FROM users WHERE active)
+  SELECT a.id, count(o.id) FROM active a JOIN orders o ON o.user_id = a.id GROUP BY a.id;
 
 -- Why
 - replace nested subqueries with readable blocks
-- describe intermediate set once and use in JOIN/WHERE
+- describe an intermediate set once and use it in JOIN/WHERE
 - recursive parent→child walk without procedural code
+- data-modifying CTE: WITH moved AS (DELETE FROM queue … RETURNING *) INSERT INTO archive SELECT * FROM moved;
+  — several modifications in one statement
+
+-- Recursive CTE (how it works)
+- two parts joined by UNION ALL: anchor (starting rows) + recursive part that references the CTE itself
+- the recursive part repeats while it returns new rows
+  WITH RECURSIVE sub AS (
+    SELECT id, parent_id, 1 AS depth FROM categories WHERE id = 1      -- anchor
+    UNION ALL
+    SELECT c.id, c.parent_id, s.depth + 1 FROM categories c JOIN sub s ON c.parent_id = s.id
+  ) SELECT * FROM sub;
+- cycle protection: UNION instead of UNION ALL (drops duplicates), a depth < N limit,
+  or the CYCLE clause (PG 14+)
 
 -- MATERIALIZED vs NOT MATERIALIZED (PG)
+- default behavior depends on the version:
+  * before PG 12 — a CTE is ALWAYS materialized (optimization fence: outer filters don't get inside)
+  * PG 12+ — a CTE is inlined like a subquery if it's non-recursive, side-effect-free and referenced once;
+    if referenced 2+ times — it's materialized
+- can be set explicitly: WITH x AS [NOT] MATERIALIZED (…)
+
 -- MATERIALIZED
-- CTE runs once, result is "frozen" and substituted
+- the CTE runs once, the result is stored in a temporary set (memory / disk) and reused
 - pro: no repeated recalculation of the same thing
-- con: optimizer does not push outer filters/joins into CTE (predicate pushdown worse)
+- con: the optimizer doesn't push outer filters/joins into the CTE (predicate pushdown) — computes it all;
+  the result has no indexes
 
 -- NOT MATERIALIZED (inline)
-- like a subquery: optimizer sees the whole tree and can rewrite
-- pro: outer WHERE/JOIN can narrow the CTE
-- con: if CTE is expensive and referenced many times — may recompute
+- like a subquery: the optimizer sees the whole tree and can rewrite it
+- pro: outer WHERE/JOIN can narrow the CTE (e.g. use an index inside)
+- con: if the CTE is expensive and referenced many times — it's recomputed each time
 
 -- CTE and sharding / heavy JOIN
-- can MATERIALIZED + early filter of sharded table by key
-- then JOIN on a narrow set — less data shuffled between shards/nodes
+- idea: in a (MATERIALIZED) CTE pre-filter a big/sharded table by key,
+  then JOIN with the already small set — less data shuffled between shards/nodes (Citus, FDW)
 - not a silver bullet: planner and statistics still matter
 
 -- Pros
 - readable pipeline in one statement
 - recursion, window + CTE combos convenient for analytics
-- in PG 12+ control MATERIALIZED/NOT MATERIALIZED
+- in PG 12+ control over MATERIALIZED/NOT MATERIALIZED
 
 -- Cons
 - blind MATERIALIZED kills pushdown
 - recursion without cycle protection = hang / OOM
-- CTE ≠ temp table: no indexes, lives only in the query
+- CTE ≠ temp table: no indexes, no statistics, lives only within the query
 
 -- Pitfalls
-- thinking CTE is always "cached" — depends on MATERIALIZED and PG version
-- huge CTE in memory without LIMIT
-- confusing CTE with VIEW (VIEW — schema object, CTE — query scope)
+- thinking a CTE is always "cached" — depends on MATERIALIZED, number of references and PG version
+- a huge materialized CTE without a filter — spills to temp files on disk
+- confusing CTE with VIEW (VIEW — schema object, CTE — scope of a single query)
 
 -- Practice
-- WITH x AS NOT MATERIALIZED (…) when outer filters needed
-- WITH x AS MATERIALIZED (…) when expensive CTE and many references
-- EXPLAIN (ANALYZE, BUFFERS) — check you didn't materialize excess
+- WITH x AS NOT MATERIALIZED (…) when outer filters are needed
+- WITH x AS MATERIALIZED (…) when the CTE is expensive and referenced many times
+- EXPLAIN (ANALYZE, BUFFERS) — a "CTE Scan" node = materialized; check you didn't materialize unnecessarily

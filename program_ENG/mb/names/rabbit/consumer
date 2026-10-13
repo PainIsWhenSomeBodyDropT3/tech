@@ -1,6 +1,7 @@
 --- RabbitMQ Consumer
 - client that receives messages from a queue and processes them
-- push model: broker delivers on basic.consume (not pull like Kafka)
+- push model: subscribe via basic.consume → the broker delivers messages itself (not pull like Kafka)
+  * pull also exists (basic.get — one message per request), but it's inefficient
 
 -- Why consumer settings
 - ack mode decides: at-most-once vs at-least-once
@@ -8,45 +9,48 @@
 - without idempotency duplicates are inevitable on redelivery
 
 -- Push delivery
-- broker itself pushes messages onto the consumer channel
-- competing consumers on one queue → compete (work queue)
-- on disconnect unacked messages → requeue to other consumers
+- broker itself pushes messages onto the consumer's channel
+- competing consumers on one queue → round-robin between them (work queue)
+- on disconnect/channel close all unacked messages → requeued (with redelivered=true) to other consumers
 
 -- Ack strategies
 -- auto-ack (autoAck=true)
-- broker considers delivered = done immediately
-- crash/parse fail after delivery → message lost
+- broker considers the message done at the moment it sends it
+- crash/error after delivery → message lost (at-most-once)
 - max speed, min safety — almost never for prod business events
-
 -- manual ack
-- basic.ack after successful processing
-- basic.nack/reject + requeue=true/false
-- requeue=false → drop or DLX (if configured)
+- basic.ack after successful processing (at-least-once)
+- basic.nack/reject + requeue=true → back to the queue; requeue=false → drop or DLX (if configured)
+- delivery tag (delivery id) is channel-scoped → ack must go on the same channel
+    msgs, _ := ch.Consume("orders", "", false, false, false, false, nil) // autoAck=false
+    for d := range msgs { if err := handle(d); err != nil { d.Nack(false, false) } else { d.Ack(false) } }
 
 -- Prefetch (basic.qos)
-- how many unacked messages a consumer may hold
-- prefetch=1 — fair dispatch, lower throughput
-- high prefetch — faster, risk of uneven load and long requeue on crash
+- how many unacked messages the broker may keep "in flight" per consumer
+- without prefetch (0 = unlimited) the broker dumps the whole queue into one consumer
+- prefetch=1 — fair dispatch (a free consumer takes the next one), lower throughput
+- high prefetch — faster, risk of uneven load and big requeue on crash
 
 -- Pros of push model
 - low delivery latency
 - simple work-queue scaling (add a consumer)
-- DLX / TTL / dead-letter out of the box
+- per-message ack, DLX / TTL out of the box
 
 -- Cons
-- no consumer group offset log like Kafka
+- no consumer group offset log like Kafka (can't "re-read yesterday")
 - order not guaranteed across several consumers
 - redelivery → duplicates; poison message can loop
 
 -- Pitfalls
 - auto-ack in prod — silent data loss
-- forgotten ack → channel/connection blocked, queue "stuck"
+- forgotten ack → after prefetch messages the broker stops delivering to this consumer, queue "stuck"
+  * plus consumer_timeout (default 30 min): no ack for that long → broker closes the channel
 - infinite requeue poison message without DLX/retry limit
 - one slow consumer + high prefetch = latency spike
-- ack on another channel/connection — protocol error
+- ack on another channel — protocol error (channel gets closed)
 
 -- Setup
 - manual ack + idempotent handler (message_id / business key)
 - prefetch for latency/throughput (often 10–50)
-- DLX + TTL/retry queue for errors
-- monitor unacked, redeliveries, consumer util
+- DLX + TTL/retry queue for errors; delivery-limit in quorum queues
+- monitor unacked, redeliveries, consumer utilisation

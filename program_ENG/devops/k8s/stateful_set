@@ -1,29 +1,51 @@
 --- StatefulSet
 - controller for stateful: stable network identity + storage per pod
-- pod names ordinal: app-0, app-1, app-2
+- pod names are ordinal (sequence number): app-0, app-1, app-2
 
 -- Why
 - databases, queues, consensus (ZK, etcd members), when you need sticky disk + DNS
 - not for stateless API — Deployment is simpler there
 
 -- Guarantees
-- stable hostname: app-0.svc.ns.svc.cluster.local
-- separate PVC per ordinal (volumeClaimTemplates)
-- ordered deploy/scale (by default): 0 → 1 → 2
-- ordered terminate on scale down: N → … → 0
+- stable name: pod app-1 recreated (even on another node) → still app-1, with the same PVC and DNS
+- stable DNS: app-0.<headless-svc>.<ns>.svc.cluster.local
+- separate PVC per ordinal (volumeClaimTemplates → data-app-0, data-app-1)
+- ordered deploy/scale up (by default): 0 → 1 → 2, next one only after the previous is Ready
+- ordered terminate on scale down: from the end N-1 → … → 0
+
+-- StatefulSet vs Deployment
+- Deployment: pods are interchangeable, random names (api-7d9c8f-x2k4q), shared or no disk
+- StatefulSet: each pod has its own "identity" (name, DNS, disk) that persists across recreation
 
 -- Headless Service
-- mandatory pattern: clusterIP None
-- DNS A-records per pod — peer discovery
+- mandatory pattern: clusterIP: None, referenced in spec.serviceName
+- DNS A-records per pod — peer discovery (replicas find each other by name)
+
+-- Master-slave (primary-replica) + headless
+- e.g. Postgres/MySQL/Redis: app-0 — primary, app-1..N — replicas
+- a replica connects to the primary at startup via the stable name app-0.app-hl (not by IP)
+- init script by the ordinal from hostname: "I'm -0 → start as primary, else — replica of app-0"
+- for clients, 2 regular Services:
+  * write → primary only (selector by label role=primary)
+  * read → all replicas
+- failover (primary died → promote a replica, switch the label) is NOT done by StatefulSet →
+  an operator (CloudNativePG, Patroni) or Sentinel for Redis
 
 -- Update strategies
-- RollingUpdate (partition for canary by ordinal)
-- OnDelete — update only after manual pod delete
+- RollingUpdate (default): updates one by one in reverse order N-1 → 0, waits for Ready
+  * partition: N — only pods with ordinal ≥ N are updated (canary: partition=2 → only app-2 updates)
+- OnDelete — update only after manual pod delete (full control, e.g. for DBs)
 
 -- podManagementPolicy
 - OrderedReady (default) — one by one, waits Ready
-- Parallel — faster, fewer ordering guarantees
+- Parallel — start/delete all at once, no ordering (doesn't affect rolling updates)
 
--- persistentVolumeClaimRetentionPolicy
-- when to delete PVC on delete/scale of StatefulSet
-- default historically: PVCs remain (data stays)
+-- persistentVolumeClaimRetentionPolicy (GA 1.32)
+- what to do with PVCs: whenDeleted (StatefulSet deleted) / whenScaled (scale down)
+- values: Retain (default — PVC and data stay) | Delete
+- default Retain: scale 3 → 1 → 3 — app-1, app-2 come back with their old data
+
+-- Pitfalls
+- an RWO disk is bound to an AZ → the pod can only start on a node in the same zone
+- node died → the pod is not recreated on another node automatically until the old one is deleted
+  (guarantee "at most one app-0") — sometimes a manual force delete is needed

@@ -1,6 +1,8 @@
 --- Terraform modules
-- used for creating reusable resources
-- by structure, there is root module and then tree structure see terraform_module.png
+- module = a folder of .tf files; used for reusable sets of resources (vpc, db, eks) — like a function: inputs → resources → outputs
+- root module — the directory where you run terraform; it calls child modules → tree structure, see terraform_module.png
+- source: local path (./modules/db), Terraform Registry (terraform-aws-modules/vpc/aws + version), git (git::https://...?ref=v1.2.0)
+- after adding/changing a module — terraform init (download it)
 
 ---- Nested sub module arch
 - used for large projects
@@ -12,7 +14,7 @@
 -- terraform.tfvars 
 - Input values 
 - define value of our input variable
-- if they are sensitive, then only through console
+- secrets (sensitive) are not put/committed here: pass them via TF_VAR_*, -var from CI secrets, or read from Vault/SSM via a data source
 
 -- providers.tf 
 - Provider declarations (aws, azure, gcp and etc)
@@ -36,12 +38,16 @@ namespace = var.namespace
 -- outputs.tf 
 - Output values
 - used for outputting to user + works as return in functions, only for modules
-- value passing possible only 1 hierarchy up i.e. root -> parent_module -> child_module, 
-we cannot get child output in root
+- an output is visible only one level up: the parent reads module.<child>.<output>
+- tree root -> parent_module -> child_module: root does NOT see child_module outputs directly;
+  parent_module must re-export them via its own output (output "x" { value = module.child.x })
 
 -- versions.tf 
 - Provider version locking
 - here are provider versions
+- required_version — version of the Terraform CLI itself; required_providers — plugin versions
+- "~> 3.28" = >= 3.28 and < 4.0 (pessimistic constraint: only the rightmost component may grow)
+- the exact chosen version + hashes go into .terraform.lock.hcl → commit it so everyone and CI use the same version
 ```
 terraform {
   required_version = ">= 0.15"

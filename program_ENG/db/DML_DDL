@@ -1,14 +1,26 @@
 --- DML / DDL
-- two classes of SQL operations: data vs schema
+- two main classes of SQL operations: data vs schema
+- there are also DCL (permissions: GRANT, REVOKE) and TCL (transactions: BEGIN, COMMIT, ROLLBACK, SAVEPOINT)
 
 -- DML (Data Manipulation Language)
 - work with data in tables
-- SELECT, INSERT, UPDATE, DELETE, MERGE/UPSERT
+- SELECT, INSERT, UPDATE, DELETE, MERGE/UPSERT (SELECT is sometimes separated as DQL)
+- UPSERT in PG: INSERT ... ON CONFLICT (id) DO UPDATE SET ...; MERGE — since PG 15
 - usually inside BEGIN…COMMIT
 - affects rows, not object structure
 
 -- DDL (Data Definition Language)
 - define/change DB schema
 - CREATE / ALTER / DROP TABLE, INDEX, VIEW, SCHEMA, TYPE
-- TRUNCATE — often counted as DDL (or DDL-like): fast clear + reset identity
 - changes catalog / metadata
+- DDL transactionality:
+  * PG: DDL is transactional — CREATE/ALTER can be rolled back with ROLLBACK (handy for migrations)
+  * MySQL / Oracle: DDL does an implicit COMMIT, cannot be rolled back
+- ALTER TABLE often takes an exclusive table lock → on a big busy table it can freeze prod
+  * in PG: CREATE INDEX CONCURRENTLY does not block writes; ADD COLUMN with DEFAULT is fast since PG 11
+
+-- TRUNCATE vs DELETE
+- TRUNCATE — often counted as DDL (or DDL-like): quickly clears the whole table without scanning rows
+- DELETE — DML: removes rows by WHERE, row by row, row triggers fire, leaves dead tuples (VACUUM needed)
+- TRUNCATE: no WHERE, row triggers do not fire, takes an exclusive lock
+- id counter reset: in PG only with TRUNCATE ... RESTART IDENTITY (not reset by default); MySQL resets AUTO_INCREMENT

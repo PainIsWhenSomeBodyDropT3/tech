@@ -1,0 +1,68 @@
+--- Locks in PostgreSQL
+- MVCC removes reader/writer conflicts, but writer/writer and DDL are still synchronized with locks
+- all locks are held until the end of the transaction (COMMIT/ROLLBACK), not until the end of the statement
+- general theory of optimistic/pessimistic locking — see db/vs/pessimist_vs_optimist_lock
+
+--- Row-level locks
+- UPDATE/DELETE automatically lock the rows they modify → a second UPDATE of the same row waits for the first to commit
+- a plain SELECT does NOT lock rows (reads a version from its snapshot)
+- explicit lock while reading — SELECT … FOR <mode>:
+  * FOR UPDATE — exclusive: others can't UPDATE/DELETE/FOR UPDATE this row until I commit
+  * FOR NO KEY UPDATE — weaker; taken by a regular UPDATE that doesn't change the key (doesn't block FK checks)
+  * FOR SHARE — "I'm reading, don't change it": others may also FOR SHARE, but not UPDATE
+  * FOR KEY SHARE — the weakest; taken by an FK check on the parent row
+- modifiers:
+  * NOWAIT — don't wait, error immediately if the row is locked
+  * SKIP LOCKED — skip locked rows (job queues: several workers take different jobs)
+
+-- Example: pessimistic locking (money transfer)
+  BEGIN;
+  SELECT balance FROM accounts WHERE id = 1 FOR UPDATE;  -- others wait
+  UPDATE accounts SET balance = balance - 100 WHERE id = 1;
+  COMMIT;
+
+-- Example: job queue
+  SELECT id FROM jobs WHERE status = 'new'
+  ORDER BY id LIMIT 10 FOR UPDATE SKIP LOCKED;
+
+-- Optimistic locking in PG (no locks, via a version column)
+  UPDATE items SET qty = 5, version = version + 1
+  WHERE id = 7 AND version = 3;   -- 0 rows updated → someone was faster → re-read and retry
+- alternative: REPEATABLE READ / SERIALIZABLE + retry on error 40001 (see MVCC)
+
+--- Table-level locks
+- taken automatically by every command; 8 modes, the key ones to know:
+  * ACCESS SHARE — taken by any SELECT; conflicts only with ACCESS EXCLUSIVE
+  * ROW EXCLUSIVE — INSERT/UPDATE/DELETE; DML statements don't block each other at table level
+  * SHARE — CREATE INDEX (without CONCURRENTLY): blocks writes to the table, reads are fine
+  * ACCESS EXCLUSIVE — ALTER TABLE (most forms), DROP, TRUNCATE, VACUUM FULL, REFRESH MATERIALIZED VIEW (without CONCURRENTLY)
+    → blocks EVERYTHING, even SELECT
+- explicitly: LOCK TABLE t IN <mode> MODE; (rarely needed)
+
+-- Lock queue danger (common question)
+- ALTER TABLE waits for a long SELECT → sits in the queue with ACCESS EXCLUSIVE
+- all new SELECTs queue up BEHIND it → the table "hangs" for everyone
+- fix: SET lock_timeout = '3s' before DDL + retry; CREATE INDEX CONCURRENTLY; ADD CONSTRAINT … NOT VALID
+
+--- Deadlock
+- T1 holds row A and waits for B, T2 holds B and waits for A → infinite wait
+- PG detects wait cycles itself (after deadlock_timeout, default 1s) and kills one of the transactions (ERROR: deadlock detected)
+- prevention: lock rows in the same order (e.g. ORDER BY id … FOR UPDATE), short transactions
+
+--- Advisory locks
+- a lock on an arbitrary number; the app defines its meaning, PG doesn't tie it to any data
+- pg_advisory_lock(key) / pg_advisory_unlock — session-level; pg_advisory_xact_lock(key) — until end of transaction
+- pg_try_advisory_lock — no waiting, returns true/false
+- use: "only one instance runs the cron job/migration", distributed mutex
+- careful with pgBouncer in transaction mode: a session-level lock may get "lost" — use the xact version
+
+--- Diagnostics
+- pg_locks — who holds/waits for what; granted = false → waiting
+- pg_stat_activity.wait_event_type = 'Lock'; pg_blocking_pids(pid) — who is blocking
+- log_lock_waits = on — log long waits
+
+--- Pitfalls
+- long transactions with FOR UPDATE → wait chains, latency growth
+- DDL in production without lock_timeout
+- FOR UPDATE where an atomic UPDATE … SET x = x + 1 is enough
+- FK without an index on the child column → parent DELETE scans the child table and holds locks longer

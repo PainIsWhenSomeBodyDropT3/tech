@@ -1,37 +1,52 @@
 --- Main commands
 
--- terraform init.
-- This step downloads necessary provider binary files and sets up local environment.
-Usually this is done once during setup or when updating provider versions.
+-- terraform init
+- downloads providers and modules, configures the backend (where state lives), creates .terraform/ and .terraform.lock.hcl
+- run on first clone and when providers/modules/backend change (init -upgrade — bump versions)
 
--- terraform validate 
-- for checking syntax correctness,
+-- terraform fmt / validate
+- fmt — formats .tf to the standard style (in CI: fmt -check)
+- validate — checks syntax and internal consistency (types, references) without calling the cloud
 
--- terraform plan 
-- for creating execution plan that shows what changes will be made to achieve desired state.
-- This is kind of dry run, allowing to check what will happen before making real changes.
-- Compares current infrastructure state (recorded in state file) with desired state,
-defined in configuration files
-- can run in parallel
+-- terraform plan
+- builds an execution plan: what will be created (+) / updated (~) / destroyed (-) / replaced (-/+)
+- dry run: changes nothing in the infrastructure
+- compares config (.tf) with state, after first refreshing state from reality
+- plan -out=tfplan → apply tfplan: exactly what was reviewed gets applied (typical CI pattern)
+- graph resources are processed in parallel (-parallelism=10 by default); state is locked meanwhile
 
 -- terraform apply
-- for applying changes to infrastructure.
-- This command creates new resources or changes existing ones according to plan.
+- applies the changes: creates new resources or modifies existing ones per the plan
+- without a saved plan file it plans itself and asks for yes (-auto-approve — no prompt)
+- apply -replace=aws_instance.web — force-recreate a resource (replaces the deprecated terraform taint)
 
--- terraform show
-- to list all information about resources managed by terraform
+-- terraform show / output / state
+- show — print state or a saved plan in readable form
+- output — output values (output -json for scripts)
+- state list / state show ADDR — which resources are in state
+- state mv — rename an address without recreation (or declaratively: a moved {} block)
+- state rm — remove a resource from state without deleting it in the cloud (stop managing it)
 
--- terraform refresh or terraform apply -refresh-only or terraform plan -refresh-only
-- updates state file 
+-- terraform apply -refresh-only (old: terraform refresh — deprecated)
+- updates state from the real infrastructure without changing resources
+- -refresh-only first shows the state diff and asks for confirmation (refresh wrote silently)
 
 -- terraform destroy
-- destroys all resources
+- destroys all resources that are in the current workspace's state (not everything in the account)
+- -target=ADDR — only a specific resource (for emergencies, not routine)
 
 -- terraform import
-- if necessary to bring resources under terraform management
+- bring an existing (manually created) resource under Terraform management
+- terraform import aws_s3_bucket.logs my-bucket — writes it to state; you write the HCL yourself
+- since 1.5+ declarative: an import { to = ..., id = ... } block + plan -generate-config-out=gen.tf
 
 -- terraform workspace
-- designed to manage multiple environments (dev qa prod) using same resources,
-but different set of input values (from .tfvars)
+- the same code but a separate state per workspace (dev qa prod); terraform.workspace is available in code
+- different input values come from .tfvars
 - terraform workspace new dev && terraform apply -var-file=./environments/dev.tfvars -auto-approve
 - terraform workspace new prod && terraform apply -var-file=./environments/prod.tfvars -auto-approve
+- limitation: same backend and same credentials for all envs → for strict prod isolation
+  teams usually use separate directories/backends per env (or separate AWS accounts)
+
+-- terraform force-unlock LOCK_ID
+- release a stuck lock (process crashed during apply); only if you're sure nobody is applying

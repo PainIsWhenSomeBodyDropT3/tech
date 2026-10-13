@@ -9,6 +9,7 @@
 -- Компоненты
 - source exchange; destination queue|exchange
 - routing/binding key (direct/topic) или headers match
+    ch.QueueBind("billing.orders", "order.*.eu", "events", false, nil) // queue, key, exchange
 
 -- По типу exchange
 -- direct — exact key match

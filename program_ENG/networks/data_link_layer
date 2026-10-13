@@ -1,30 +1,47 @@
---- Data link layer
-- task is to control data flow, form frames, error detection\correction
+--- Data link layer (OSI L2)
+- task: deliver a frame between neighboring nodes of one local network
+- builds frames, addresses by MAC, detects (sometimes corrects) errors, controls access to a shared medium
+
+-- Ethernet frame (simplified)
+- dst MAC, src MAC, EtherType (which L3 protocol is inside: IPv4 / IPv6 / ARP), payload, CRC (FCS)
+- MAC address — 48 bits (aa:bb:cc:dd:ee:ff), burned into the NIC (can be spoofed); only meaningful inside the local network
+- Ethernet MTU — 1500 bytes: max data (payload) in one frame
+- a frame with a bad CRC is just dropped — resending is done by an upper layer (TCP)
 
 --- Operation modes
 -- point-to-point
-- 1 sender, 1 receiver
-- protocol PPP - no connection, no delivery guarantee
-- our cable Ethernet
+- 1 sender, 1 receiver on the line
+- PPP — for direct links (dial-up, DSL via PPPoE): sets up the link (LCP) and authenticates, but does not guarantee reliable delivery
+- modern Ethernet via a switch: each cable is effectively a point-to-point link (full duplex, no collisions)
 
--- point-to-multipoint
-- 1 sender, N receivers
-- most common mode
-- same WiFi, Bluetooth
-- has problems with collisions and multiple access - handled by MAC sublayer
+-- point-to-multipoint (shared medium)
+- 1 sender, N receivers on a shared medium
+- Wi-Fi, Bluetooth, old Ethernet on a hub/coax
+- problem: several nodes transmit at once → collision; the MAC sublayer handles it
+  * CSMA/CD (old Ethernet): listen to the medium, on collision stop and retry after a random delay
+  * CSMA/CA (Wi-Fi): collisions can't be heard over radio → try to avoid them (random wait before sending, ACK for every frame)
 
---- Data link layer sublayers
--- MAC 
-- solves multiple access and collision problems
+--- Data link sublayers
+-- MAC (Media Access Control)
+- who may transmit and when (multiple access, collisions), MAC addressing
 
--- LLC 
-- defines protocols for Network Layer
-- data flow control
-- error management
+-- LLC (Logical Link Control)
+- interface to the network layer: says which L3 protocol gets the data (multiplexing)
+- (optionally) flow and error control
+
+--- Switch
+- learns a "MAC → port" table from the src MAC of incoming frames
+- frame to a known MAC → only to that port; to an unknown MAC or broadcast (ff:ff:ff:ff:ff:ff) → to all ports (flooding)
+- VLAN (802.1Q) — splits one physical switch into several isolated logical L2 networks
+
+--- ARP (IP → MAC)
+- a host knows the receiver's IP, but needs its MAC to build a frame
+- broadcast "who has IP 192.168.1.10?" → the owner replies with its MAC → the answer is cached in the ARP table
+- if the receiver is in another network — the gateway's (router's) MAC is resolved, not the final host's
+- ARP spoofing: an attacker sends fake replies → traffic flows through them (MITM)
 
 -- Protocols
-- 802.3 - ethernet - no connection, no guarantee
-- 802.11 - wifi - no connection, guarantee
-- 802.16 (wimax)(now LTE) - connection, guarantee (depends)
-- 802.15 - bluetooth - no connection (depends), no guarantee (depends)
-
+- 802.3 Ethernet — connectionless, no acknowledgements (a broken frame is dropped)
+- 802.11 Wi-Fi — association with an access point; every frame is ACKed and retried on loss (limited retries → no 100% guarantee)
+- 802.16 WiMAX — connections and QoS; in practice lost to LTE (LTE is a 3GPP standard, not 802.16)
+- 802.15 — short-range personal networks (802.15.1 — Bluetooth, 802.15.4 — Zigbee); connection/guarantees depend on the mode

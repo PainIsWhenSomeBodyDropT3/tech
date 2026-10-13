@@ -3,9 +3,9 @@
 - гарантии зависят от confirms, mandatory и типа queue
 
 -- Зачем настройки
-- без confirms «запись в сокет» ≠ «брокер принял»
+- без confirms «записал в сокет» ≠ «брокер принял»
 - unroutable молча дропаются (без mandatory/AE)
-- retry после confirm timeout → возможны дубликаты
+- retry после confirm timeout → возможны дубликаты (confirm потерялся, а сообщение дошло)
 
 -- Путь публикации
 1. basicPublish(exchange, routingKey, props, body)
@@ -15,12 +15,15 @@
 
 -- Подтверждения
 -- без confirms — max throughput, min гарантии
--- publisher confirms — broker ack/nack
-  - classic: confirm от master; quorum: после quorum replicate
--- mandatory + return — unroutable → basic.return
--- AMQP tx — тяжёлые; confirms обычно лучше
+-- publisher confirms (confirm.select на channel) — брокер асинхронно шлёт ack/nack на каждое сообщение
+  - classic queue: ack после того, как persistent сообщение записано на диск
+  - quorum queue: ack после записи большинством реплик
+  - nack — брокер не смог принять (внутренняя ошибка) → ретраить
+- mandatory=true + basic.return — unroutable сообщение возвращается producer-у, а не теряется
+-- AMQP tx (tx.select/tx.commit) — синхронные, каждый commit ждёт диск → в разы медленнее; confirms лучше
 
 -- Настройка
-- prod: confirms + durable topology + delivery_mode=2
+- prod: confirms + durable topology + delivery_mode=2 (persistent)
 - quorum для критичных данных; AE/mandatory + метрики
-- limit outstanding confirms; monitor nacks/unroutable
+- ограничить число неподтверждённых confirms (окно), не ждать confirm на каждое синхронно
+- monitor nacks/unroutable; учитывать flow control (memory/disk alarm блокирует publish)

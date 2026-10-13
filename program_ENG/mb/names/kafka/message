@@ -1,16 +1,20 @@
 --- Kafka Message (Record)
 - unit of data in Kafka: like a "row" in an append-only log partition
 - producer writes record → broker append → consumer reads by offset
+- not deleted after reading (only retention/compaction delete)
 
 -- Why understand structure
 - key affects partition and ordering
 - headers — metadata without parsing value
-- serializer/deserializer must match on producer and consumer
+- serializer/deserializer must match on producer and consumer (the broker sees only bytes)
 
 -- Record structure
 -- key
-- optional bytes; null → sticky/round-robin partitioner
-- same key → same partition → order within key
+- optional bytes
+- key != null → partition = hash(key) % numPartitions (murmur2) → same key → same partition → order within key
+  * example: key=order_id → all events of one order strictly in order
+- increased the number of partitions → the same key may land in another partition (per-key order breaks at the switch)
+- key == null → sticky partitioner: fills a batch for one partition, then switches (even spread, no order)
 
 -- value
 - payload (bytes); main business content
@@ -18,14 +22,14 @@
 
 -- headers / timestamp / offset
 - headers: trace-id, schema version (don't affect partition)
-- timestamp: CreateTime or LogAppendTime
+- timestamp: CreateTime (set by producer) or LogAppendTime (set by broker) — topic setting
 - offset/partition assigned by broker on append
 
 -- Value formats
-- JSON — simple, large size; Avro/Protobuf — compact + Registry
+- JSON — simple, large size; Avro/Protobuf — compact + Schema Registry
 - raw bytes — max control, zero contract
 
 -- Practice
 - key = business entity id; correlation_id in headers
-- value ≤ hundreds KB; large blobs → claim-check (S3)
+- value ≤ hundreds of KB (default limit ~1MB); large blobs → claim-check (S3 + link in the message)
 - Avro/Protobuf + Schema Registry for prod

@@ -5,18 +5,30 @@
 - describe the SEQUENCE of steps (how)
 - language/style examples: C, Go, Java (typical code), bash scripts
 - flow control: loops, if, variable mutations
-- easy to reason about step-by-step algorithm
-- easy to drown accidentally in detail / side effects
+- easy to reason about a step-by-step algorithm, full control over execution
+- easy to drown in details and side effects (mutating shared state, order of steps)
 
 -- Declarative
 - describe the DESIRED RESULT (what), engine decides how
 - examples: SQL, HTML, CSS, Terraform, Kubernetes YAML, regex
-- less "how to walk" boilerplate
-- harder to debug when engine does non-obvious things
+- less "how to walk" boilerplate; the engine does the optimization (e.g. the SQL planner)
+- harder to debug when the engine does non-obvious things
 
 -- Same-task examples
 -- Imperative
 - for rows: if cond: append — manual list filtering
+  var adults []User
+  for _, u := range users { if u.Age >= 18 { adults = append(adults, u) } }
 
 -- Declarative
 - SELECT ... WHERE cond — DB engine picks the plan
+  SELECT * FROM users WHERE age >= 18;  -- the planner decides: index scan or seq scan
+
+-- Declarative infrastructure
+- Terraform / k8s: you describe the desired state ("3 replicas"), the system compares it with the current state and converges (reconciliation loop)
+- re-applying the same manifest changes nothing — idempotency
+- imperative analog: a script "create a pod; if it died — create another" — every state has to be handled by hand
+
+-- In practice
+- it's not binary: a declarative interface is usually implemented by imperative code inside (the SQL engine is written in C)
+- functional style (map/filter/reduce) is closer to declarative: you say what to do with a collection, not how to manage the index

@@ -1,28 +1,53 @@
 --- Schema / serialization formats
 - format choice = trade-off: speed, size, schema evolution, human-readable, ecosystem
-- for brokers, backward compatibility producer ↔ consumer is critical
+- for brokers, backward compatibility producer ↔ consumer is critical (they're deployed independently)
+- backward compatibility — new code/schema reads old data (consumer upgraded, producer still old)
+- forward compatibility — old code/schema reads new data (producer upgraded, consumer still old)
+- safe evolution almost everywhere: add new optional fields with a default; don't delete/change the type of fields in use
 
 -- Protocol Buffers
 - binary, schema (.proto), codegen; strong with typed languages
 - very fast and compact; gRPC ecosystem
+- the wire carries only field number + type + value, no field names
+  * renaming a field is safe for the binary format (only breaks the JSON mapping)
+  * old code simply skips unknown fields → forward compatibility out of the box
+- proto3: no required, every field has a default (0, "", false) → can't tell "not set" from 0;
+  if needed — the optional keyword (presence) or wrappers (google.protobuf.Int32Value)
+```
+message User {
+  string name = 1;
+  reserved 2;            // used to be the email field — never reuse this number
+  optional int32 age = 3;
+}
+```
 -- breaks compatibility if
-- change field numbers / reuse number of a deleted field
+- change field numbers / reuse number of a deleted field (old data will be read as a different field)
 - incompatible type change (int → string)
 - delete field without reserved; add required (proto2) / break rules
 
 -- Avro
-- schema + data; convenient for dynamic languages + schema registry
+- schema (JSON) + binary data; convenient for dynamic languages + schema registry
+- the data has neither field names nor numbers → even more compact, but the reader MUST have the writer's schema
+  (in a file — in the header; in Kafka — a schema id in the message, the schema itself in the Schema Registry)
 - fast; native in Hadoop/Kafka world (Confluent SR)
-- writer/reader schema resolution — evolution strength
+- writer/reader schema resolution — evolution strength: the reader matches the writer's schema with its own by field names,
+  missing fields are filled with defaults
+- compatibility modes in the registry:
+  * BACKWARD (Confluent default) — the new schema reads old data → upgrade consumers first
+  * FORWARD — the old schema reads new data → upgrade producers first
+  * FULL — both; *_TRANSITIVE — checked against all previous versions, not just the latest
 -- breaks compatibility if
 - incompatible field type
-- delete field without default (for some compatibility modes)
+- add/delete a field without default (for some compatibility modes)
+- rename a field without aliases
 - break chosen compatibility level in registry (BACKWARD/FORWARD/FULL)
 
 -- JSON
-- "Jzhozef Stalin Otec' Narodov": no schema out of the box, human-readable
-- no strict typing; slower than binary; supported everywhere
-- schema optional (JSON Schema) — otherwise contract "in the head"
+- JSON = JavaScript Object Notation (author's mnemonic: "Jzhozef Stalin Otec' Narodov")
+- no schema out of the box, human-readable, text
+- no strict typing (only string/number/bool/null/object/array; no int64 vs float, no dates);
+  slower and bigger than binary; supported everywhere
+- schema optional (JSON Schema, OpenAPI) — otherwise contract "in the head"
 -- breaks compatibility if
 - change field semantics/type without API version
 - delete/rename fields that clients rely on

@@ -1,7 +1,7 @@
 --- Kafka Partition
 - ordered append-only log inside a topic; unit of parallelism and storage
-- message order guaranteed only within one partition
-- offset is monotonic within a partition
+- message order guaranteed only within one partition (not across the whole topic)
+- offset grows monotonically within a partition (0, 1, 2, ...); each partition has its own counter
 
 -- Why
 - scale produce/consume: N partitions → up to N active consumers in a group
@@ -9,19 +9,22 @@
 
 -- Leader / followers (replicas)
 -- leader
-- the only copy that accepts produce and fetch from consumers (usually)
-- ideally leaders are spread across brokers
+- the replica that accepts produce and (by default) serves fetch to consumers
+- ideally leaders are spread across brokers (otherwise one broker is a hotspot)
 - 1 broker and 4 partitions → all 4 leaders on it (no HA)
 
--- followers (ISR)
-- leader replicas for fault tolerance
-- on leader failure → new one from ISR (if RF and min.insync allow)
-- don't confuse "slave" with a read-replica for consumers in the classic sense
+-- followers
+- copies of the leader for fault tolerance; they fetch data from the leader themselves
+- ISR — followers (+ leader) that are not lagging; only they are candidates for new leader
+- on leader failure → new one from ISR
+- followers usually do NOT serve consumers (not a read-replica like in DBs)
+  * exception — follower fetching (KIP-392), reading from a replica in your rack/AZ
 
--- Size / retention
-- retention by time/bytes (delete) or compaction by key
-- "fixed" vs log growth until cleanup; time-based segments on disk
-- partitions aren't shrunk casually (data/order/consumers)
+-- Storage / retention
+- on disk a partition = folder of segments: .log (data) + .index (offset→position) + .timeindex
+- writes go only to the last (active) segment; closed segments are deleted as a whole
+- cleanup: delete — by time/size (retention.ms / retention.bytes); compact — keep the last value per key
+- partition count can only be increased, never decreased (only by recreating the topic)
 
 -- Setup / practice
 - partitions ≈ target consumer group parallelism (with headroom)

@@ -1,25 +1,33 @@
 --- Microservice patterns
 
--- Rate Limiter 
-- нужен для защиты от перегрузки и сохранения производительности сервиса.
+-- Rate Limiter
+- нужен для защиты от перегрузки и сохранения производительности сервиса (и от злоупотреблений/DDoS, честное деление между клиентами)
+- ограничивает число запросов от клиента/ключа за период; сверх лимита → 429 Too Many Requests (+ Retry-After)
 - где ставить: API Gateway / ingress (глобально), service mesh sidecar, application layer (per-tenant)
+- в нескольких инстансах счётчики общие — обычно Redis (INCR + EXPIRE или Lua-скрипт атомарно);
+  локальный limiter в каждом поде = лимит × число подов
 
 -- алгоритмы rate limiting
 -- Token Bucket
 - bucket с N tokens, refill R tokens/sec
 - request забирает 1 token; нет tokens → reject/throttle
-- позволяет bursts до bucket size
-- гибкий, популярен (AWS API Gateway, many libs)
+- позволяет bursts до bucket size, средняя скорость = R
+- гибкий, популярен (AWS API Gateway, golang.org/x/time/rate)
 
--- Sliding Window / Fixed Window
-- Fixed: N requests per minute (простой, edge burst at window boundary)
-- Sliding: smooth count over rolling window — fairer, чуть сложнее
-- Leaky bucket — smooth output rate (менее common для HTTP)
+-- Leaky Bucket
+- запросы встают в очередь фиксированного размера и обрабатываются с постоянной скоростью
+- smooth output rate, bursts сглаживаются (переполнение очереди → reject); менее common для HTTP
+
+-- Fixed Window / Sliding Window
+- Fixed: N requests per window (минута) — простой счётчик, сбрасывается в начале окна
+  * проблема на границе окна: лимит 100/мин, 100 запросов в 00:59 и 100 в 01:00 → 200 за 2 секунды
+- Sliding: считаем запросы за последние 60 сек от текущего момента — fairer, чуть сложнее
+  * sliding log — храним timestamps (точно, много памяти); sliding counter — взвешиваем текущее и прошлое окно (приближённо, дёшево)
 
 -- Circuit Breaker
-- защита от cascade failure при падении downstream
-- если сервис не отвечает, то запросы к нему перестают слатся
-- но шлются healthcheck, дабы потом запросы пошли
+- защита от cascade failure при падении downstream (зависимого сервиса)
+- если сервис много раз подряд не отвечает/падает, то запросы к нему перестают слаться — сразу ошибка/fallback
+- через cooldown CB пропускает несколько пробных запросов, дабы понять, ожил ли сервис, и потом запросы пошли
 
 -- состояния CB
 -- Closed (normal)
@@ -27,37 +35,61 @@
 - считаем failures (timeout, 5xx, connection error)
 
 -- Open
-- threshold failures reached → reject fast (fail fast)
-- не нагружаем sick downstream
-- return fallback или error immediately
+- threshold failures reached (напр. 50% ошибок за 10 сек) → reject fast (fail fast)
+- не нагружаем sick downstream, даём ему подняться
+- return fallback (кэш, дефолт) или error immediately
+- висит в Open заданный timeout (cooldown)
 
 -- Half-Open
-- после timeout пробуем N probe requests
+- после timeout пропускаем N probe requests (реальных)
 - success → Closed
 - fail → Open again
 
 -- CB vs Retry vs Timeout
-- timeout — ограничить wait per request
-- retry — повтор при transient fail (с backoff + jitter)
+- timeout — ограничить wait per request (без него горутины/потоки висят и копятся)
+- retry — повтор при transient fail (с exponential backoff + jitter — случайный разброс,
+  чтобы клиенты не ретраили синхронно)
+  * ретраить только идемпотентные операции (или с idempotency key)
+  * без лимита ретраи умножают нагрузку на больной сервис (retry storm)
 - CB — stop retrying когда downstream clearly down
 - вместе: timeout + limited retry + CB
 
--- Sidecar 
-- позволяет убрать из нашего сервиса некоторую логику
-- типа логирования, сбора метрика и тд
-- все это делается во вспомогательном контейненере и тем самым мы избавляемся от лишнего кода в основном сервисе
-- но основной сервис должен взаимодействоать с side car
+-- проблема CB
+- в open state запросы отклоняются; если их нельзя терять — класть в queue/outbox и обработать позже
+- distributed CB state — redis/etcd для shared counts across instances (обычно же CB у каждого инстанса свой)
+
+-- Bulkhead
+- изоляция ресурсов: отдельный пул соединений/горутин/семафор на каждую зависимость
+- медленный сервис A съест только свой пул, а вызовы к B продолжат работать (как отсеки корабля)
+
+-- API Gateway
+- единая точка входа для внешних клиентов: роутинг к сервисам, auth, rate limit, TLS, агрегация ответов
+- клиент не знает внутреннюю топологию сервисов
+- минус: ещё один hop и потенциальная single point of failure / bottleneck
+- BFF (Backend for Frontend) — отдельный gateway под каждый тип клиента (web, mobile) со своим форматом ответа
+
+-- Service Discovery
+- инстансы сервисов динамически появляются/исчезают → нужен реестр адресов
+- client-side (клиент спрашивает Consul/etcd и сам балансирует) vs server-side (LB/k8s Service + DNS)
+
+-- Sidecar
+- позволяет убрать из нашего сервиса некоторую инфраструктурную логику
+- типа логирования, сбора метрик, mTLS, retries и тд
+- все это делается во вспомогательном контейнере рядом и тем самым мы избавляемся от лишнего кода в основном сервисе
+  (и логика одна для сервисов на любых языках)
+- но основной сервис должен взаимодействовать с side car (обычно через localhost)
 - обычно в рамках одного pod развертывается два контейнера
+- service mesh = sidecar-прокси у каждого сервиса (data plane) + управление ими (control plane)
 - Istio/Envoy: mTLS, retry, CB, rate limit на data plane
 
 -- Orchestration
 - даёт центральный контроль над бизнес-процессами, упрощая управление сложными последовательностями операций.
 - central coordinator (SAGA orchestrator) вызывает services, знает flow
+- подробнее: arch/transaction_problem_in_MS
 
 -- Choreography
 - обеспечивает более свободную, «событийную» координацию без единой точки отказа, но может быть сложнее для понимания и отладки.
 - каждый сервис реагирует на events, нет central brain
 
--- проблема CB
-- нужно где-то хранить необработанные запросы (queue) если хотим не терять при open state
-- distributed CB state — redis/etcd для shared counts across instances
+-- Outbox / Inbox
+- надёжная публикация событий и идемпотентный приём — см. arch/outbox_inbox

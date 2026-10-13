@@ -1,54 +1,112 @@
---- DDD
+--- DDD (Domain-Driven Design)
 — is an approach to designing and developing software
 where the domain / subject area is put first
+- code mirrors the business model and its language; developers work closely with domain experts
+- strategic DDD — how to split the system: subdomains, bounded contexts, context map
+- tactical DDD — how to write code inside a context: entity, value object, aggregate, repository, domain event
+- justified for complex business logic; overkill for simple CRUD
+
+-- Domain / Subdomain
+- domain — the whole business area (e.g. e-commerce)
+- subdomains — its parts:
+  * core — what the business earns money on and differs from competitors with (put the best people here, DDD)
+  * supporting — needed by the business, but not unique (can be simpler)
+  * generic — standard stuff, better buy/take off-the-shelf (auth, payment gateway, email)
 
 -- Bounded context
-- the top-level representation of our application
-- contains a part of the domain
-- most often 1 team owns 1 domain area (if the project is large)
-- e.g. a sales platform: affiliate, finance, payment teams
+- an explicit boundary inside which the model and its terms have one unambiguous meaning
+- the same word means different things in different contexts: "Customer" in Sales = a lead with deal history,
+  in Support = someone with tickets, in Billing = a payer with billing details
+- contains a part of the domain (most often 1 subdomain ↔ 1 context)
+- most often 1 team owns 1 context (if the project is large)
+- e.g. a sales platform: affiliate, finance, payment contexts/teams
+- a candidate for a microservice boundary (service ≤ bounded context)
 
 -- Ubiquitous Language
-- teams and all participants build a shared glossary everyone understands,
-so there are no misunderstandings later
-- must be documented so newcomers know what is being discussed
-- affiliate, finance, payment teams agree that VIP = payment without commission, for example
+- inside a bounded context developers and the business (domain experts) use one glossary of terms —
+  in conversations, documentation and CODE (type and method names), so there are no misunderstandings later
+- the language is valid within its own context; between contexts terms are translated (context map, ACL)
+- must be documented (glossary) so newcomers know what is being discussed
+- example: in the payment context they agree that VIP = payment without commission → the code says exactly that:
+  payment.IsVIP(), not noFeeFlag2
 
--- Aggregates
-- a cluster of related entities and value objects
-- simply: our entities with a set of fields; sometimes another entity is a field
-- in short, a structure with fields through which we work with the DB, for example
+--- Tactical building blocks
 
 -- Entity
-- I'd say it's just an aggregate, but already with a lifetime —
-the object in code that was created and has its own lifetime
+- an object with an identity (ID) that persists through the object's whole life
+- two entities are equal if their IDs are equal, even if fields differ (User{id:1, name:"A"} == User{id:1, name:"B"})
+- state changes over time (mutable): the user changed email — it's still the same user
+- examples: User, Order, Account
 
--- Object value
-- something immutable: a constant or any other entity that stays unchanged
-- e.g. a map storing that login from these IPs is forbidden
+-- Value Object
+- has no identity of its own; defined only by its field values
+- equality by value: Money{100, USD} == Money{100, USD}
+- immutable: don't modify, create a new one (price.Add(tax) returns a new Money)
+- validates itself on creation (no Email without "@" or Money with a negative amount, if forbidden)
+- examples: Money, Address, Email, DateRange, Coordinates
+- in Go: a plain struct passed by value, with a constructor NewMoney(...) (Money, error)
+
+-- Aggregates
+- a cluster of related entities and value objects that changes as a single unit
+- an aggregate has a root (aggregate root) — the only entry point;
+  from outside we work only through the root, internal objects are not modified directly
+- the aggregate guards business invariants (rules that must always hold)
+- example: Order (root) + []OrderLine + Address(VO)
+  * add an item: order.AddLine(product, qty), not orderLine.Save()
+  * invariant "order total ≤ credit limit" is checked inside Order
+- rules:
+  * one aggregate = one transaction (one transaction modifies one aggregate)
+  * other aggregates are referenced by ID (order.CustomerID), not by object reference
+  * keep aggregates small — a large aggregate = concurrent modification conflicts and slow loading
+  * changes to several aggregates — via domain events / saga (eventual consistency)
+
+-- Repository
+- a "collection" abstraction for aggregates: Get(id), Save(aggregate); hides the DB
+- one repository per aggregate root (no OrderLineRepository)
+- interface — in domain/application, implementation — in infrastructure
+
+-- Domain Service
+- business logic that doesn't naturally belong to one entity
+- example: TransferService.Transfer(from, to Account, amount Money)
+- stateless; don't confuse with an application service (that one orchestrates a use case but holds no rules)
+
+-- Domain Event
+- a fact that happened in the domain, in past tense: OrderPlaced, PaymentFailed
+- a way to notify other aggregates/contexts without a direct dependency (see arch/event_messaging)
+
+-- Factory
+- creating a complex aggregate while respecting invariants (NewOrder(...) (*Order, error))
 
 --- Context map
 - shows how Bounded contexts relate to each other
 - useful when systems grow and you need to clearly see
 how parts relate, who depends on whom, and where conflicts may appear
 -- types
-- Partnership — equal interaction of two contexts solving one task together.
-- Shared Kernel — two contexts share a common "core" (module, library).
+- Partnership — equal interaction of two contexts solving one task together
+  (teams plan changes in sync).
+- Shared Kernel — two contexts share a common "core" (module, library); change only by agreement of both teams.
+- Customer/Supplier — upstream (supplier) takes the needs of downstream (customer) into account.
+- Conformist — downstream simply accepts the upstream model as is (can't influence it).
+- Anticorruption Layer — downstream protects itself with a translator (see below).
+- Open Host Service / Published Language — upstream provides a stable public API/format for everyone.
+- Separate Ways — contexts don't integrate at all.
 
 -- Anticorruption Layer (ACL)
 - adapter between external/legacy model and your domain
 - inbound: DTO external → domain entity
 - outbound: domain → external format
 - don't drag foreign terms into ubiquitous language
+- example: legacy CRM returns {cust_nm, st: 3} → ACL turns it into Customer{Name, Status: Blocked}
 
 --- Layers (DDD)
 -- Domain
 - entities, aggregates, value objects, domain events, domain services
-- zero infra dependencies
+- zero infra dependencies (knows nothing about SQL, HTTP, Kafka)
 
 -- Application
 - use cases, orchestration, transaction boundaries
 - calls domain + ports (repos, gateways)
+- thin: load aggregate → call a method → save → publish events
 
 -- Infrastructure
 - persistence, messaging, external API clients
@@ -71,12 +129,14 @@ how parts relate, who depends on whom, and where conflicts may appear
 - one aggregate = one transaction boundary
 
 -- mistakes
-- anemic domain (all logic in service, entity = data bag)
+- anemic domain (all logic in service, entity = data bag — a struct with only fields and getters/setters)
 - one giant "models" package for the whole app
 - shared entity across contexts without ACL
-- ORM entities = domain entities without mapping
-- cross-context direct DB join
+- ORM entities = domain entities without mapping (DB schema dictates the domain model)
+- cross-context direct DB join (reaching into another context's tables)
 
--- Aggregation managers
-- a thing that manages several aggregates at once
-- used in saga orchestration
+-- Process manager (author's term: "aggregation manager")
+- a thing that coordinates several aggregates (or services) in one business process
+- since one transaction = one aggregate, a multi-step process is driven by a process manager:
+  it listens to events, sends commands to the next aggregate, stores process state
+- essentially the orchestrator in saga orchestration (see arch/transaction_problem_in_MS)

@@ -1,29 +1,35 @@
 --- DaemonSet
-- гарантирует по одному (или N) pod на каждой подходящей node
+- гарантирует ровно один pod на каждой подходящей node (не N реплик — поля replicas нет)
 - при добавлении node — автоматически создаёт pod; при удалении — убирает
 
 -- Зачем
-- node-level агенты: log collector, metrics (node-exporter), CNI, storage daemon, security agent
+- node-level агенты: log collector (Fluent Bit), metrics (node-exporter), CNI (Calico/Cilium agent),
+  kube-proxy, storage daemon, security agent
 - не для app-реплик — для инфраструктуры на каждой машине
+- часто используют hostPath / hostNetwork, чтобы видеть логи и метрики самой ноды
 
 -- Ключевые поля
-- selector + template (как у Deployment)
-- updateStrategy: RollingUpdate | OnDelete
-- maxUnavailable / maxSurge (RollingUpdate)
+- selector + template (как у Deployment, но без replicas)
+- updateStrategy: RollingUpdate (default) | OnDelete (обновится только после ручного удаления pod)
+- RollingUpdate: maxUnavailable (default 1 — по одной ноде за раз) / maxSurge
 - nodeSelector / affinity / tolerations — на какие nodes ставить
 
 -- Scheduling
-- по умолчанию на все nodes (с учётом taints)
-- control-plane: нужен toleration на master taint
-- можно ограничить affinity (только linux, только worker pool)
+- по умолчанию на все nodes, кроме тех, чьи taints pod не терпит
+- control-plane: нужен toleration на node-role.kubernetes.io/control-plane:NoSchedule
+- можно ограничить nodeSelector/affinity (только linux, только GPU pool)
+- DaemonSet pod'ы автоматически получают tolerations на not-ready, unreachable, disk/memory-pressure,
+  unschedulable → не выселяются при проблемах ноды и при cordon
+  * поэтому kubectl drain требует --ignore-daemonsets
 
 -- DaemonSet vs Deployment
-- Deployment: N replicas, scheduler выбирает nodes
-- DaemonSet: 1 per node (или per matching node), не «scale replicas»
+- Deployment: N replicas, scheduler выбирает nodes (может положить 2 на одну)
+- DaemonSet: 1 per node (или per matching node), масштабируется числом нод, а не replicas
 
 -- Плюсы
 - автопокрытие новых nodes
 - идеально для observability/security agents
 
 -- Минусы
-- RollingUpdate всех nodes может быть долгим
+- RollingUpdate всех nodes может быть долгим (100 нод, maxUnavailable=1)
+- ресурсы агента × число нод — requests агента «съедают» каждую ноду

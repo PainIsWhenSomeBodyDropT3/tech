@@ -1,46 +1,55 @@
 --- NATS
-- лёгкий messaging system: pub/sub, request-reply, queue groups
+- лёгкий messaging system (один бинарник на Go): pub/sub, request-reply, queue groups
 - «baby broker» по ресурсам и latency; core NATS ≠ тяжёлый log как Kafka
+- адресация через subjects (orders.created) с wildcard-подпиской, без exchange/topic-конфигов
 
 -- Режимы
 -- standalone
 - один сервер: локалка, тесты, простой сервис
-
 -- cluster
-- несколько серверов: маршрутизация, balance, устойчивость к падению узла
-
+- несколько серверов (full mesh): клиент подключается к любому, сообщения маршрутизируются между ними
+- устойчивость к падению узла: клиент сам переподключается к другому серверу
 -- supercluster / gateway
-- кластеры в разных регионах/DC связаны gateway’ями
-- geo-распределение с контролем интересов (interest-based)
+- кластеры в разных регионах/DC связаны gateway-ями
+- interest-based: сообщение уходит в другой кластер, только если там есть подписчик
+-- leaf node
+- лёгкое подключение «краевого» сервера (edge/IoT/филиал) к основному кластеру
 
 -- Core NATS (без JetStream)
-- at-most-once по сути: нет персистентности «подождать offline consumer»
-- нет подписчика → сообщение не копится (fire-and-forget)
-- нет жёсткого порядка/транзакций как у «тяжёлых» брокеров
+- at-most-once: нет персистентности, offline consumer ничего не получит
+- нет подписчика → сообщение просто отбрасывается (fire-and-forget)
+- порядок: сообщения от одного publisher-а приходят подписчику в порядке отправки; глобального порядка нет
+- нет транзакций
 
--- JetStream (надстройка)
-- Stream + Consumer; persist на диск/память
+-- JetStream (встроенный слой персистентности, включается флагом -js)
+- Stream (хранит сообщения) + Consumer (читает со своим курсором); persist на диск/память
 - at-least-once через ack; pull/push consumers
+- «exactly-once»: dedup по Nats-Msg-Id при publish + double ack (AckSync) у consumer
 - replay, retention, replicas (Raft)
+- поверх JetStream: Key-Value store и Object Store
 
 -- Плюсы
 - низкая latency, простой ops, отличный realtime/fan-out
 - request-reply из коробки; горизонтальный cluster
 - JetStream добавляет persistence без ухода в Kafka-сложность (до поры)
+- multi-tenancy: accounts (изолированные пространства subjects), NKeys/JWT
 
 -- Минусы (core)
 - at-most-once; нет durable queue «из коробки»
 - нет гарантии доставки/отложенного хранения без JetStream
-- нет строгого global order; нет тяжёлых транзакций
+- нет строгого global order; нет транзакций
+-- Минусы (JetStream vs Kafka)
+- меньше экосистема (нет аналогов Connect/Streams), ниже предельный throughput на огромных объёмах
 
 -- Подводные камни
 - строить «очередь задач» на core NATS — потеряешь jobs при offline
 - ждать Kafka-семантику от core — разочарование
+- slow consumer: клиент не успевает → буфер переполнен → сервер рвёт соединение/дропает сообщения
 - JetStream без мониторинга disk/ack pending → backpressure сюрпризы
-- слишком большие payloads без claim-check
+- слишком большие payloads (default max_payload 1MB) без claim-check
 
 -- Настройка / практика
 - core для ephemeral signals; JetStream для work queues/events
-- cluster с достаточным N; TLS/NKeys/accounts для multi-tenant
+- cluster из 3+ (нечётное) серверов для JetStream Raft; TLS/NKeys/accounts для multi-tenant
 - лимиты message size, slow consumer policy; метрики connections/lag
 - явно выбрать ack/policy на consumer — не оставлять default «наугад»

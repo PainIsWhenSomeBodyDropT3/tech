@@ -1,10 +1,13 @@
---- CQRS (Command query resource segregation)
+--- CQRS (Command Query Responsibility Segregation)
 - split write model (commands) and read model (queries)
-- pairs well with event sourcing
-- solves fetching a resource from multiple services
+- roots: CQS (Bertrand Meyer) at the method level — a method either changes state (command)
+  or returns data (query), never both; CQRS is the same idea at the architecture/model level
+- pairs well with event sourcing (but does not require it)
+- in microservices it solves fetching data spread across multiple services:
+  a separate CQRS view service keeps a ready-made denormalized copy for reads
 - it's another extra service you must administer
-- wherever possible prefer API composition (just query the needed services);
-if inefficient due to latency — write a CQRS service
+- wherever possible prefer API composition (just query the needed services and merge the responses);
+if inefficient due to latency / you need joins and filters across data of several services — write a CQRS service
 
 -- Command vs Query
 -- Command
@@ -12,38 +15,45 @@ if inefficient due to latency — write a CQRS service
 - side effects, validation, business rules
 - write model / write DB
 - may emit domain events
+- usually returns a minimum (ok/error, id), not data for the screen
 
 -- Query
 - read only: GetOrderById, SearchOrders
-- no side effects, idempotent
+- no side effects, idempotent (repeating it doesn't change the system)
 - read model / read DB (may be denormalized)
 
 -- Write / Read models
 - write model — normalized, aggregate-centric, source of truth
-- read model — denormalized for specific screens/reports
-- sync: events → projections update read DB (eventual consistency)
+- read model — denormalized for specific screens/reports (ready "tables per query", no joins)
+- sync: events → projections (handlers that update the read DB) (eventual consistency)
+- read DB can be a different type: Postgres for writes, Elasticsearch/Redis for search/reads
 
 -- Pros
-- read/write scale independently (read replicas, different DB)
+- read/write scale independently (read replicas, different DB) — reads usually outnumber writes many times
 - optimized read models for UI
 - clear separation of concerns
 
 -- Cons
-- eventual consistency on the read side
+- eventual consistency on the read side: after a command the read model is not updated immediately
+  * read-your-writes problem: user created an order, refreshed the page — the order isn't there
+  * fixes: return data from the command, wait for the projection version, optimistic UI, read "fresh" data from the write DB
 - complexity: 2 models, sync, projections
 - overkill for simple CRUD
 
 -- vs "just a split API"
-- CQRS = different models and often different storage
-- REST GET/POST split without separate read DB — not CQRS, normal API
+- CQRS = different models (different structures/handlers for write and read) and often different storage
+- a separate read DB is a common but optional step; one DB with different models is possible
+  (write through the aggregate, read — direct SQL/view into a DTO)
+- REST GET/POST endpoints over the same ORM entity — not CQRS, just a normal API
 
--- Implementation
+-- Implementation (CQRS view service in microservices)
 - subscribe to events from services that are inefficient to query for the needed resources
-- store those resources in the CQRS service DB
-- split DB into writer and slave readers (not necessarily the same type as master)
+- store those resources in the CQRS service DB (projection)
+- split DB into writer and slave readers (replicas; not necessarily the same type as master)
 - writer gets data from other services whose events we subscribe to
 - then writer syncs its records to slaves (sync or async)
-- read db — can be scaled
+- read db — can be scaled horizontally
 - hard to implement end-to-end
-- replica lag
+- replica lag (replication lag)
 - extra administration
+- event handlers must be idempotent (see arch/outbox_inbox)

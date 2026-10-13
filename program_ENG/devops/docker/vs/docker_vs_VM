@@ -1,6 +1,8 @@
 --- Docker vs Virtual Machine
 - container: process isolation on top of the host's shared kernel
 - VM: full guest OS on top of a hypervisor (Type-1 / Type-2)
+  * Type-1 (bare-metal): hypervisor runs directly on hardware — ESXi, KVM, Hyper-V, Xen (clouds)
+  * Type-2 (hosted): hypervisor is a program inside a host OS — VirtualBox, VMware Workstation
 
 -- Why compare
 - choose isolation level vs density / start speed
@@ -10,6 +12,7 @@
 -- Container
 - process + filesystem + network (cgroups, namespaces)
 - syscalls go straight into the host kernel
+- consequence: a Linux container needs a Linux kernel (Docker Desktop on Mac/Windows quietly runs a Linux VM)
 
 -- VM
 - a whole OS (kernel + userspace)
@@ -34,7 +37,8 @@
 
 -- Container cons
 - weaker kernel isolation; noisy neighbor without limits
-- stateful + foreign OS guest — pain
+- can't run a different kernel/OS (a Windows app on a Linux host) — only a VM can
+- stateful workloads (DBs) in containers need well-planned volumes/backups
 
 -- VM pros
 - strong isolation, different OS, compliance "full machine"

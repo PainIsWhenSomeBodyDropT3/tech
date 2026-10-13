@@ -1,27 +1,58 @@
 --- Deployment
 - декларативный контроллер для stateless приложений
-- управляет ReplicaSet'ами: replicas, rolling update, rollback
+- управляет ReplicaSet'ами: Deployment → ReplicaSet (на каждую версию template) → Pods
+- replicas, rolling update, rollback
 
 -- Зачем
 - деплоить/обновлять app без ручного RS
 - zero-downtime rollout (при правильных probes)
 - история ревизий и откат
 
+-- Что запускает rollout
+- только изменение spec.template (image, env, resources, labels pod'а…) → новый RS = новая ревизия
+- изменение replicas (kubectl scale / HPA) — НЕ rollout, просто scale текущего RS
+- kubectl rollout restart — добавляет annotation с временем в template → пересоздать pod'ы с тем же image
+
 -- Стратегии
 -- RollingUpdate (default)
-- постепенно поднимает новый RS, гасит старый
-- maxUnavailable / maxSurge — темп rollout
+- постепенно поднимает новый RS и гасит старый: +1 new Ready → −1 old …
+- maxSurge — сколько pod можно создать сверх replicas (default 25%)
+- maxUnavailable — сколько pod может быть недоступно от replicas (default 25%)
+  * replicas=4, maxSurge=1, maxUnavailable=0 → всегда ≥4 Ready, максимум 5 pod одновременно
+- новые pod считаются готовыми только после readiness probe → без неё трафик пойдёт на непрогретый pod
+- 2 версии работают одновременно → API и схема БД должны быть обратно совместимы
 
 -- Recreate
 - убивает все старые → поднимает новые
-- downtime; нужно когда нельзя 2 версии сразу (schema lock)
+- downtime; нужно когда нельзя 2 версии сразу:
+  * новая версия несовместима со старой схемой БД / форматом данных
+  * RWO volume: новый pod на другой ноде не сможет примонтировать диск, пока старый жив (Multi-Attach error)
+
+-- Rollback и команды
+- kubectl rollout status deploy/app — ждать завершения rollout
+- kubectl rollout history deploy/app — список ревизий
+- kubectl rollout undo deploy/app [--to-revision=3] — откат = снова scale up старого RS
+- kubectl rollout pause / resume — накопить несколько изменений template в один rollout
 
 -- Ключевые поля
-- replicas, selector, template
-- revisionHistoryLimit — сколько старых RS хранить
-- progressDeadlineSeconds — таймаут прогресса → ProgressDeadlineExceeded
-- minReadySeconds — pod Ready N сек до считания available
+- replicas, selector (immutable после создания), template
+- revisionHistoryLimit — сколько старых RS (с 0 реплик) хранить для rollback (default 10)
+- progressDeadlineSeconds — если rollout не продвигается N сек (default 600) → condition
+  Progressing=False, reason ProgressDeadlineExceeded; сам НЕ откатывает — сигнал для CI/алертов
+- minReadySeconds — pod должен быть Ready N сек без падений, чтобы считаться available (default 0)
+  * защищает от pod'ов, которые проходят readiness и падают через 5 сек
 - strategy.rollingUpdate.maxSurge / maxUnavailable
+
+-- Canary / Blue-Green (как сделать)
+- blue-green: 2 Deployment (blue = старая, green = новая), Service selector переключается на green разом
+- canary: маленький Deployment с новой версией под тем же Service (1 из 10 pod = ~10% трафика)
+  или точный % через Ingress/mesh; автоматизация — Argo Rollouts, Flagger
+
+-- PodDisruptionBudget (PDB)
+- minAvailable / maxUnavailable для pod'ов по selector
+- защищает от voluntary disruptions: kubectl drain, обновление нод, Cluster Autoscaler
+  (drain будет ждать, а не уронит все реплики разом)
+- не защищает от падения ноды (involuntary)
 
 -- Плюсы
 - стандарт для stateless
@@ -38,3 +69,5 @@
 - maxUnavailable: 0, maxSurge: 1 для осторожного prod
 - revisionHistoryLimit: 5–10
 - probes обязательны для безопасного RollingUpdate
+- PDB для prod сервисов с replicas ≥ 2
+- при HPA не указывать replicas в манифесте (иначе каждый apply сбросит число реплик)

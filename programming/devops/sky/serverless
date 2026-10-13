@@ -3,7 +3,7 @@
 - типичный AWS: Lambda + API GW + SQS/SNS/EventBridge + DynamoDB
 
 -- Зачем
-- scale to zero / автоскейл; pay-per-use вместо idle VMs
+- scale to zero (нет запросов → 0 инстансов → $0) / автоскейл; pay-per-use вместо idle VMs
 - быстрый time-to-prod для event-driven / API / glue
 
 -- Идеи
@@ -12,7 +12,7 @@
 - Provisioned Concurrency — тёплые инстансы за деньги
 
 -- Cold start
-- runtime + init + deps (+ VPC раньше боль)
+- задержка первого вызова: поднять среду + runtime + init кода и deps (VPC-штраф убран в 2019)
 - хуже: Java/.NET, жирные образы; лучше: Go/Node lean, SnapStart, provisioned
 
 -- Vendor lock-in
@@ -25,6 +25,8 @@
 -- Минусы
 - cold start; timeout/payload/concurrency limits
 - debug distributed сложнее; high steady RPS может быть дороже containers
+  * пример: стабильные 500 rps 24/7 — дешевле пара контейнеров на ECS/EKS, чем миллиарды вызовов Lambda
+- stateless: между вызовами ничего не гарантировано хранить → state в БД/кэше/S3
 
 -- Подводные камни
 - retry storms → неожиданный bill

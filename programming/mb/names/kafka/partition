@@ -1,7 +1,7 @@
 --- Kafka Partition
 - упорядоченный append-only лог внутри topic; единица параллелизма и хранения
-- порядок сообщений гарантирован только внутри одной partition
-- offset монотонен в рамках partition
+- порядок сообщений гарантирован только внутри одной partition (не по всему topic)
+- offset монотонно растёт в рамках partition (0, 1, 2, ...); у каждой partition свой счётчик
 
 -- Зачем
 - scale produce/consume: N partitions → до N active consumers в группе
@@ -9,19 +9,22 @@
 
 -- Leader / followers (replicas)
 -- leader
-- единственная копия, принимающая produce и fetch от consumers (обычно)
-- в идеале leaders размазаны по брокерам
+- реплика, которая принимает produce и (по умолчанию) отдаёт fetch consumer-ам
+- в идеале leaders размазаны по брокерам (иначе один брокер — горячая точка)
 - 1 брокер и 4 partitions → все 4 leaders на нём (нет HA)
 
--- followers (ISR)
-- реплики leader для отказоустойчивости
-- при падении leader → новый из ISR (если RF и min.insync позволяют)
-- не путать «slave» с read-replica для consumers в классическом смысле
+-- followers
+- копии leader-а для отказоустойчивости; сами тянут (fetch) данные с leader-а
+- ISR — те followers (+ leader), что не отстают; только они кандидаты в новые leader-ы
+- при падении leader → новый из ISR
+- followers обычно НЕ обслуживают consumers (это не read-replica как в БД)
+  * исключение — follower fetching (KIP-392), чтение с реплики в своей стойке/AZ
 
--- Размер / retention
-- retention по времени/байтам (delete) или compaction по key
-- «фиксированный» vs рост лога до cleanup; time-based сегменты на диске
-- partitions не уменьшают просто так (данные/порядок/потребители)
+-- Хранение / retention
+- на диске partition = папка с сегментами: .log (данные) + .index (offset→позиция) + .timeindex
+- пишется только в последний (active) сегмент; закрытые сегменты удаляются целиком
+- cleanup: delete — по времени/размеру (retention.ms / retention.bytes); compact — оставить последнее value per key
+- число partitions можно только увеличить, уменьшить нельзя (только пересоздать topic)
 
 -- Настройка / практика
 - partitions ≈ целевой parallelism consumer group (с запасом)

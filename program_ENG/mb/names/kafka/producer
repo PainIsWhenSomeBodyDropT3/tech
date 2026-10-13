@@ -1,6 +1,7 @@
 --- Kafka Producer
 - client that publishes records to topics/partitions
 - async pipeline: serialize → partition → batch → send → ack
+  * send() usually returns immediately; the result comes in a callback/future
 
 -- Why producer settings
 - trade-off: throughput vs latency vs durability
@@ -8,31 +9,36 @@
 
 -- Write path
 1. serialize key/value
-2. partitioner picks partition (key hash / sticky)
+2. partitioner picks partition (hash(key) % N / sticky for key=null)
 3. RecordAccumulator accumulates batch
-4. NetworkThread sends ProduceRequest to partition leader
+4. sender thread sends ProduceRequest to partition leader
 5. waits for ack per acks policy
 
 -- acks (acknowledgements)
 -- acks=0
-- fire-and-forget; max speed; no delivery guarantee
-
+- fire-and-forget: don't wait for broker response; max speed; loss possible
 -- acks=1
-- leader wrote to local log → ok
-- crash leader before replicate → possible loss
-
+- leader wrote to its log → ok
+- leader crashes before replication → new leader lacks this record → loss
 -- acks=all (-1)
-- leader + all ISR acknowledged
-- strongest durability; requires min.insync.replicas
+- ok only when the record is on all current ISR
+- strongest durability; paired with min.insync.replicas (if ISR is smaller — write is rejected)
+  * without min.insync.replicas=2, with ISR={leader} acks=all ≈ acks=1
+- default since Kafka 3.0: acks=all + enable.idempotence=true
 
 -- Reliability
-- enable.idempotence=true — dedup on broker (PID + seq)
-- transactional.id — exactly-once across partitions/topics
-- retries + delivery.timeout.ms — how long to try before fail
+- retries + delivery.timeout.ms (default 2 min) — how long to retry before returning an error
+- retries without idempotence → duplicates (ack was lost, but the write happened)
+- enable.idempotence=true — broker drops retry duplicates (PID + sequence number per partition)
+  * guarantee only within one producer session; after restart a new PID
+  * preserves order with max.in.flight.requests.per.connection ≤ 5
+- transactional.id — transactions: atomic write to several partitions/topics + commit offsets
+  * a stable id survives restart; an old "zombie" instance with the same id is blocked (fencing)
+    p.InitTransactions(); p.BeginTransaction(); p.Produce(...); p.SendOffsetsToTransaction(...); p.CommitTransaction()
 
 -- Setup (prod)
-- acks=all, enable.idempotence=true
+- acks=all, enable.idempotence=true (+ min.insync.replicas=2 on the topic)
 - linger.ms + batch.size under load
 - compression.type=lz4/zstd
-- delivery.timeout.ms aligned with retries
+- delivery.timeout.ms ≥ linger.ms + request.timeout.ms
 - monitor record-error-rate, request-latency, buffer-exhausted

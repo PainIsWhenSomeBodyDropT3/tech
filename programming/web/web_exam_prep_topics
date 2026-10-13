@@ -1,51 +1,105 @@
 --- Темы к экзамену (web)
-- смотри конспекты в web
+- каждый вопрос = то, что реально могут спросить на собеседовании
+- конспект по теме — путь в [скобках] у заголовка блока; если ответ в другом файле — путь указан у вопроса
 
---- HTTP
-- версии 1.0 / 1.1 / 2 / 3 (TCP vs QUIC, мультиплексирование, HOL)
-- методы GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS, TRACE
-- коды 1xx–5xx
-- основные заголовки запроса/ответа
+--- HTTP  [web/http]
+? Чем отличаются HTTP/1.1, HTTP/2 и HTTP/3?
+? Что такое head-of-line blocking и решает ли его HTTP/2?
+? Почему HTTP/3 работает поверх UDP, а не TCP?
+? Требует ли HTTP/2 шифрования?
+? Перечисли HTTP-методы. Какие из них safe, а какие идемпотентные?
+? Чем PUT отличается от PATCH и от POST?
+? В чём разница 401 и 403? 502 и 504? 301 и 302?
+? Какой код вернуть при создании ресурса? При успешном удалении? При rate limit?
+? Как работает условный GET / кэширование по ETag?
 
---- REST
-- ограничения (client-server, cache, uniform interface, layered system, code on demand)
-- RESTful vs REST-like
+--- REST  [web/rest]
+? Что такое REST? Назови его ограничения.
+? Что значит stateless и зачем это нужно?
+? Что такое uniform interface и HATEOAS?
+? Чем RESTful отличается от REST-like? Что такое модель зрелости Ричардсона?
+? Спроектируй URL для «заказы пользователя», «отменить заказ», «список с пагинацией».
+? Как версионировать API и что считается breaking change?
 
---- Идемпотентность методов
+--- Идемпотентность  [web/idempotent]
+? Что такое идемпотентность и чем она отличается от safe?
+? Повторный DELETE возвращает 404, а первый — 204. Значит DELETE не идемпотентен?
+? Как сделать создание платежа безопасным для retry?
+? Почему консьюмеры очереди должны быть идемпотентными?
 
---- JWT
-- header, payload, signature
-- плюсы/минусы, TTL
+--- JWT  [web/JWT]
+? Из чего состоит JWT и как сервер его проверяет?
+? Зашифрован ли payload JWT? Можно ли положить туда пароль?
+? Чем HS256 отличается от RS256 и что выбрать для микросервисов?
+? Как сделать logout / отозвать JWT до истечения?
+? Где хранить токены в браузере?
+? Что такое атаки alg=none и alg confusion?
 
---- Session
-- state на сервере, sticky sessions
+--- Session  [web/session]
+? Как работает аутентификация через сессии?
+? Session vs JWT: плюсы и минусы, когда что?
+? Что такое sticky sessions и чем они плохи?
+? Какие атрибуты cookie нужны для session id и зачем?
 
---- CORS
-- preflight OPTIONS, заголовки Allow-*
-- CSRF: суть, защита (Origin, SameSite)
+--- CORS и CSRF  [web/cors]
+? Что такое Same-Origin Policy и CORS? Что такое origin?
+? Когда браузер делает preflight и как он выглядит?
+? Почему нельзя Access-Control-Allow-Origin: * вместе с credentials?
+? Защищает ли CORS от CSRF? Защищает ли API от curl?
+? Что такое CSRF и как защититься?
 
---- GraphQL
-- query, mutation, subscription
-- SDL: scalar, object, interface, union, enum, input
-- плюсы/минусы, N+1
+--- GraphQL  [web/graphQL]
+? Что такое GraphQL и чем он отличается от REST?
+? Какие типы есть в SDL? Чем interface отличается от union?
+? Что значат ! и [Post!]!?
+? Что такое проблема N+1 в GraphQL и как её решают?
+? Почему кэширование в GraphQL сложнее, чем в REST?
+? Какие риски безопасности у GraphQL?
+? Когда выбрать GraphQL, а когда REST / gRPC?
 
---- CDN
-- pull vs push, кэш, инвалидация, DDoS
+--- gRPC  [web/grpc]
+? Что такое gRPC и почему он быстрее REST+JSON?
+? Какие есть 4 типа RPC в gRPC? Пример для каждого.
+? Что такое deadline в gRPC и почему его надо ставить всегда?
+? Почему gRPC плохо балансируется обычным k8s Service?
+? Почему нельзя менять номера полей в .proto?
+? Можно ли вызвать gRPC из браузера?
 
---- WebSocket
-- Upgrade 101, TCP, фреймы, FIN
+--- CDN  [web/cdn]
+? Что такое CDN и какие задачи он решает?
+? Pull vs push CDN — разница и когда что?
+? Как обновить закэшированный JS/CSS после релиза (инвалидация)?
+? Что такое cache stampede на origin и как его избежать?
+? Как CDN помогает против DDoS и что нельзя на нём кэшировать?
 
---- WebRTC
-- медиа, SRTP, масштабирование
+--- WebSocket  [web/web_sockets]
+? Как устанавливается WebSocket-соединение?
+? Что такое фрейм, opcode, FIN и masking?
+? Как аутентифицировать WebSocket из браузера?
+? Как масштабировать WebSocket-сервер на несколько инстансов?
+? WebSocket vs SSE vs long polling — когда что?
 
---- OAuth 2.0
-- Resource Owner, Client, Authorization Server, Resource Server
-- grant: authorization code, implicit, client credentials
-- access vs refresh token
-- OAuth vs аутентификация; OpenID Connect, id token
+--- WebRTC  [web/web_rtc]
+? Что такое WebRTC и чем он отличается от WebSocket?
+? Зачем нужны signaling, STUN, TURN, ICE?
+? Как шифруется медиа в WebRTC?
+? Как сделать видеоконференцию на 50 человек?
 
---- Доставка обновлений клиенту
-- polling
-- long polling
-- SSE (EventSource, односторонность)
-- chunked streaming
+--- OAuth 2.0 и OpenID Connect  [web/oauth/oauth 2, web/oauth/OAuth 2.md]
+? Какие роли есть в OAuth 2.0?
+? Опиши Authorization Code flow по шагам.
+? Что такое PKCE и от чего он защищает?
+? Почему Implicit grant устарел и чем его заменили?
+? Какой grant использовать для сервис↔сервис без пользователя?
+? Чем access token отличается от refresh token?
+? OAuth — это аутентификация? Что добавляет OpenID Connect?
+? Зачем нужны state, nonce и PKCE — не дублируют ли они друг друга?
+? Чем confidential client отличается от public?
+
+--- Доставка обновлений клиенту  [web/other_communication_types/*]
+? Сравни short polling, long polling, SSE, WebSocket.
+? Как работает long polling и какие у него подводные камни?
+? Как SSE восстанавливается после обрыва?
+? Почему SSE неудобен с JWT?
+? Что такое chunked transfer encoding и есть ли он в HTTP/2?
+? Пользователь запускает долгий отчёт (5 минут). Как сообщить ему о готовности?

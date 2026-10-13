@@ -1,0 +1,113 @@
+--- Concurrency patterns in Go
+- standard ways to organize goroutines + channels without races, deadlocks and leaks
+- the base of all patterns:
+  * the channel is closed by whoever writes to it (the owner); readers learn about the end via range / ok
+  * every goroutine must have a clear way to finish (input closed, done channel or ctx.Done())
+  * a goroutine blocked forever on a channel = a leak (its memory + stack are never freed)
+  * examples below assume Go 1.22+: the loop variable is new on each iteration,
+    so capturing i / c in go func() is safe (before 1.22 you needed c := c or pass it as an argument)
+
+--- context — cancellation and timeouts (the base for other patterns)
+- context.Context is passed as the first argument: func Do(ctx context.Context, ...)
+- ctx.Done() — a channel closed on cancel/timeout; ctx.Err() — the reason (Canceled / DeadlineExceeded)
+- context.WithCancel / WithTimeout / WithDeadline → (ctx, cancel); always call cancel: defer cancel()
+- cancellation flows down the tree: cancelling a parent cancels all children, not vice versa
+- context.WithValue — only for request-scoped data (trace id, user), not for function parameters
+- typical worker loop:
+  for {
+      select {
+      case <-ctx.Done(): return ctx.Err()
+      case v, ok := <-in: if !ok { return nil }; process(v)
+      }
+  }
+
+--- worker pool
+- task: process many jobs but limit the number of concurrently running goroutines (CPU, DB/API limits)
+- N workers read from a shared jobs channel, write to results; results is closed after all workers finish
+  jobs := make(chan Job); results := make(chan Res)
+  var wg sync.WaitGroup
+  for i := 0; i < n; i++ {
+      wg.Add(1)
+      go func() { defer wg.Done(); for j := range jobs { results <- handle(j) } }()
+  }
+  go func() { wg.Wait(); close(results) }()   // close results when all workers have exited
+- the producer writes to jobs and calls close(jobs) → workers leave the range loop
+- pool size: CPU-bound ≈ GOMAXPROCS, I/O-bound — more, limited by the external resource
+
+--- semaphore (limiting parallelism without a pool)
+- a buffered channel as a slot counter: sem := make(chan struct{}, n)
+  sem <- struct{}{}        // take a slot (blocks if n are taken)
+  go func() { defer func() { <-sem }(); work() }()
+- alternatives: golang.org/x/sync/semaphore (weighted), errgroup.SetLimit(n)
+
+--- fan-out / fan-in
+- fan-out: one source → several goroutines read from the same channel (parallelize a heavy stage)
+- fan-in (merge): several channels → one output channel
+  func merge(cs ...<-chan int) <-chan int {
+      out := make(chan int); var wg sync.WaitGroup
+      for _, c := range cs {
+          wg.Add(1)
+          go func() { defer wg.Done(); for v := range c { out <- v } }()
+      }
+      go func() { wg.Wait(); close(out) }()
+      return out
+  }
+- element order after fan-in is NOT preserved; if needed — number the jobs and sort/collect by index
+
+--- pipeline
+- a chain of stages: each stage is a goroutine that reads from an input channel, writes to an output channel and closes it when done
+  gen → square → print:  for v := range square(gen(1, 2, 3)) { fmt.Println(v) }
+- stages run simultaneously (like an assembly line); buffers between stages smooth out different speeds
+- every stage must listen to ctx.Done()/done, otherwise if the consumer quits early the stages hang on send → leak
+
+--- or-done
+- problem: every read loop needs a select with done, the code bloats
+- solution: a wrapper that reads from c while listening to done; outside — a plain range
+  func orDone(done <-chan struct{}, c <-chan int) <-chan int {
+      out := make(chan int)
+      go func() {
+          defer close(out)
+          for { select {
+              case <-done: return
+              case v, ok := <-c: if !ok { return }
+                  select { case out <- v: case <-done: return }
+          } }
+      }()
+      return out
+  }
+  for v := range orDone(done, c) { ... }
+
+--- tee
+- one input channel → two (or N) outputs; EVERY value goes to ALL outputs (like Unix tee)
+- example: the same events go both to processing and to logging/metrics
+- sending to both outputs blocks → the slowest reader slows everyone
+
+--- bridge
+- input — a channel of channels (<-chan <-chan T), output — one flat channel <-chan T
+- reads the inner channels one by one, each until closed → order within and between channels is preserved
+- difference from fan-in: fan-in reads channels concurrently and interleaves, bridge reads them sequentially
+
+--- stopping short / first response wins
+- start several goroutines (e.g. a request to several replicas), take the first result, cancel the rest
+- ctx, cancel := context.WithCancel(ctx); result goes into a buffered channel (cap = number of goroutines,
+  so the losers don't hang on send); after the first answer call cancel()
+
+--- errgroup (golang.org/x/sync/errgroup)
+- WaitGroup + errors + cancellation: g, ctx := errgroup.WithContext(ctx); g.Go(func() error {...}); err := g.Wait()
+- the first error cancels ctx for the others, Wait returns the first error
+- g.SetLimit(n) — limits parallelism (a ready-made worker pool)
+
+--- queue (buffered channel)
+- make(chan T, n) — fixed-size queue: smooths bursts, the sender blocks when it's full (backpressure)
+- non-blocking send via select + default — drop/return an error on overflow
+
+--- healthcheck + recover
+- a panic in any goroutine without recover kills the whole process → put defer recover() in long-living workers
+  (log + metric + restart the worker)
+- healthcheck: a worker periodically sends a heartbeat (channel/atomic timestamp), a supervisor restarts a stuck one
+
+--- how to avoid goroutine leaks (frequent question)
+- every send/recv must have an exit alternative: select with ctx.Done()/done
+- unbuffered result channel + consumer gone → the sender hangs forever; fix with buffer 1 or select with ctx
+- time.After in a loop creates a new timer each iteration → use time.NewTimer/Ticker (since Go 1.23 timers are GC'd, but be explicit)
+- check: runtime.NumGoroutine(), pprof goroutine profile, in tests go.uber.org/goleak

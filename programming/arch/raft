@@ -1,46 +1,65 @@
 --- Raft
 - алгоритм consensus для согласованности реплицированного лога в distributed systems
+- consensus — несколько узлов договариваются об одной последовательности значений, даже если часть узлов падает
 - цель: одна реплицированная state machine; majority (quorum) решает
-- используется в etcd, Consul, quorum queues Rabbit, NATS JetStream и т.п.
+  * все узлы применяют одни и те же команды в одном порядке → получают одинаковое состояние
+- quorum = N/2 + 1 (целочисленно); кластер переживает падение (N-1)/2 узлов: 3 узла → 1, 5 → 2
+- используется в etcd (а значит и k8s), Consul, CockroachDB, TiKV, Kafka KRaft (замена ZooKeeper),
+  quorum queues Rabbit, NATS JetStream и т.п.
+
+-- Term
+- логические «эпохи» времени, номер только растёт; в каждом term не больше одного leader
+- узел, увидевший больший term, обновляет свой term и становится follower
 
 -- Роли
 -- Leader
 - один на term; принимает клиентские записи
 - реплицирует log entries на Followers; commit после majority
+- шлёт heartbeat (пустой AppendEntries) followers, чтобы те знали, что он жив
 
 -- Follower
 - пассивный: принимает AppendEntries / голосует
 - если «не слышит» leader (election timeout) → Candidate
 
 -- Candidate
-- начинает election: RequestVote, term++
+- начинает election: term++, голосует за себя, шлёт RequestVote остальным
 - побеждает с majority голосов → становится Leader
+- получил heartbeat от leader с term ≥ своего → возвращается в Follower
 
 -- Выборы
-- один голос на узел за term; vote только если log «не отстаёт» (up-to-date check)
-- несколько candidates → split vote → новый раунд (randomized timeouts)
+- один голос на узел за term (кто первый попросил); vote только если log кандидата «не отстаёт»
+  (up-to-date check: сравнивают term последней записи, затем её индекс) → leader всегда имеет все committed записи
+- несколько candidates → split vote (никто не набрал majority) → новый раунд
+- randomized election timeouts (напр. 150–300ms) — узлы просыпаются в разное время, split vote маловероятен
 - heartbeat от leader сбрасывает election timer у followers
 
 -- Log replication
-- клиент → leader → append local → replicate → commit index
+- клиент → leader → append local → replicate (AppendEntries) → majority подтвердило → commit index
 - followers применяют committed entries к state machine
-- log matching: расхождения чинятся перезаписью с точки расхождения
+- запись, которая committed, уже никогда не будет потеряна
+- log matching: расхождения чинятся перезаписью лога follower'а с точки расхождения (leader главный)
 
--- Split brain
-- сеть делится: в меньшинстве leader не получит majority → не commit’ит
-- после healing побеждает один leader с более новым term; старые записи без quorum отбрасываются
-- Raft не «магически мержит» conflicting committed data — quorum защищает от dual-write commit
+-- Split brain (и почему Raft его не допускает)
+- split brain — две части кластера считают себя главными и обе принимают записи → данные расходятся
+- сеть делится 5 узлов → 3 + 2:
+  * сторона из 3 (majority) выбирает нового leader с term+1 и продолжает работу
+  * старый leader в меньшинстве (2) не получит majority → не commit'ит, клиенты получают таймауты
+- после healing старый leader видит больший term → становится follower; его uncommitted записи перезаписываются
+- два leader'а могут кратко существовать в разных term, но commit'ить может только тот, у кого majority
+- Raft не «магически мержит» conflicting data — quorum просто не даёт сделать commit двум сторонам
 
 -- Плюсы
-- понятнее Paxos для инженеров; сильная consistency при majority
+- понятнее Paxos для инженеров (специально проектировался понятным); сильная consistency при majority
 - leader упрощает клиентский протокол записи
 
 -- Минусы
 - запись упирается в leader (hotspot); latency RTT к majority
-- при частых partition — availability страдает (CAP: CP bias)
-- неправильный размер кластера (чётный N) → слабый quorum design
+- при частых partition — availability страдает (CAP: CP)
+- чётный N не даёт выгоды: 4 узла переживают падение 1 узла, как и 3, но quorum больше (3 из 4)
+  и при разделении 2/2 никто не наберёт majority
 
 -- Настройка / практика
 - нечётное число voting members (3/5); отделять learners если нужно
-- мониторить term changes, commit lag, leader elections
+  (learner — неголосующий узел, догоняет лог и потом может стать voter; не влияет на quorum)
+- мониторить term changes, commit lag, leader elections (частые выборы = проблемы с сетью/диском)
 - стабильная сеть/диск важнее «ещё одной реплики ради галочки»

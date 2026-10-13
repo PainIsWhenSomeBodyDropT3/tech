@@ -1,25 +1,44 @@
 --- Amazon ElastiCache
-- managed in-memory cache/store: Redis or Memcached
-- analog of "RDS for SQL", but for Redis/Memcached in AWS
-- speeds up reads, session, rate-limit, pub/sub (Redis)
+- managed in-memory cache/store: Redis OSS, Valkey (open-source Redis fork, since 2024) or Memcached
+- analog of "RDS for SQL", but for Redis/Memcached in AWS: AWS does patching, failover, backups
+- speeds up reads, session, rate-limit, pub/sub (Redis/Valkey)
+- lives inside a VPC — reachable only from your network (not from the internet)
+- there is a Serverless option: no node type to choose, pay for data + requests
 
 -- Why
-- reduce load on primary DB (cache-aside / read-through)
+- reduce load on the primary DB and latency (RAM: sub-ms vs ms-to-tens-of-ms for a DB)
 - low latency for hot keys
 - Redis: data structures, locks, streams; Memcached: simple KV
 
+-- Caching strategies (common question)
+- cache-aside (lazy loading): app reads the cache → miss → reads DB → puts into cache with TTL
+  * + only actually-read data is cached; − first request is slow, stale data possible
+- write-through: app writes to the DB and immediately to the cache
+  * + cache is fresh; − caches data that may never be read
+- always set a TTL: bounds staleness and memory growth
+- eviction under memory pressure (Redis maxmemory-policy, usually allkeys-lru / volatile-lru)
+- cache stampede: a popular key expires → thousands of requests hit the DB at once → lock/single-flight, TTL jitter
+
 -- Redis vs Memcached (in ElastiCache)
--- Redis
-- persistence (AOF/RDB options), replication, cluster mode
+-- Redis / Valkey
+- replication (primary + up to 5 replicas), Multi-AZ auto-failover, snapshots (backups)
+- cluster mode enabled: data sharded over 16384 hash slots across shards → horizontal write scaling
+- cluster mode disabled: 1 shard (primary + replicas) → scale reads and vertically only
 - rich data types, pub/sub, Lua, transactions
 - more often the default choice
 
 -- Memcached
-- simple distributed cache, multithreaded
-- no Redis rich features; simpler to shard objects horizontally
+- simple distributed cache, multithreaded (uses many cores of one node better)
+- no persistence, replication, backups: a node dies — its data is lost
+- client-side sharding; plain KV without data structures
 
 -- Managed capabilities
-- patching, monitoring (CloudWatch), backups (Redis snapshots)
+- patching, monitoring (CloudWatch: CPU, Evictions, CacheHitRate, CurrConnections), backups (snapshots)
 - vertical scale (node type) + horizontal (shards / replicas)
 - Multi-AZ / failover for Redis replication groups
 - encryption in-transit / at-rest, AUTH / IAM (depends on engine version)
+
+-- Pitfalls
+- cache ≠ source of truth: anything in it can disappear → the app must be able to read from the DB
+- invalidate on DB writes (delete the key after UPDATE), otherwise stale data
+- a hot key / big key is bound to one node even in cluster mode

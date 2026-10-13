@@ -1,32 +1,47 @@
 --- Replication tools (PostgreSQL)
-- built-in replication on WAL + HA/multi-master ecosystem
+- built-in replication based on WAL + HA/multi-master ecosystem (WAL modes in detail — see WAL)
 - goal: high availability, read scale, geo, zero-downtime upgrades
 - tool choice = RPO/RTO + topology (primary-standby vs multi-primary)
+  * RPO (Recovery Point Objective) — how much data you may lose (async → seconds, sync → 0)
+  * RTO (Recovery Time Objective) — how fast the service must recover (manual failover → minutes/hours, Patroni → ~tens of seconds)
 
--- Why tooling over "just WAL"
-- auto failover, fencing, VIP/DNS
-- lag monitoring, split-brain protection
-- convenient standby bootstrap
+-- Why tooling on top of "just WAL"
+- PG itself does NOT do automatic failover: when primary dies the replica stays a replica
+- auto failover (pick the best replica and promote it)
+- fencing — reliably "switch off" the old primary so it doesn't accept writes (split-brain protection:
+  two primaries writing at the same time → data diverges)
+- VIP/DNS/proxy — clients automatically go to the new primary
+- lag monitoring, convenient standby bootstrap
 
 -- Built-in (PG core)
 -- Streaming replication
-- physical: WAL bytes → hot standby (usually read-only)
-- sync / async; replication slots
+- physical: WAL bytes → hot standby (read-only)
+- sync / async; replication slots (primary keeps WAL for a lagging replica)
+- cascading: a replica can forward WAL to other replicas
 
 -- File-based / archive
-- restore_command, WAL archive → PITR and delayed standby
+- archive_command / restore_command, WAL archive → PITR and delayed standby
+  (recovery_min_apply_delay — the replica "lags" by N hours: saves you from an accidental DROP TABLE)
 
 -- Logical replication
 - publication / subscription at table level
-- major version upgrades, selective replicate
-- limits: DDL, sequences, large objects — know the docs
+- major version upgrades, selective replication, consolidating several DBs into one
+- limits: DDL, sequences, large objects are not replicated — know the docs
 
 -- Patroni
-- HA-controller primary/replicas (usually with etcd/consul/zk)
-- auto failover, DCS lock = source of truth
-- de-facto standard for Postgres HA in k8s/VMs
+- HA daemon next to every PG node; keeps cluster state in a DCS (etcd / Consul / ZooKeeper / k8s API)
+- the leader holds a lock (a key with TTL) in the DCS; leader gone → lock expires → replicas elect a new one and promote it
+- DCS lock = source of truth: a node without the lock can't be primary (split-brain protection)
+- usually paired with HAProxy/pgBouncer (routing to primary via Patroni's REST API)
+- de-facto standard for Postgres HA in k8s/VMs (operators: Zalando postgres-operator; CloudNativePG has its own mechanism)
+- alternatives: repmgr, pg_auto_failover
 
--- BDR / Postgres Distributed (ex-BDR)
-- multi-primary / active-active ideas
-- conflicts, ops complexity — not "turn on and forget"
+-- Backup tools (next to replication)
+- pgBackRest, Barman, WAL-G — base backup + WAL archive → PITR
+- a replica ≠ a backup: DROP TABLE is replicated instantly
+
+-- BDR / Postgres Distributed (EDB PGD, ex-BDR)
+- multi-primary / active-active built on logical replication, a commercial EDB product
+- write conflicts (same row changed on two nodes) are resolved by rules (last-update-wins etc.)
+- ops complexity — not "turn on and forget"
 - for specific geo write cases

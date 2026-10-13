@@ -8,15 +8,17 @@
 - tunability под read-heavy workload
 
 -- Row Cache
-- хранит целиком deserialized partition/row (или часть — зависит от версии/настроек)
+- хранит в RAM (off-heap) сами строки партиции: целиком или первые N строк (rows_per_partition)
+- по умолчанию выключен, включается на уровне таблицы
 - hit → ответ без чтения SSTable data
-- дорого по памяти, риск stale при частых updates (invalidate/refresh)
+- дорого по памяти; любая запись в партицию инвалидирует её в кэше → при частых updates кэш постоянно сбрасывается и бесполезен
 - полезен для маленьких hot partitions, редко меняющихся
 
 -- Key Cache
 - кэширует location: partition key → offset в SSTable (index position)
 - hit → skip Index.db seek, всё равно читаем Data (но быстрее)
-- компактный, часто включают по умолчанию / широкий hit rate
+- компактный, включён по умолчанию, высокий hit rate
+- в Cassandra 5 с новым форматом SSTable (BTI, trie-индекс) key cache не нужен и не используется
 - безопаснее для update-heavy чем полный row cache
 
 -- Chunk Cache / OS page cache (контекст)
@@ -48,6 +50,6 @@
 - путать с Memtable (свежие writes) и OS cache
 
 -- Настройка
-- key_cache_size_in_mb / save period
+- key_cache_size_in_mb (в 4.1+ key_cache_size) / save period (кэш сохраняется на диск → быстрее прогрев после рестарта)
 - row_cache только точечно на таблицах с доказанным hot set
 - метрики: hit rate, capacity, eviction; смотреть вместе с SSTable reads

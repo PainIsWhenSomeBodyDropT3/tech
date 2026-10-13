@@ -1,34 +1,51 @@
 --- CORS (Cross-Origin Resource Sharing)
 - browser mechanism: when a page from Origin A may read a response from Origin B
-- this is not a server firewall and not full CSRF protection; it is Same-Origin Policy + explicit allowances
+- origin = scheme + host + port: https://app.com and https://api.app.com are different origins; http vs https too
+- this is not a server firewall and not full CSRF protection; it relaxes the Same-Origin Policy via explicit server permissions
 
 -- Why
-- SOP by default forbids JS from reading a foreign origin
+- SOP (Same-Origin Policy) by default forbids JS from reading responses of a foreign origin
 - a legitimate front app.com → api.other.com needs CORS headers from the API
-- without CORS a "simple" cross-origin for credentialed XHR/fetch is blocked in the browser
+- without CORS headers the browser still SENDS a "simple" request (the server executes it),
+  but does not give the response to JS; a "non-simple" request is not sent at all — the failed preflight stops it
+
+-- Simple request — no preflight
+- method GET / HEAD / POST
+- only "safe" headers (Accept, Content-Language, ...)
+- Content-Type only: text/plain, application/x-www-form-urlencoded, multipart/form-data
+- i.e. what a plain HTML form could already send
 
 -- Key headers
 - Request: Origin
 - Response: Access-Control-Allow-Origin (specific origin or * without credentials)
 - Allow-Methods, Allow-Headers — what is allowed in the real request
-- Allow-Credentials: true — cookies/Authorization; then ACAO cannot be *
-- Expose-Headers — which response headers are visible to JS
+- Allow-Credentials: true — cookies/Authorization (frontend: fetch with credentials: "include");
+  then ACAO cannot be * — only a specific origin
+- Expose-Headers — which response headers are visible to JS (only basic ones by default)
+- Max-Age — how many seconds the browser caches the preflight result
+- Vary: Origin — if ACAO is set dynamically, so a CDN/cache does not serve a response with someone else's origin
 
 -- Preflight
-- OPTIONS before a "non-simple" request (custom headers, JSON Content-Type, etc.)
-- server replies with what is allowed; then GET/POST goes
-- plus: safer configuration; minus: +RTT
+- OPTIONS before a "non-simple" request (PUT/DELETE, custom headers, Content-Type: application/json, etc.)
+- the request carries Access-Control-Request-Method / -Headers
+- server replies with what is allowed; if ok — the browser sends the real request
+- purpose: old servers never expected cross-origin PUT/JSON from a browser → ask permission first
+- minus: +RTT (mitigated by Max-Age)
 
 -- CORS ≠ CSRF
 - CORS limits reading the response by foreign JS; the browser can still send a cookie on a simple request
 - CSRF — force the user's browser to hit your site with an action
 
--- CSRF (brief)
-- victim is logged in; evil page initiates a request to your site with cookies
-- defense: SameSite cookies, CSRF token, Origin/Referer check on state-changing, do not rely on CORS alone
+-- CSRF (Cross-Site Request Forgery, brief)
+- victim is logged in to bank.com; an evil page contains a form/request POST bank.com/transfer
+  → the browser attaches bank.com cookies itself → transfer done
+- the attacker does not need the response, only the side effect → CORS does not help here
+- defense: SameSite cookies, CSRF token (random token in a form/header that a foreign page does not have),
+  Origin/Referer check on state-changing requests, never change state via GET
+- a token in the Authorization header (not a cookie) is not CSRF-prone — the browser does not attach it itself
 
 -- Pitfalls
-- reflect any Origin dynamically without whitelist — a hole
+- reflect any Origin dynamically without whitelist (+ Allow-Credentials) — a hole: any site reads user data
 - treat CORS as API protection from curl/postman — no, browser only
 - Access-Control-Allow-Origin: * on a private API
 - forgotten OPTIONS on the API gateway → "CORS error" while POST is alive

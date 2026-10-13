@@ -1,32 +1,55 @@
 --- Delivery semantics
-- контракт «сколько раз и с какими рисками» сообщение может быть доставлено
+- контракт «сколько раз и с какими рисками» сообщение может быть доставлено/обработано
 - end-to-end семантика = broker + producer + consumer + side-effects вместе
-- маркетинг «exactly-once» часто = «once в узком scope»
+  * брокер может гарантировать exactly-once внутри себя, но если consumer пишет в БД/шлёт HTTP — это уже вне брокера
+- маркетинг «exactly-once» часто = «once в узком scope» (например только внутри Kafka)
 
 -- at most once
-- ≤1 попытка; сообщение может быть потеряно
+- ≤1 попытка; сообщение может быть потеряно, но дублей нет
+- как получается: producer не ретраит; consumer сначала коммитит/ack-ает, потом обрабатывает
 - простота, низкая latency, минимум координации
-- нет жёсткой гарантии доставки
 - ок для логов/метрик/телеметрии, где дырки терпимы
+- примеры: core NATS, Kafka acks=0, RabbitMQ auto-ack
 
 -- at least once
-- при сбоях будут ретраи → дубликаты возможны, потери нет (если ретраи чинят)
+- при сбоях будут ретраи → дубликаты возможны, потерь нет
+- как получается: producer ретраит до ack брокера; consumer ack-ает/коммитит ТОЛЬКО после обработки
+  * упал после обработки, но до commit → сообщение придёт ещё раз → дубль
 - нужна идемпотентность / дедуп на consumer (id в store, upsert, unique key)
 - самый частый практичный выбор для бизнес-событий и очередей задач
 
+-- Идемпотентность (ключевое понятие)
+- идемпотентная операция: повтор даёт тот же результат, что и одно выполнение
+  * SET balance=100 — идемпотентно; balance=balance+10 — нет
+- idempotent consumer: храним обработанные message_id (dedup table / unique constraint)
+    INSERT INTO processed(msg_id) VALUES ($1) ON CONFLICT DO NOTHING;
+    -- 0 rows affected → уже обрабатывали, пропускаем
+  * insert в processed + бизнес-изменение — в одной транзакции БД
+- idempotent producer: брокер сам отбрасывает дубли ретраев (Kafka PID+seq, NATS Nats-Msg-Id)
+
 -- exactly once
 - эффект обработки ровно один раз: без потерь и без двойных side-effects
+- на практике = at-least-once доставка + дедуп (idempotency), а не «магическая единственная доставка»
 - обычно: idempotent producer + transactional outbox / broker tx + idempotent consumer
-- в Kafka: idempotent producer, transactional.id, read_committed, EOS API
-- дорого по latency/complexity; синхронизация ack/state тяжёлая
+- в Kafka (EOS): idempotent producer + transactions (transactional.id) + consumer isolation.level=read_committed
+  * работает для цепочки read → process → write ВНУТРИ Kafka (offset коммитится в той же транзакции)
+  * запись во внешнюю БД Kafka-транзакция не покрывает → нужен дедуп/outbox
+- дорого по latency/complexity
 - критично для денег/биллинга — и всё равно проверяй границы транзакции
+
+-- Transactional outbox (частый вопрос)
+- проблема dual write: «записать в БД» и «отправить в брокер» — две системы, одна может упасть между ними
+- решение: в той же транзакции БД пишем бизнес-данные + строку в таблицу outbox
+- отдельный relay (poller или CDC, напр. Debezium) читает outbox и публикует в брокер → at-least-once
+- на стороне получателя — inbox/dedup таблица (idempotent consumer)
 
 -- Как «собирается» на практике
 - producer retries без idempotency → дубли в брокере
 - consumer commit до side-effect → потеря эффекта; после без dedup → дубли эффекта
-- DLQ/retry без ключа идемпотентности → яд размножается
+- DLQ (dead letter queue — очередь «битых» сообщений) / retry без ключа идемпотентности → яд размножается
+- poison message — сообщение, которое всегда падает при обработке; без лимита ретраев блокирует очередь
 
--- Плюсы выбора «правильной» семантики
+-- Выбор семантики
 - at-most: скорость и простота
 - at-least + idempotency: реалистичный надёжный default
 - exactly: сильные инварианты там, где цена ошибки высока

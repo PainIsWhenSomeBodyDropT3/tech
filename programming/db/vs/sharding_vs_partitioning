@@ -9,18 +9,25 @@
 -- Partitioning (секционирование)
 - логическое/физическое деление таблицы внутри одной БД/кластера
 - обычно один query planner видит всю таблицу
-- ключ: RANGE (даты), LIST, HASH, COMPOSITE
-- цель: prune partitions, vacuum/архив по кускам, ILM
+- ключ: RANGE (даты), LIST (по списку значений: country IN ('RU','BY')), HASH, COMPOSITE
+- пример (PG):
+  CREATE TABLE orders (...) PARTITION BY RANGE (created_at);
+  CREATE TABLE orders_2024_01 PARTITION OF orders FOR VALUES FROM ('2024-01-01') TO ('2024-02-01');
+- цель:
+  * partition pruning — планировщик читает только партиции, подходящие под WHERE (за январь → одна партиция)
+  * vacuum/индексы/архив по кускам; удалить старый месяц = DROP партиции вместо огромного DELETE
+  * ILM (data lifecycle: свежие данные на быстрых дисках, старые — в архив/удалить)
+- это горизонтальное партиционирование (по строкам); вертикальное — вынос редких/тяжёлых колонок в отдельную таблицу
 
 -- Sharding (шардирование)
 - горизонтальное деление по нескольким независимым узлам/БД
 - каждый шард — отдельный store (+ часто отдельный connection)
-- маршрутизация: app, proxy (ProxySQL, Vitess), coordinator (Citus)
+- маршрутизация (кто решает, на какой шард идти): app, proxy (ProxySQL, Vitess), coordinator (Citus)
 - цель: scale write/storage beyond one machine
 
 -- Ключевое отличие
 -- Partitioning
-- одна машина/один instance (или shared-nothing внутри одного продукта)
+- одна машина/один instance
 - SQL остаётся «одной таблицей» для клиента
 
 -- Sharding
@@ -51,13 +58,13 @@
 
 -- Плюсы sharding
 - linear(ish) scale write/storage
-- blast radius меньше при падении узла
+- blast radius меньше: падение узла задевает только часть пользователей
 
 -- Минусы sharding
 - cross-shard queries, rebalancing, hot keys
 - operational hell без зрелого tooling
 
 -- Подводные камни
-- hash shard без hotspot analysis (celebrity key)
+- hash shard без hotspot analysis (celebrity key — один очень популярный ключ перегружает свой шард)
 - партиции «на каждый день навсегда» без retention
-- считать FDW+partitions полноценным managed sharding
+- считать FDW+partitions полноценным managed sharding (FDW — foreign data wrapper: таблица PG, данные которой лежат на другом сервере)

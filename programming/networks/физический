@@ -10,8 +10,9 @@
 
 -- Что решает L1
 - voltage/light levels, modulation, clocking
+- кодирование битов в сигнал (напр. Manchester, NRZ) + синхронизация часов отправителя и получателя
 - connectors, cable categories (Cat5e/Cat6…)
-- raw bit rate, duplex (half/full)
+- raw bit rate, duplex (half — по очереди, full — одновременно в обе стороны)
 
 -- Примеры технологий / «протоколов» L1-ish
 - Ethernet PHY (электрический/оптический слой)
@@ -21,8 +22,16 @@
 - SONET/SDH (оптические carrier networks)
 - USB / PCIe PHY (локальные шины — аналогия)
 
+-- Устройства L1
+- repeater — усиливает сигнал на длинной линии
+- hub — повторяет сигнал во все порты (все в одном домене коллизий); вытеснен switch'ами
+
+-- Bandwidth vs latency
+- bandwidth — сколько бит в секунду пропускает канал
+- latency — сколько идёт сигнал (ограничена скоростью света: ~5 μs на 1 км оптики)
+- широкий канал не уменьшает RTT до сервера на другом континенте
+
 -- Граница с канальным (L2)
 - L1: биты по проводу/эфиру
 - L2: frames, MAC addresses, CRC (Ethernet frame)
 - «Ethernet» часто говорят про L1+L2 вместе
-

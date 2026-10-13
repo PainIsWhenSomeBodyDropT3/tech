@@ -3,23 +3,39 @@
 - defer — delayed call; panic — emergency unwind; recover — catch panic in the same goroutine
 
 -- defer
-- registers a call, runs on function exit (return / panic) in LIFO
-- arguments evaluated immediately at defer moment (careful with loop variables)
+- registers a call, runs on function exit (return / panic) in LIFO (last defer runs first)
+- arguments are evaluated immediately at defer time, while a closure sees the variable at execution time:
+  x := 1
+  defer fmt.Println(x)              // prints 1
+  defer func() { fmt.Println(x) }() // prints 2
+  x = 2
 - defer f().Close() — f() called now, Close — on exit
+- defer runs after return values are set, so it can change named results:
+  func f() (n int) { defer func() { n++ }(); return 1 }   // returns 2
+  * used for: defer func() { if err != nil { tx.Rollback() } }() / wrapping err
+- defer in a loop fires at the end of the FUNCTION, not the iteration → files/locks pile up; move the loop body into a function
+- os.Exit and log.Fatal do NOT run defers
+- cost: since Go 1.14 open-coded defers — almost free in common cases
 - typically: unlock, Close, rollback, timing metrics
 
 -- panic
-- stops normal flow, runs up the stack through defers
-- can call panic(v) yourself; runtime also (nil deref, out of range)
-- for expected errors — error, not panic
-- panic in goroutine ≠ auto-recover in main: without recover on that G — process dies (if it reaches)
+- stops normal flow, runs the current function's defers and goes up the call stack running their defers
+- can call panic(v) yourself; runtime also (nil deref, index out of range, nil map write, division by 0)
+- for expected errors — error, not panic; panic — for bugs/impossible states (and Must* during init)
+- a panic in a goroutine without recover IN THAT SAME goroutine kills the whole process
+  * recover in main or in the parent goroutine does NOT catch another goroutine's panic
+  * so every long-living/background goroutine needs its own defer recover()
+- NOT catchable by recover (fatal error): concurrent map writes, deadlock, out of memory, stack overflow
 
 -- recover
-- only inside deferred function of the same goroutine: if r := recover(); r != nil { … }
-- returns panic argument or nil
-- after recover the function can continue (usually return err)
+- works only when called DIRECTLY in a deferred function of the same goroutine:
+  defer func() { if r := recover(); r != nil { … } }()
+  * recover outside defer or in a nested function called from the defer returns nil
+- returns panic argument or nil (if there was no panic)
+- after recover the panic stops, the function with the defer returns normally with its named results
+  (that's how to turn a panic into an error: defer func() { if r := recover(); r != nil { err = fmt.Errorf("panic: %v", r) } }())
 
 -- Combo
-- defer + recover at the boundary: HTTP handler, worker job, middleware
-- don't swallow panic silently without log/metrics
+- defer + recover at the boundary: HTTP handler, worker job, middleware (net/http itself recovers panics in handlers)
+- don't swallow panic silently without log/metrics (stack trace: debug.Stack())
 - re-panic if not your responsibility level

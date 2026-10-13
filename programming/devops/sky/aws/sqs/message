@@ -3,12 +3,12 @@
 - формат body свободный (JSON/bytes/string) — схемы валидации нет
 
 -- Body
-- основное содержимое до 256 KB (вместе с attributes в лимит запроса)
+- основное содержимое до 1 MiB (до авг 2025 — 256 KB), attributes считаются в тот же лимит
 - любой формат: JSON, protobuf, plain text
 - для больших данных: S3 object + ссылка/ключ в body (claim check)
 
 -- Message attributes
-- key-value metadata (String / Number / Binary)
+- key-value metadata (String / Number / Binary), до 10 штук на сообщение
 - удобно для фильтрации, routing без парсинга body
 - не путать с message system attributes (ApproximateReceiveCount и т.д.)
 
@@ -31,5 +31,5 @@
 
 -- Минусы
 - нет валидации → breaking changes ломают consumers молча
-- 256 KB — жесткий потолок без S3 pattern
+- лимит размера (1 MiB) — жёсткий потолок без S3 pattern
 - бинарные/сжатые body усложняют отладку в консоли

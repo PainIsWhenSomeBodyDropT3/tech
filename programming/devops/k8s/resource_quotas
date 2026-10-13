@@ -1,21 +1,35 @@
 --- ResourceQuota
 - hard limits на суммарное потребление ресурсов в namespace
-- admission control: create/update отклоняется если превысит quota
+- admission control: create/update отклоняется (403 exceeded quota), если сумма превысит quota
+- считает именно requests/limits из манифестов, а не реальное потребление
 
 -- Зачем
-- multi-tenant: dev/qa/prod не съедят весь кластер
-- принудительно требовать requests/limits (через scope)
+- multi-tenant: dev/qa/prod или команды не съедят весь кластер
+- принудительно требовать requests/limits: если quota задана на requests.cpu,
+  pod без requests.cpu будет отклонён (или получит default из LimitRange)
 
 -- Что квотируется
-- cpu / memory: requests и/или limits
-- pods, services, configmaps, secrets, pvc, loadbalancers…
+- compute: requests.cpu, requests.memory, limits.cpu, limits.memory
+- количество объектов: pods, services, configmaps, secrets, persistentvolumeclaims,
+  services.loadbalancers, count/deployments.apps …
+- storage: requests.storage, <storageclass>.storageclass.storage.k8s.io/requests.storage
 - ephemeral-storage
-- hugepages, GPU (extended resources) — если настроено
+- hugepages, GPU (extended resources: requests.nvidia.com/gpu)
 
--- Scopes
-- BestEffort / NotBestEffort / Terminating / PriorityClass
-- ScopeSelector — квота только на определённый PriorityClass
-- Quota с scope «требуй requests» — иначе object без requests не создаётся
+-- Пример
+  kind: ResourceQuota
+  spec:
+    hard:
+      requests.cpu: "10"
+      requests.memory: 20Gi
+      limits.memory: 40Gi
+      pods: "50"
+      services.loadbalancers: "2"
+
+-- Scopes (квота считает только подходящие pod'ы)
+- BestEffort / NotBestEffort — по QoS классу
+- Terminating / NotTerminating — есть ли activeDeadlineSeconds (Job'ы vs сервисы)
+- PriorityClass через scopeSelector — например, ограничить число high-priority pod'ов
 
 -- ResourceQuota vs LimitRange
 - Quota = сумма по namespace
@@ -23,7 +37,7 @@
 - обычно ставят оба
 
 -- Подводные камни
-- квота на limits при том что люди ставят только requests — путаница
-- count/services.loadbalancers — легко упереться в cloud $$ 
-- изменение quota не выселяет уже созданные объекты сверх нового soft sense — только блокирует новые
-
+- квота на limits.*, а люди ставят только requests → все pod'ы без limits отклоняются
+- services.loadbalancers — каждый LB стоит денег в облаке, стоит ограничить
+- уменьшение quota не удаляет уже созданные объекты сверх лимита — только блокирует новые
+- kubectl describe quota — видно used / hard

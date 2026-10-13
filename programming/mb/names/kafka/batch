@@ -4,24 +4,36 @@
 
 -- Зачем batch
 - один ProduceRequest на N records вместо N запросов
-- compression эффективна только на нескольких messages
+- compression эффективна только на нескольких messages (повторяющиеся поля сжимаются)
 - снижает CPU/network overhead на high-load
 
 -- Как формируется
-- producer копит records в RecordAccumulator по partition
-- flush когда: batch.size достигнут ИЛИ linger.ms истёк ИЛИ buffer полный / flush()
-- на брокере batch пишется в partition log как последовательность records
+- producer копит records в RecordAccumulator — отдельный batch на каждую partition
+- batch отправляется когда: batch.size заполнен ИЛИ linger.ms истёк ИЛИ вызван flush()
+- buffer.memory (default 32MB) — общий буфер; переполнен → send() блокируется до max.block.ms, потом ошибка
+- на брокере batch пишется в partition log как есть (record batch), без распаковки
+- consumer тоже получает данные batch-ами (fetch.min.bytes, fetch.max.wait.ms, max.poll.records)
 
 -- Ключевые параметры
 -- batch.size
 - max bytes на batch per partition (default 16KB)
 - слишком маленький → почти нет batching
-- слишком большой → latency + memory pressure
+- слишком большой → больше памяти; latency не растёт сама по себе, если linger.ms маленький
 
 -- linger.ms
-- сколько ждать накопления batch (default 0 = send ASAP)
-- >0 — trade latency for throughput
+- сколько ждать накопления batch
+- default 0 (send ASAP) до Kafka 4.0; с 4.0 default = 5ms
+- >0 — немного latency в обмен на throughput (например 5–20ms)
 
 -- compression.type
-- none | gzip | snappy | lz4 | zstd
-- compression на уровне batch, не message
+- none | gzip | snappy | lz4 | zstd (lz4/zstd — частый выбор)
+- сжимается весь batch, а не отдельное сообщение
+- брокер хранит сжатым (topic compression.type=producer); распаковывает consumer
+
+-- Ошибки: batch падает целиком
+- ack/ошибка приходит на весь batch → callback каждого record в нём получает ту же ошибку
+  * напр. timeout (delivery.timeout.ms), NotEnoughReplicas, RecordTooLarge
+- retry отправляет batch целиком заново
+- без идемпотентности + max.in.flight.requests.per.connection > 1 ретрай может нарушить порядок
+  * batch1 упал, batch2 записался, ретрай batch1 → порядок 2,1
+- с enable.idempotence=true (default с 3.0) порядок сохраняется при in.flight ≤ 5

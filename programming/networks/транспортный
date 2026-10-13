@@ -1,32 +1,54 @@
 --- Транспортный уровень (OSI L4 / TCP-IP Transport)
 - мост между приложением (сокеты) и сетевым уровнем (IP)
 - даёт процессам порты, мультиплексирование и (опционально) надёжность
-- end-to-end: логика между хостами, не hop-by-hop как L3 routing
+- end-to-end: логика только на хостах, не hop-by-hop как L3 routing
 
 -- Зачем
 - много приложений на одном IP → порты
-- скрыть фрагментацию/маршрутизацию IP за простым API send/recv
+- скрыть потери/переупорядочивание IP за простым API send/recv
 - выбрать tradeoff: скорость (UDP) vs надёжность (TCP)
+
+-- Порты и сокеты
+- порт — 16-битное число (0–65535): какому процессу на хосте отдать данные
+- well-known 0–1023: 22 SSH, 53 DNS, 80 HTTP, 443 HTTPS; прочие известные: 5432 Postgres, 6379 Redis
+- ephemeral (Linux 32768–60999) — временный порт, который ОС выдаёт клиенту на исходящее соединение
+- сокет = IP + port (+ протокол); TCP-соединение = пара сокетов (4-tuple)
 
 -- Задачи уровня
 - мультиплексирование (src/dst port)
 - (TCP) установка/разрыв соединения, упорядочивание, ретрансмиты
 - (TCP) flow control (window), congestion control
-- обнаружение ошибок (checksum; у UDP опционально в IPv4 исторически)
-- не «сжатие пакетов» как главная роль — это скорее app/encoding; L4 фокус: сегменты/датаграммы
+- обнаружение ошибок (checksum; у UDP в IPv4 опционален, в IPv6 обязателен)
+- сжатие — не задача L4 (это app/encoding); L4 работает с сегментами/датаграммами
 
 -- UDP
 - connectionless, datagram
 - нет гарантий доставки/порядка/дубликатов
-- минимальный header: src port, dst port, length, checksum
+- минимальный header 8 байт: src port, dst port, length, checksum
 - плюс: низкая latency, простая семантика, хорош для DNS/QUIC/realtime/media
 - минус: всё сам (reliability, congestion) на app
 
 -- TCP
 - connection-oriented, byte stream
 - handshake, seq/ack, ретрансмит, упорядочивание
-- flow control (window), congestion control (Cubic/BBR…)
-- header: ports, seq, ack, data offset, flags, window, checksum, urgent, options
+- header 20–60 байт: ports, seq, ack, data offset, flags (SYN, ACK, FIN, RST, PSH, URG), window, checksum, urgent pointer, options
+- ретрансмит: по таймауту (RTO) или быстрее — после 3 duplicate ACK (fast retransmit)
 - плюс: «просто работает» для большинства приложений
-- минус: head-of-line, handshake RTT, сложнее realtime
+- минус: head-of-line blocking, handshake RTT, сложнее realtime
 
+-- Flow control vs congestion control (часто путают)
+- flow control: получатель в поле window сообщает, сколько байт ещё готов принять → не завалить медленного получателя
+- congestion control: отправитель сам ограничивает скорость (congestion window), чтобы не перегрузить сеть
+  * slow start: окно растёт экспоненциально до первой потери/порога, потом линейно
+  * потеря пакета = сигнал перегрузки → окно уменьшается (Cubic — по потерям; BBR — по оценке bandwidth и RTT)
+- реальная скорость отправки = min(window получателя, congestion window)
+
+-- Nagle и мелкие сообщения
+- алгоритм Nagle копит мелкие записи в один сегмент; вместе с delayed ACK даёт задержки ~десятки ms в request/response
+- TCP_NODELAY отключает Nagle (в Go для TCP-соединений включён по умолчанию)
+
+-- QUIC (кратко)
+- транспорт поверх UDP (основа HTTP/3), реализован в user space
+- TLS 1.3 встроен: установка соединения + шифрование за 1 RTT (0-RTT при повторном подключении)
+- независимые стримы → потеря пакета не блокирует другие стримы (нет TCP head-of-line)
+- connection ID вместо 4-tuple → соединение переживает смену IP (Wi-Fi → 4G)

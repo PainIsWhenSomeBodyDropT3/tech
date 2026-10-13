@@ -25,6 +25,9 @@
 -- Идемпотентность
 - обязательна (at-least-once)
 - ключ: бизнес-id / MessageId + unique в DB
+- пример: INSERT INTO processed(msg_id) ... ON CONFLICT DO NOTHING в той же транзакции, что и бизнес-запись;
+  конфликт → сообщение уже обработано → просто delete
+- FIFO: пока сообщение группы in-flight, следующие сообщения этой группы не выдаются (порядок per group)
 
 -- Подводные камни
 - delete до успеха → silent loss

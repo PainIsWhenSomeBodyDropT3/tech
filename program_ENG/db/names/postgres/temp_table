@@ -1,12 +1,15 @@
 --- TEMP TABLE (PostgreSQL)
-- temporary table: visible only in its session (optionally — in transaction)
-- other sessions don't see it; doesn't go into ordinary app pg_dump logic
+- temporary table: visible only in its own session (connection); dropped at end of session or transaction (ON COMMIT DROP)
+- other sessions don't see it (each may have its own temp table with the same name); not included in pg_dump
 - intermediate storage for complex calculations
+  CREATE TEMP TABLE tmp_ids AS SELECT id FROM orders WHERE status = 'new';
+  CREATE INDEX ON tmp_ids (id);
+  ANALYZE tmp_ids;
 
 -- Why
-- split heavy pipeline into stages without polluting schema
-- materialize intermediate result with indexes
-- isolate working session/batch job data
+- split a heavy pipeline into stages without polluting the schema
+- materialize an intermediate result with indexes and statistics (unlike a CTE)
+- isolate working data of a session/batch job
 
 -- Lifecycle
 -- ON COMMIT PRESERVE ROWS (default)
@@ -19,13 +22,19 @@
 - table destroyed at end of transaction
 
 -- Properties
+- not WAL-logged → faster writes, but not replicated and doesn't survive a crash (not needed anyway)
+- data lives in session-local buffers (temp_buffers, default 8MB), not in shared_buffers; doesn't fit → disk
 - can CREATE INDEX on temp
-- written to temp_tablespaces / often benefit from RAM (temp_buffers)
-- names can shadow ordinary tables in same session search_path
+- autovacuum does NOT see temp tables → no automatic ANALYZE → run ANALYZE manually after loading
+- live in the pg_temp_N schema, which comes first in search_path → the name can shadow a regular table
+
+-- Related: UNLOGGED TABLE
+- a regular (visible to all sessions, persistent) table without WAL: fast writes, but truncated on crash, not replicated
+- for caches, staging data that can be reloaded
 
 -- Use
-- ETL inside session, reports, dedup staging
-- replace huge CTE with material + index
+- ETL inside a session, reports, staging dedup
+- replace huge CTEs with a materialized table + index
 - batch processing in one connection
 
 -- Pros
@@ -35,16 +44,18 @@
 
 -- Cons
 - temp files/buffers eat resources with many sessions
-- not visible to other connections (not for sharing between workers without ordinary table)
+- not visible to other connections (not for sharing between workers — use a regular table)
 - name confusion with permanent tables
+- frequent CREATE/DROP bloats the system catalog (pg_class, pg_attribute) → catalog bloat
 
 -- Pitfalls
-- CREATE TEMP TABLE users — shadows public.users in session
-- connection pool: session reused → temp may "live" longer than expected (clean explicitly)
-- huge temp without indexes / without ANALYZE → bad plans
-- assuming temp is always "in RAM" — no, spills to disk
+- CREATE TEMP TABLE users — shadows public.users in the session
+- connection pool: the session is reused → temp may "live" longer than expected (clean up explicitly);
+  pgBouncer in transaction mode: the next query may land on another connection where the temp table doesn't exist
+- huge temp tables without indexes / without ANALYZE → bad plans
+- assuming temp is always "in RAM" — no, it spills to disk
 
 -- Practice
 - explicit DROP / ON COMMIT DROP in pooled connections
-- ANALYZE after large load into temp
+- ANALYZE after a large load into temp
 - watch temp_files in logs / pg_stat_database

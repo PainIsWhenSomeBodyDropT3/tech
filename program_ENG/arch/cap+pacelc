@@ -1,45 +1,66 @@
 --- CAP theorem
-- C - consistency - everyone sees the same data
-- A - availability - always response to request
-- P - partition tolerance - system works even if some of its components fail
+- about a distributed system (data is replicated across several nodes)
+- C - consistency - every read sees the latest successful write (as if there were a single copy; strictly — linearizability)
+  * ≠ C in ACID (there it means DB invariants/constraints are preserved)
+- A - availability - every request to a live node gets a NON-error response (possibly with stale data)
+- P - partition tolerance - the system keeps working when the network between nodes breaks
+  (messages between parts of the cluster are lost/delayed), not just "one server went down"
+- the theorem: during a network partition (P) you can't guarantee both C and A — you pick one
+- in a distributed system P is not a choice — the network will break sooner or later,
+  so the real choice is CP or AP (for the duration of the partition)
+  * example: 2 nodes, the link between them is lost, a client writes to node 1 and reads from node 2:
+    node 2 either answers with old data (AP) or refuses/waits (CP)
 
 -- CA
-- rarely applied
-- system always returns response to request
+- rarely applied / essentially not a distributed system
+- system always returns a response to a request
 - system always has consistent data
-- mainly single-database systems, where loss of connection to database = crash
-- any databases in quantity of one per entire application
+- possible only if there are no network partitions: a single node (one DB for the whole application)
+  or a cluster that simply breaks entirely when connectivity is lost
+- example: a single Postgres without replicas
 
--- CP 
-- system with latency can provide responses
-- system is always consistent
-- resistant to partition (when network problem occurs between nodes maintains consistency
-of remaining nodes)
-- excellent for banks
-
--- AP
-- resistant to partition (when network problem occurs between nodes maintains availability 
-of remaining nodes)
-- system always returns response (data may be outdated) to request
-- consistency comes over time
-- excellent for social networks
-
---- PACELC(cap extended)
-- P - partition tolerance - system works even if some of its components fail
-- A - availability - always response to request
-- C - consistency - everyone sees the same data
-- E - else - otherwise
-- L - latency - choice in favor of lower latency
-- C - consistency - choice in favor of consistency
-
--- If network partition occurs (P), 
-then system must choose between availability (A) and consistency (C).
-In other cases (Else) system must choose between latency (L) and consistency (C).
-
--- CP 
-- system with latency can provide responses
-- if there's no network partition, becomes EC (choice towards consistency)
+-- CP
+- during a partition some nodes (the minority cut off from the quorum) return an error/timeout
+  or wait — but the data is always consistent
+- partition tolerant (when a network problem occurs between nodes it maintains consistency
+of the remaining nodes)
+- examples: etcd, ZooKeeper, Consul, HBase, MongoDB with majority write/read concern
+- great for banks, balances, locks, configs
 
 -- AP
-- system always returns response (data may be outdated) to request
-- if there's no network partition, becomes EL (choice towards lower latency) 
+- partition tolerant (when a network problem occurs between nodes it maintains availability
+of the remaining nodes)
+- system always returns a response to a request (data may be stale)
+- consistency comes over time (eventual consistency), conflicts are merged later
+  (last-write-wins, version vectors, CRDT)
+- examples: Cassandra, DynamoDB, CouchDB, Riak
+- great for social networks, likes, carts, catalogs
+
+--- PACELC (cap extended)
+- CAP only talks about the moment of partition; PACELC adds normal operation
+- P - partition - during a network partition
+- A - availability - choose availability
+- C - consistency - choose consistency
+- E - else - otherwise (network is fine)
+- L - latency - choose lower latency
+- C - consistency - choose consistency
+
+-- If a network partition occurs (P),
+then the system must choose between availability (A) and consistency (C).
+In other cases (Else) the system must choose between latency (L) and consistency (C).
+- why L vs C without failures: strong consistency = waiting for acknowledgement from replicas
+  (synchronous replication, quorum) → slower; answering from one replica/async replication → faster, but may be stale
+
+-- PC/EC (CP systems are usually like this)
+- during a partition choose consistency, and without a partition also pay latency for consistency
+- examples: etcd, ZooKeeper, HBase, Spanner, classic RDBMS with synchronous replication
+
+-- PA/EL (AP systems are usually like this)
+- system always returns a response (data may be stale)
+- without a partition choose lower latency (answer from the nearest replica, async replication)
+- examples: Cassandra, DynamoDB (by default), Riak
+
+-- mixed variants also exist
+- PA/EC: MongoDB (per Abadi's classification) — available during partition, consistent normally
+- PC/EL: Yahoo PNUTS
+- many DBs are tunable per request: Cassandra consistency level ONE (EL) vs QUORUM/ALL (closer to EC)

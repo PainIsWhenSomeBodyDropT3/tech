@@ -1,49 +1,89 @@
 --- Exam topics (message brokers)
-- see conspects in mb
+- each question = what you can really be asked in an interview
+- notes on the topic — path in [brackets] next to the block header; if the answer is in another file, the path is next to the question
 
---- Delivery semantics
-- at most once, at least once, exactly once
-- deduplication, producer idempotency
+--- Delivery semantics  [mb/semantics]
+? What are at-most-once, at-least-once, exactly-once? Give an example of each.
+? How does a consumer end up with at-most-once or at-least-once — what does it depend on?
+? Why is "exactly-once" in practice = at-least-once + idempotency?
+? How do you make an idempotent consumer?
+? What is an idempotent producer and what problem does it solve?
+? A service saves an order to Postgres and sends an event to the broker. What can go wrong and how to fix it?
+? What are a DLQ and a poison message?
 
---- Kafka (general)
-- brokers, controller, KRaft / ZooKeeper
-- Kafka Connect, Kafka Streams
-- page cache, retention, pros/cons
-- routing vs Rabbit
+--- Broker comparison  [mb/comparison]
+? Kafka vs RabbitMQ vs NATS: what's the fundamental difference?
+? What would you pick for: (a) OrderCreated read by 5 services + replay; (b) background jobs with retry; (c) low-latency request-reply between services?
+? How does routing differ in Kafka and RabbitMQ?
+? "smart broker / dumb consumer" vs "dumb broker / smart consumer" — what is it about?
+? Pull vs push delivery: pros and cons?
 
---- Kafka: topic, partition, replication
-- compact vs log, replica
-- leader/follower, ISR, RF
-- acks 0/1/all, min.insync.replicas
-- broker failure, under-replicated partitions
+--- Kafka (general)  [mb/names/kafka/general]
+? What does a Kafka cluster consist of and what does the controller do?
+? ZooKeeper vs KRaft?
+? Why is Kafka fast?
+? Are messages deleted after reading? How does Kafka free space?
+? What are Kafka Connect and Kafka Streams?
+? Kafka pros and cons?
+? How do you choose the number of partitions?
 
---- Kafka: message, producer, consumer
-- key/value, serialization
-- acks 0 / 1 / all
-- consumer group, offset, rebalance
-- read_committed / read_uncommitted
+--- Kafka: topic, partition, replication  [mb/names/kafka/topic, partition, replication]
+? What is a partition and what ordering guarantees does Kafka give?
+? cleanup.policy delete vs compact — difference and examples?
+? Leader and follower: who does what?
+? What are ISR, RF, min.insync.replicas?
+? What is the high watermark?
+? acks=0 / 1 / all — what does each guarantee?
+? RF=3, min.insync.replicas=2, acks=all. One broker down? Two?
+? What happens on broker failure? What are under-replicated partitions?
+? What is unclean leader election and why is it disabled?
 
---- Kafka: batch, schema
-- batch, compression, whole batch fail
-- Schema Registry, Avro vs JSON vs Protobuf
-- backward / forward / full compatibility
+--- Kafka: message, producer, consumer  [mb/names/kafka/message, producer, consumer]
+? What does a record consist of and why the key?
+? What happens to per-key order if you increase the number of partitions?
+? Who is responsible for serialization?
+? How does enable.idempotence work and what does transactional.id give?
+? What is a consumer group? What if there are more consumers than partitions?
+? Where is the offset stored and when should you commit it?
+? What is auto.offset.reset?
+? What is a rebalance, when does it happen and why is it dangerous?
+? What is consumer lag?
+? read_committed vs read_uncommitted?
 
---- RabbitMQ
-- classic vs quorum queue, mirroring
-- exchange: direct, fanout, topic, headers
-- binding, queue types (durable, priority, DLQ)
-- push consumer, auto-ack vs manual-ack
-- pros/cons, transactions vs ack
+--- Kafka: batch, schema  [mb/names/kafka/batch, schema]
+? Why does the producer batch and which parameters control it?
+? What does "the whole batch fails" mean and how does it affect ordering?
+? What is Schema Registry and how does the consumer learn the schema?
+? Avro vs JSON vs Protobuf?
+? BACKWARD / FORWARD / FULL compatibility — what can change and in what order to deploy?
 
---- NATS
-- standalone / cluster / super cluster
-- JetStream vs core NATS
-- subject, wildcards * and >
-- at most once without JetStream; at least once with JetStream
-- push vs pull, consumer group, ack
-- stream, retention, Raft
+--- RabbitMQ  [mb/names/rabbit/*]
+? Describe the path of a message in RabbitMQ.
+? Exchange types and a use case for each?
+? What is a binding and what happens to a message if no binding matched?
+? Classic vs quorum queue; what happened to mirrored queues?
+? Queue properties: durable, persistent, exclusive, auto-delete, TTL, priority?
+? What is DLX/DLQ and when does a message go there? How to do a delayed retry?
+? auto-ack vs manual ack — difference and risks?
+? What is prefetch (basic.qos) and how do you choose it?
+? Transactions vs publisher confirms?
+? RabbitMQ pros and cons?
 
---- GCP Pub/Sub
-- topic, message, subscriber
-- pull vs push
-- pros/cons
+--- NATS  [mb/names/nats/*]
+? NATS deployment modes?
+? Core NATS vs JetStream?
+? How do subjects and wildcards * and > work?
+? What is a queue group in core NATS?
+? What guarantees without JetStream and with it? How to get "exactly-once"?
+? Push vs pull consumer in JetStream?
+? What ack kinds exist in JetStream and what are AckWait/MaxDeliver?
+? How do you make a "consumer group" in JetStream?
+? What is a stream and which retention policies exist?
+? How is a stream replicated?
+
+--- GCP Pub/Sub  [mb/names/gcpPUB.SUB]
+? Topic vs subscription vs subscriber?
+? Pull vs push subscription — when to use which?
+? What happens if a subscriber doesn't ack a message?
+? Ordering and delivery guarantees in Pub/Sub?
+? Pub/Sub vs self-hosted Kafka pros and cons?

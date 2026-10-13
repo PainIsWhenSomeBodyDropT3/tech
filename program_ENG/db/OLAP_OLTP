@@ -6,11 +6,14 @@
 - long read-heavy queries: aggregates, scans, multidimensional analysis
 - examples: sales/finance/KPI dashboards, cohort, funnel
 - data often denormalized (star/snowflake), columnar storage
+  * star schema: a fact table in the center (sales: date, product_id, amount), dimension tables around it (product, customer, date)
+  * snowflake: same, but dimensions are normalized (product → category as a separate table)
+- typical query: SELECT region, SUM(amount) FROM sales WHERE date >= '2024-01-01' GROUP BY region (millions of rows → one small summary)
 - freshness may lag (batch ETL) or near-real-time (streaming)
 
 -- Pros OLAP
 - fast heavy SELECT over large volumes
-- convenient cubes / window / rollup
+- convenient cubes (OLAP cube — pre-aggregates over several dimensions: region × month × product) / window / rollup
 - column compression → cheaper to store history
 
 -- Cons OLAP
@@ -21,6 +24,7 @@
 -- OLTP (Online Transaction Processing)
 - short read/write transactions, low latency, high concurrency
 - examples: bank, booking, inventory, CRM write-path
+- typical query: SELECT * FROM orders WHERE id = 42; UPDATE orders SET status = 'paid' WHERE id = 42
 - normalization, indexes for point access, ACID
 
 -- Pros OLTP
@@ -42,4 +46,5 @@
 -- Practice
 - OLTP: normalization + indexes + short tx
 - OLAP: columns, partitions by date, pre-agg
-- link: CDC (Debezium) / ETL; read replica only for light analytics
+- link: CDC (Change Data Capture — stream of changes from WAL/binlog, e.g. Debezium → Kafka) / ETL into an OLAP store
+- a read replica of the OLTP DB is fine only for light analytics (heavy queries still load the replica and hold a snapshot)

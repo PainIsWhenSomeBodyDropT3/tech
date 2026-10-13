@@ -1,81 +1,157 @@
 --- Exam topics (architecture)
-- see conspects in arch by block name
+- each question = what you can really be asked in an interview
+- notes on the topic — path in [brackets] next to the block header; if the answer is in another file, the path is next to the question
 
---- CAP / PACELC
-- CAP: C, A, P
-- CA, CP, AP
-- PACELC, Else: L vs C
-- CP/AP and move to EC/EL without network partition
+--- CAP / PACELC  [arch/cap+pacelc]
+? What is the CAP theorem? Spell out C, A, P.
+? Why is the choice in a distributed system said to be only CP or AP? What is CA?
+? What do CP and AP systems do during a network partition? Examples and use cases.
+? What does PACELC add to CAP?
+? Is a CP system always EC and an AP system always EL?
+? How is C in CAP different from C in ACID?
 
---- CQRS, Event Sourcing
-- CQRS: command vs query, write/read models
-- vs "just a split API"
-- Event Sourcing: event log, snapshot, broker, typical problems
+--- CQRS  [arch/cqrs]
+? What is CQRS and how does a command differ from a query?
+? How are the write and read models structured and how are they synchronized?
+? How is CQRS different from "just a split API" (GET and POST endpoints)?
+? In microservices, when to use a CQRS view service and when API composition?
+? A user created an order, refreshed the page — the order isn't in the list. Why and what to do?
+? What are the downsides of CQRS?
 
---- Event-Driven (messaging)
-- domain vs integration events, pub/sub
-- outbox/inbox, idempotent consumers
-- event messaging ≠ event sourcing
+--- Event Sourcing  [arch/event_sourcing]
+? What is Event Sourcing? Give an example.
+? How is a command processed in an event-sourced system?
+? What is a snapshot and why is it needed?
+? How are concurrent changes to one aggregate handled?
+? Can Kafka be used as an event store?
+? How do you fix a wrong event in the past? How do you change the event schema?
+? Pros and cons of ES?
+? How is Event Sourcing different from event messaging?
 
---- DDD
-- Bounded context
-- Ubiquitous Language
-- Aggregates, Entity, Value Object
-- Context map: Partnership, Shared Kernel; ACL
-- Layers: domain, application, infrastructure, presentation
-- Hexagonal / ports & adapters
-- common code structure mistakes
+--- Event-Driven (messaging)  [arch/event_messaging]
+? How do command, event and query differ as messages?
+? Domain event vs integration event?
+? How does a queue (point-to-point) differ from pub/sub? How is it in Kafka?
+? What delivery guarantees exist? What is exactly-once in practice?
+? What is an idempotent consumer and how do you build one?
+? Fat event vs notification event — pros and cons?
+? How is message ordering guaranteed?
+? What are a DLQ and a poison message?
 
---- Monolith / microservices
-- pros/cons of monolith and microservices
-- decomposition: business capabilities, DDD
-- design microservices checklist (requirements, DB, API, DB schema, stack)
+--- Outbox / Inbox  [arch/outbox_inbox]
+? What problem does outbox solve (dual write)?
+? How does outbox work?
+? Why are duplicates still possible with outbox and what to do about them?
+? How does inbox work?
+? How do you preserve the order of one aggregate's events with outbox?
 
---- RPC, brokers
-- sync vs async
-- REST, gRPC, GraphQL — where they fit
-- broker: selection criteria
+--- DDD  [arch/DDD]
+? What is DDD? Strategic vs tactical DDD?
+? What is a bounded context? Give an example.
+? What is Ubiquitous Language and where does it apply?
+? How does an Entity differ from a Value Object? Examples.
+? What are an Aggregate and an aggregate root? What are the rules?
+? Placing an order must change both Order and Customer — how to do it the DDD way?
+? What are a Repository and a Domain Service in DDD?
+? What is a Context Map? Name the relationship types.
+? What is an Anticorruption Layer and when is it needed?
+? What layers does DDD have and what's in each?
+? What are typical code structure mistakes in a DDD project?
 
---- Schemas: Protobuf, Avro, JSON
-- differences, backward compatibility
+--- Hexagonal (Ports & Adapters)  [arch/hexagonal]
+? What is hexagonal architecture? What are a port and an adapter?
+? Driving (inbound) vs driven (outbound) ports — what's the difference?
+? How is hexagonal different from classic layered architecture?
+? Pros and cons of hexagonal?
 
---- Raft
-- Leader, Follower, Candidate
-- elections, voting
-- split brain
+--- Monolith / microservices  [arch/vs/monolith_vs_microservice]
+? Pros and cons of a monolith?
+? Pros and cons of microservices?
+? When should you move to microservices and when not?
+? What is a distributed monolith?
+? How do you split a monolith into microservices?
 
---- Transactions in microservices
-- single DB / ACID problem
-- 2PC
-- SAGA, compensations
-- orchestration vs choreography
+--- Service design  [arch/design_microservices]
+? What do you discuss before writing a new microservice (checklist)?
+? What is Database per service and what does it cost?
+? Why is a shared DB between services bad?
 
---- Patterns
-- Rate limiter: token bucket, sliding window; where to place
-- Circuit breaker: Closed/Open/Half-Open; vs retry/timeout
-- Sidecar
-- Orchestration vs Choreography (processes)
-- Outbox / Inbox
+--- RPC, brokers  [arch/microservice_rpc, web/grpc]
+? Synchronous vs asynchronous interaction — pros, cons, when to use which?
+? REST vs gRPC vs GraphQL — where does each fit?
+? Why is gRPC faster than REST and why is it hard to use from a browser?  [web/grpc]
+? What server-side problem does GraphQL have?
+? What criteria do you use to choose a broker? Kafka vs RabbitMQ?
 
---- Load balancer
-- Round Robin, Random
-- Least Connections, Least Response Time
-- Resource based
-- IP Hash
+--- Schemas: Protobuf, Avro, JSON  [arch/schema_types]
+? What are backward and forward compatibility?
+? How do Protobuf, Avro and JSON differ and where to use each?
+? What changes break compatibility in Protobuf?
+? In proto3 you received age = 0. Did the user send 0 or not send the field?
+? What are BACKWARD/FORWARD/FULL in Schema Registry and what do you upgrade first?
 
---- Deploy
-- Blue/Green
-- Canary (rolling), A/B
-- Recreate
-- One service — multiple deployments
+--- Raft  [arch/raft]
+? What is Raft and why is it needed? Where is it used?
+? What roles exist in Raft and how does a node change roles?
+? How do elections work? How are split votes avoided?
+? When is an entry considered committed?
+? What happens when a 5-node network splits into 3 and 2? What is split brain and why doesn't Raft have it?
+? Why does a cluster have an odd number of nodes?
 
---- Metrics
-- what to collect (CPU, RAM, I/O, network, errors, latency)
-- exporters
+--- Transactions in microservices  [arch/transaction_problem_in_MS]
+? Why can't you just use an ACID transaction in microservices?
+? How does 2PC work and what are its problems?
+? What is a SAGA? Give an example with compensations.
+? How is a compensation different from a rollback? Which ACID property does a saga lack?
+? Orchestration vs choreography — pros, cons, when to use which?
+? Why must saga steps and compensations be idempotent?
 
---- Agile
-- Kanban — when and why
-- Scrum: roles, daily, sprint, retro, board
+--- Patterns  [arch/microservice_patterns]
+? Why is a rate limiter needed and where do you place it?
+? How does Token Bucket work? How is it different from Leaky Bucket?
+? What's the problem with Fixed Window and how does Sliding Window fix it?
+? How do you rate limit when the service has 10 instances?
+? What is a Circuit Breaker? Describe its states.
+? How do timeout, retry and circuit breaker differ and how do you combine them?
+? What is a Bulkhead?
+? What are an API Gateway and BFF?
+? What are a Sidecar and a service mesh?
+? Orchestration vs Choreography — what's the difference?
 
---- Library vs framework
-- Inversion of Control
+--- Load balancer  [arch/loadbalance_algs]
+? What balancing algorithms do you know? Static vs dynamic?
+? When is Least Connections better than Round Robin?
+? Why IP Hash and what are its problems? What is consistent hashing?
+? What is Power of Two Choices?
+? How is L4 balancing different from L7? Why health checks?
+
+--- Deploy  [arch/deployment_strats]
+? How does Blue/Green work? Pros and cons.
+? How is Rolling different from Canary?
+? How is Canary different from A/B testing?
+? When do you use Recreate?
+? What is "One service — multiple deployments" in k8s?
+? You need to rename a DB column during a rolling deploy with zero downtime. How?
+? What are feature flags and how is deploy different from release?
+
+--- Metrics  [arch/metrics]
+? How do metrics differ from logs and traces?
+? What do you collect from a service? What are RED, USE and golden signals?
+? What metric types does Prometheus have? Histogram vs summary?
+? Why look at p99 rather than the average?
+? What are SLI, SLO, SLA and error budget?
+? What is an exporter? Pull vs push?
+? Why can't you add a user_id label to a metric?
+
+--- Agile  [arch/methodologies]
+? What is Agile? Name the manifesto values.
+? What roles, events and artifacts does Scrum have?
+? How is a Sprint Review different from a Retrospective?
+? What is Kanban and what is a WIP limit?
+? Scrum vs Kanban — when to use which?
+? Who prioritizes the backlog?
+
+--- Library vs framework  [arch/vs/lib_vs_framework]
+? How is a library different from a framework?
+? What is Inversion of Control? Example in Go.
+? Pros and cons of frameworks? Why does Go more often use libraries?

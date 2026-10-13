@@ -6,11 +6,13 @@
 - «всегда один и тот же путь пакетов» — НЕ гарантия TCP
 - IP routing динамический: пакеты одного TCP flow могут идти разными путями
 - connection = логический end-to-end state (4-tuple), не фиксированный кабель
+- промежуточные routers о соединении ничего не знают (кроме NAT/firewall, которые его отслеживают)
 
 -- 4-tuple (обычно)
 - src IP, src port, dst IP, dst port
-- (+ protocol) идентифицирует connection на хосте
-- connectionId в app/proxy — удобная метка поверх
+- + protocol = 5-tuple — однозначно идентифицирует connection на хосте
+- поэтому сервер на одном :443 держит тысячи соединений — они различаются IP:port клиентов
+- connectionId в app/proxy — удобная метка поверх (в QUIC connection ID позволяет пережить смену IP, напр. Wi-Fi → 4G)
 
 -- Connection-oriented (TCP)
 - handshake → data с ACK/retransmit → FIN/RST
@@ -20,9 +22,12 @@
 - нет setup; каждый datagram сам по себе
 - «сессия» если нужна — на уровне приложения
 
+-- Соединение «живо», пока обе стороны так считают
+- если кабель выдернули или peer упал без FIN/RST — без трафика это не заметить (half-open соединение)
+- лечится: TCP keepalive (в Linux по умолчанию через 2 часа простоя), heartbeat/ping в приложении, read/write timeouts
+
 -- Где ещё есть «connection»
-- HTTP/1.1 keep-alive — TCP connection reuse
-- TLS session ≠ TCP connection (может resume)
+- HTTP/1.1 keep-alive — TCP connection reuse (не путать с TCP keepalive)
+- TLS session ≠ TCP connection (может resume в новом TCP-соединении)
 - DB connection pool — app-level + TCP underneath
 - LB sticky session — affinity к backend, не «один маршрут в internet»
-

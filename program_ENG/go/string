@@ -2,11 +2,16 @@
 - immutable sequence of bytes, usually UTF-8
 - for the developer "can reassign" the variable; the byte array itself is not mutated
 - range iteration yields runes; indexing s[i] — byte
+- s[0] = 'x' — compile error; to change = build a new string ([]byte/[]rune → string)
+- byte = uint8, rune = int32 (Unicode code point)
 
 -- Internal representation
-- header: pointer to data + len (in bytes)
+- header: pointer to data + len (in bytes) — 16 bytes on 64-bit; passing a string is cheap (the header is copied)
 - no \0 terminator; len stored explicitly
 - string ↔ []byte copies data (except unsafe / special compiler optimizations)
+  * optimizations: m[string(b)] in a map lookup, comparison string(b) == "x", for range []byte(s) — no copy
+- substring s[i:j] doesn't copy, it refers to the same bytes → a small substring keeps a big string in memory
+  (strings.Clone — detach)
 
 -- Length
 - len(s) — bytes, not "letters"
@@ -17,8 +22,10 @@
 - ASCII: 0–127, 1 byte = 1 character
 - UTF-8: 1–4 bytes per code point; compatible with ASCII as subset
 - Russian/emoji → multi-byte runes; s[i] mid-rune — broken slice
+  s := "привет"; len(s) == 12; s[0] == 0xD0 (half of 'п'); for i, r := range s → i = 0, 2, 4…, r = 'п', 'р'…
+- invalid UTF-8 in range → rune U+FFFD (replacement char)
 
 -- Concatenation / builder
 - s = s + x in a loop — quadratic (new allocations)
-- strings.Builder / bytes.Buffer — amortized
+- strings.Builder / bytes.Buffer — amortized (growing buffer like append); Builder.Grow(n) — preallocate
 - strings.Join for slices

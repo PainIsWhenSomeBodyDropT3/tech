@@ -4,36 +4,41 @@
 
 -- Job vs CronJob
 -- Job
-- one-shot or N times in parallel (completions, parallelism)
+- one-shot or N times in parallel (completions, parallelism) — see job
 - manual run or from CI
 
 -- CronJob
-- creates Job objects on a schedule
-- same Job fields + schedule, concurrencyPolicy, startingDeadlineSeconds
+- does not start pods itself — on schedule it creates a Job object (and the Job creates Pods): CronJob → Job → Pod
+- same Job fields (in jobTemplate) + schedule, concurrencyPolicy, startingDeadlineSeconds
 
 -- restartPolicy (at pod template level)
-- Never — pod is not restarted on fail (default for Job)
-- OnFailure — restart container in the same pod
+- must be set explicitly: Never or OnFailure (the Pod default Always is forbidden for Jobs)
+- Never — a failed pod is not restarted, the Job creates a new pod (logs of the failed one are kept)
+- OnFailure — kubelet restarts the container in the same pod
 - Always — not for Job (only for regular workloads)
 
 -- Key fields
-- schedule: "0 2 * * *" (min hour dom month dow)
-- concurrencyPolicy:
-  - Allow — multiple Jobs at once (default)
-  - Forbid — skip if previous is still running
-  - Replace — kill the old one, start a new one
-- startingDeadlineSeconds — how many seconds a CronJob can be late and still start
-- successfulJobsHistoryLimit / failedJobsHistoryLimit — how many Jobs to keep
+- schedule: "0 2 * * *" (min hour dom month dow) → every day at 02:00
+  * "*/5 * * * *" — every 5 minutes; "0 9 * * 1-5" — 09:00 on weekdays
+- timeZone: "Europe/Berlin" (GA since 1.27); without it — kube-controller-manager's timezone (usually UTC)
+- concurrencyPolicy — what to do when it's time to run but the previous Job is still running:
+  * Allow — run in parallel (default)
+  * Forbid — skip this run
+  * Replace — kill the old Job, start a new one
+- startingDeadlineSeconds — how many seconds a CronJob may be late (controller was down, Forbid)
+  and still start; later than that — the run is skipped
+  * without it: if >100 runs were missed in a row — the CronJob stops starting (error in events)
+- successfulJobsHistoryLimit (default 3) / failedJobsHistoryLimit (default 1) — how many Jobs to keep
 - suspend: true — temporarily disable the schedule
 
 -- Inherited from Job
-- backoffLimit — how many pod retries
+- backoffLimit — how many pod retries (default 6)
 - activeDeadlineSeconds — max Job runtime
 - ttlSecondsAfterFinished — auto-delete finished Jobs
 
 -- Use cases
 - nightly ETL, DB vacuum, cert renewal check
-- scale-to-zero cron tasks (cheaper than always-on)
+- scale-to-zero cron tasks (no resources held between runs — cheaper than an always-on service with a timer)
 - not for long-running services — for batch
 
 -- Pros
@@ -41,12 +46,14 @@
 - history, retry, concurrency control
 
 -- Cons
-- cron on control plane — not sub-minute precision
+- precision is one minute, not sub-minute
+- "roughly once" guarantee: in rare cases a Job may be created twice or not at all
+  → the task must be idempotent
 - missed schedule (cluster down) — startingDeadlineSeconds partially helps
-- timezone = UTC in spec (K8s 1.25+ timeZone field)
 
 -- Pitfalls
-- ttlSecondsAfterFinished not set → completed Jobs accumulate
+- ttlSecondsAfterFinished / history limits not set → completed Jobs and pods accumulate
+- Allow + task longer than the interval → Jobs overlap and pile up
 - heavy Job on all nodes — need nodeSelector/tolerations
 
 -- Setup

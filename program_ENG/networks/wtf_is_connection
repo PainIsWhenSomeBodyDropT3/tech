@@ -6,11 +6,13 @@
 - "always the same packet path" — NOT a TCP guarantee
 - IP routing is dynamic: packets of one TCP flow may take different paths
 - connection = logical end-to-end state (4-tuple), not a fixed cable
+- routers in between know nothing about the connection (except NAT/firewalls, which track it)
 
 -- 4-tuple (usually)
 - src IP, src port, dst IP, dst port
-- (+ protocol) identifies a connection on the host
-- connectionId in app/proxy — convenient label on top
+- + protocol = 5-tuple — uniquely identifies a connection on the host
+- that's why a server on a single :443 holds thousands of connections — they differ by client IP:port
+- connectionId in app/proxy — a convenient label on top (in QUIC the connection ID survives an IP change, e.g. Wi-Fi → 4G)
 
 -- Connection-oriented (TCP)
 - handshake → data with ACK/retransmit → FIN/RST
@@ -20,8 +22,12 @@
 - no setup; each datagram stands alone
 - a "session" if needed — at the application level
 
+-- A connection is "alive" as long as both sides think so
+- if the cable is pulled or the peer dies without FIN/RST — without traffic nobody notices (half-open connection)
+- fixes: TCP keepalive (Linux default: after 2 hours idle), app-level heartbeat/ping, read/write timeouts
+
 -- Where else "connection" appears
-- HTTP/1.1 keep-alive — TCP connection reuse
-- TLS session ≠ TCP connection (may resume)
+- HTTP/1.1 keep-alive — TCP connection reuse (not the same as TCP keepalive)
+- TLS session ≠ TCP connection (can be resumed on a new TCP connection)
 - DB connection pool — app-level + TCP underneath
 - LB sticky session — affinity to a backend, not "one route on the internet"

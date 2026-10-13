@@ -1,35 +1,59 @@
---- Google Cloud Pub/Sub (Publish/Subscribe) 
-- Google-managed service for message exchange
+--- Google Cloud Pub/Sub (Publish/Subscribe)
+- fully managed (serverless) messaging service in GCP: no brokers/partitions to administer
+- model: publisher → topic → subscription(s) → subscriber(s)
+- at-least-once by default; ack per message (like a queue, not an offset like Kafka)
 
 --- Topic
-- channel where messages are published
+- named channel where publishers publish messages
 
 --- Message
-- message that is published to Topic
+- data (bytes, up to 10MB) + attributes (key-value metadata) + messageId + publishTime (+ ordering key)
+
+--- Subscription (key concept)
+- named resource attached to a topic: a message "queue" for one consuming service
+- every subscription receives EVERY message of the topic → several subscriptions = fan-out
+- several subscriber clients on one subscription share messages → load balancing
+  * analog: subscription ≈ consumer group in Kafka / own queue in RabbitMQ
 
 --- Subscriber
--- subscriber that subscribes to Topic and receives messages
+- client that receives messages from a subscription and acknowledges them (ack)
+- ack deadline (default 10s, up to 600s): no ack in time → message is delivered again
+  * client libraries extend the deadline automatically (modifyAckDeadline) while processing runs
+- nack → immediate redelivery
 
 -- Pull subscriber
-- subscriber requests messages itself
-- we control processing\receiving speed of messages
-- need additional logic to know when to poll Topic
+- the subscriber requests messages itself (in libraries — StreamingPull, a persistent gRPC stream)
+- we control the pace: flow control (max outstanding messages/bytes)
+- fits workers with large/uneven volume; supports exactly-once delivery
 
 -- Push subscriber
-- subscriber receives messages from Topic
-- Google controls processing\receiving speed of messages
-- can be trouble if sub either dies or can't process messages fast enough (bottle neck trouble)
+- Pub/Sub sends HTTPS POST to an endpoint (Cloud Run, Functions, own service)
+- 2xx response = ack; otherwise / timeout → retry with backoff
+- Google regulates the rate (slow-start: increases flow while the endpoint succeeds)
+- risk: endpoint dead or too slow → retries, backlog grows; needs a public/authenticated endpoint
+
+-- Export subscriptions
+- BigQuery / Cloud Storage subscription — writes messages directly into a table/bucket, no own code
+
+--- Important features
+- ordering keys: with ordering enabled, messages with the same key are delivered in order (within a region)
+- exactly-once delivery (pull subscription option): no redelivery after a successful ack (within a region)
+- dead-letter topic: after N failed deliveries (5–100) the message goes to a separate topic
+- retry policy: immediate or exponential backoff
+- retention: unacked messages kept up to 7 days (default); topic retention up to 31 days
+- seek: rewind a subscription to a time/snapshot → replay
+- filter: a subscription receives only messages with matching attributes
 
 -- pros
-- for development uses emulator
-- already has integration with other GOOGLE services
-- auto-scaling
-- delivery guarantee
-- reliability
-- global delivery - because Google is everywhere
-- asynchronous
+- serverless: auto-scaling, no ops (brokers, partitions, disks)
+- global service, high availability (data replicated across zones)
+- GCP integration (Cloud Run, Functions, Dataflow, BigQuery, Storage)
+- emulator for local development
+- at-least-once guarantee, DLQ, ordering, exactly-once — as options
 
 -- cons
-- no money no funny
-- need to comply with regulatory requirements (word "offensive terms" better not to use as topic name)
-- lack of fine-tuning (though who needs it)
+- paid (by data volume), vendor lock-in to GCP
+- less fine-tuning and control than Kafka (no partitions, offsets, compaction)
+- higher latency than self-hosted NATS/Kafka
+- order only per ordering key and at the cost of throughput; by default no order, duplicates possible
+- quotas and limits (10MB message size, publish/subscribe quotas)

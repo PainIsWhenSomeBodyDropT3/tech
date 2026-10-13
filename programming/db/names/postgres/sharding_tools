@@ -1,31 +1,47 @@
 --- Sharding tools (PostgreSQL)
-- Postgres из коробки — одна primary data directory; шарды = внешние решения
-- варианты: declarative partitioning + FDW, Citus, форки/дистрибутивы
+- Postgres из коробки — один primary-узел пишет все данные; встроенного шардирования нет, шарды = внешние решения
+- варианты: declarative partitioning + FDW, Citus, форки/дистрибутивы, шардирование в приложении
 - цель: scale storage/writes beyond one node
+- партиционирование ≠ шардирование: партиции — куски таблицы на ОДНОМ сервере, шарды — на РАЗНЫХ
 
--- Partitioning + FDW (ручной рецепт)
-1. на «координаторе» объявить foreign servers (FDW)
-2. foreign tables = зеркало remote shard tables
+-- Declarative partitioning (встроено, PG 10+) — база для всего остального
+- родительская таблица без данных + партиции по ключу:
+  * RANGE — по диапазонам (created_at по месяцам) — самое частое
+  * LIST — по списку значений (region IN ('eu','us'))
+  * HASH — равномерно по hash(key) % N
+  CREATE TABLE events (id bigint, created_at timestamptz, …) PARTITION BY RANGE (created_at);
+  CREATE TABLE events_2026_10 PARTITION OF events FOR VALUES FROM ('2026-10-01') TO ('2026-11-01');
+- partition pruning: WHERE по ключу партиционирования → читаются только нужные партиции
+- плюсы: старые данные удаляются DROP/DETACH PARTITION мгновенно (вместо огромного DELETE + vacuum), меньше индексы
+- минусы: запрос без ключа партиционирования идёт во все партиции; PK/UNIQUE обязаны включать ключ партиционирования
+- pg_partman — автоматическое создание/удаление партиций
+
+-- Partitioning + FDW (ручной рецепт шардирования)
+- FDW (Foreign Data Wrapper, расширение postgres_fdw) — позволяет обращаться к таблице на другом PG-сервере как к локальной
+1. на «координаторе» объявить foreign servers (CREATE SERVER … FOREIGN DATA WRAPPER postgres_fdw)
+2. foreign tables = зеркало таблиц на удалённых шардах
 3. partitioned table на координаторе; партиции = FOREIGN TABLE
 4. INSERT/SELECT идут на нужный узел по partition key
 - плюс: нативно, гибко
-- минус: нет transparent distributed tx как у mature cluster product; ops ручной; joins across — боль
+- минус: нет атомарных распределённых транзакций (2PC) — commit на одном шарде может пройти, на другом нет;
+  ops ручной; joins across шардов — боль (данные тянутся на координатор)
 
--- Citus (extension)
-- распределённые таблицы по shard key + coordinator
-- reference tables (реплицируются на workers)
-- распределённые запросы, rollups
-- силён для multi-tenant (tenant_id = distribution column)
+-- Citus (extension, open source)
+- распределённые таблицы по shard key (distribution column) + coordinator, который роутит запросы на workers
+- reference tables — маленькие справочники, копия на каждом worker → JOIN с ними локальный
+- co-location: таблицы с одинаковым ключом (tenant_id) лежат на одном узле → JOIN между ними без сети
+- распределённые запросы (параллельно на всех шардах), rollups
+- силён для multi-tenant (tenant_id = distribution column) и real-time аналитики
 - cross-shard транзакции/joins ограничены моделью
 
 -- Postgres-XL / похожие форки
-- Coordinator + Datanode + GTM (в XL)
-- встроенные distributed transactions идеи
-- отдельная экосистема/версии — оценить живость проекта перед выбором
+- Coordinator + Datanode + GTM (Global Transaction Manager — выдаёт глобальные xid/snapshots в XL)
+- встроенные распределённые транзакции
+- отдельная экосистема, отстаёт от версий PG, развитие фактически остановлено — для новых проектов не выбирают
 
 -- Другие направления
 - Vitess-подобные прокси больше про MySQL; для PG чаще Citus/FDW/app sharding
-- application-level sharding (несколько баз + router в коде) — просто и честно
+- application-level sharding (несколько баз + router в коде по ключу) — просто и честно
 
 -- Когда что
 -- FDW+partitions
@@ -39,7 +55,7 @@
 
 -- Плюсы шардирования
 - scale write/storage
-- blast radius по шарду
+- blast radius по шарду (упал один шард — пострадала часть пользователей)
 
 -- Минусы
 - cross-shard JOIN/txn сложны/медленны
@@ -52,6 +68,6 @@
 - ждать «как single-node ACID» на весь кластер
 
 -- Практика
-- сначала partitioning на одном узле; shard только по метрикам
+- сначала вертикальное масштабирование + реплики + partitioning на одном узле; shard только по метрикам
 - distribution key = почти каждый WHERE/JOIN
 - избегать cross-shard транзакций в доменной модели

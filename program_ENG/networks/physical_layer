@@ -10,8 +10,9 @@
 
 -- What L1 decides
 - voltage/light levels, modulation, clocking
+- encoding bits into a signal (e.g. Manchester, NRZ) + clock synchronization between sender and receiver
 - connectors, cable categories (Cat5e/Cat6…)
-- raw bit rate, duplex (half/full)
+- raw bit rate, duplex (half — taking turns, full — both directions at once)
 
 -- Example technologies / L1-ish "protocols"
 - Ethernet PHY (electrical/optical layer)
@@ -20,6 +21,15 @@
 - ADSL/VDSL modem line
 - SONET/SDH (optical carrier networks)
 - USB / PCIe PHY (local buses — analogy)
+
+-- L1 devices
+- repeater — amplifies the signal on a long line
+- hub — repeats the signal to all ports (everyone in one collision domain); replaced by switches
+
+-- Bandwidth vs latency
+- bandwidth — how many bits per second the link carries
+- latency — how long the signal travels (bounded by the speed of light: ~5 μs per 1 km of fiber)
+- a fatter link does not reduce RTT to a server on another continent
 
 -- Boundary with data link (L2)
 - L1: bits over wire/air

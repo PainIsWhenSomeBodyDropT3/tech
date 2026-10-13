@@ -1,76 +1,103 @@
---- QUERY optimizer
-- executed for every database request, of course possible to cache through Prepared Statements
+--- QUERY optimizer (PG query planner)
+- for every query PG builds an execution plan: how to read tables, in what order and with which algorithm to join them
+- the optimizer is cost-based: it estimates many alternatives and picks the cheapest by estimate
+- planning happens for every query; Prepared Statements allow reusing a plan
+  * PREPARE / driver protocol: first 5 executions — custom plan for the concrete parameters,
+    then PG may switch to a generic plan (same for any parameters) if it's not worse (plan_cache_mode)
 
 --- STAGES
 -- Parsing
-- request is broken down into syntax tree which is checked for validity
+- query text → syntax tree; checks syntax, existence of tables/columns, types
 
 -- Query rewriting
-- query rewriting if there are views (their unfolding and embedding into query occurs)
+- applies rules: expands VIEWs — their SQL is substituted right into the query, RLS policies
 
--- Optimization
-- several execution plans are created and the one estimated to be most effective is selected
+-- Optimization (planning)
+- enumerates alternatives: scan method for each table, JOIN order, JOIN algorithm
+- computes a cost for each, picks the minimum
+- with a very large number of JOINs full enumeration is replaced by a heuristic (GEQO, join_collapse_limit)
 
 -- Execution
-- execution
+- the executor walks the plan tree bottom-up, nodes pass rows "upwards" (pipeline)
 
 --- How query cost is calculated
--- components included in cost
-- CPU
-- DISK I/O
-- RAM
-- Data volume
-- Selection 
+- cost is in arbitrary units (not ms!); base: seq_page_cost = 1 (sequential page read)
+- components:
+  * Disk I/O: pages × seq_page_cost / random_page_cost (default 4; on SSD set to ~1.1)
+  * CPU: rows × cpu_tuple_cost, cpu_index_tuple_cost, cpu_operator_cost
+  * RAM indirectly: work_mem decides whether a sort/hash fits in memory or spills to disk
+- the key input is the estimated row count (cardinality) at each step; an error there → a bad plan
 
--- Statistics 
-- to build correct plans, optimizer needs to know table statistics
-- statistics is stored in pg_statistic table
-- Analyze - command that updates table statistics
+-- Statistics
+- to estimate row counts the optimizer needs table statistics
+- stored in pg_statistic (readable view — pg_stats): NULL fraction, number of distinct values,
+  most common values (MCV), distribution histogram
+- ANALYZE — collects statistics from a sample of rows; autovacuum runs it automatically
+- after a bulk load/delete — run ANALYZE manually, otherwise plans use old numbers
+- CREATE STATISTICS — extended statistics on dependencies between columns (city and zip correlate)
 
--- Selection of table join method
-- Nested Loop join (check below)
-- Hash Join (check below)
-- Merge Join (check below)
+-- Choosing the join method
+- Nested Loop, Hash Join, Merge Join (see below)
 
--- Selection of scan type 
-- Seq Scan (sequential scanning when no suitable index or large number of rows returned)
-- Index Scan (index search and subsequent table access - if few rows returned)
-- Index Only Scan (index search and return only index - only if this is covering index)
-- Bitmap Index Scan (first go through B-tree index and collect all that fits condition, then access
-needed table blocks thus reducing DISK I/O - if medium number of rows returned)
+-- Choosing the scan type
+- Seq Scan — read the whole table sequentially; when there's no suitable index or a large share of rows is needed
+- Index Scan — walk the index, jump to the table for each row (random reads); when few rows
+- Index Only Scan — all needed columns are in the index, the table isn't visited
+  * works only if the page is marked all-visible in the Visibility Map (otherwise a heap check is still needed) → VACUUM matters
+- Bitmap Index Scan + Bitmap Heap Scan — first build a bitmap of matching pages from the index,
+  then read those table pages in physical order (less random I/O); when the row count is "medium"
+  * can combine several indexes: BitmapAnd / BitmapOr
 
--- Index selection
-- checking presence of where condition
-- checking presence of comparison operators
-- checking usage of multi-column index
+-- Choosing an index
+- are there indexed columns in WHERE/JOIN/ORDER BY
+- does the index support the operator (B-tree: = < >; GIN: @>; …)
+- for a composite index — is the leftmost prefix used
+- selectivity: how many rows the condition returns (by statistics)
 
 -- Cost calculation
-- optimizer goes through N optimization plans (join method selection, scan type, index selection)
-and selects the one with lowest cost
+- the optimizer enumerates plan variants (join method × scan type × index × JOIN order)
+  and picks the one with the lowest estimated cost
 
 -- Query plan settings
-- possible to configure everything related to join method, scan type, index selection
-- can be configured at session or transaction level
-- and possible to configure through hints (for pg this is pg_hint_plan plugin, gives possibility to tell optimizer which plan settings to use)
+- parameters enable_seqscan, enable_indexscan, enable_hashjoin, enable_nestloop, enable_mergejoin etc.
+  (off doesn't fully forbid a method, it makes it "very expensive"), plus random_page_cost, work_mem
+- set per session (SET) or per transaction (SET LOCAL) — handy for debugging, not for production
+- PG has no built-in hints (the developers' stance: fix statistics, not the plan);
+  there's the pg_hint_plan extension: a comment /*+ IndexScan(t idx) HashJoin(a b) */ before the query
 
 -- Nested Loop join
-- selected by query optimizer in relational databases
-- good when need to make small selection
-- will work much better in combination with index for inner table
+- for each row of the outer table, look up matches in the inner table
+- good when the outer set is small and the inner table has an index on the join key
+- the only algorithm for arbitrary conditions (>, <, BETWEEN, LIKE, inequalities)
+- without an index on big tables — O(N×M), a disaster
 
--- HASH join 
-- selected by query optimizer in relational databases
-- for unsorted data or when sorting data is unprofitable
-- good for = operations, but not for others
-- has troubles with duplicates
-- consumes a lot of RAM
+-- HASH join
+- builds an in-memory hash table from the smaller table (build), then scans the bigger one looking for pairs (probe)
+- for large unsorted sets when sorting isn't worth it
+- equality (=) conditions only
+- eats memory (work_mem × hash_mem_multiplier); doesn't fit → split into batches on disk, slower
+- data skew (one key value appears millions of times) → huge bucket, degradation
 
 -- Merge join
-- selected by query optimizer in relational databases
-- also selected if there are duplicates, hash join doesn't handle this well
-- good if data is already sorted or sorting will be cheap
-- uses indexes (if available on current fields) for traversal
-- suitable for (>, <, BETWEEN). 
+- both inputs sorted by the join key, walked in parallel like a "zipper"
+- good if the data is already sorted (index on the key) or sorting is cheap
+- handles duplicate keys fine (re-scans the group of equal values)
+- in PG — equality (=) conditions only, like Hash Join; for >, <, BETWEEN Nested Loop remains
+- convenient when the result is needed sorted anyway (ORDER BY the key)
 
--- EXPLAIN shows query plan and its forecasts without executing query itself.
--- EXPLAIN ANALYZE actually executes query and shows both plan and real statistics on time and row count.
+--- EXPLAIN
+- EXPLAIN — shows the plan and estimates WITHOUT running the query
+- EXPLAIN ANALYZE — actually runs the query (careful with UPDATE/DELETE — wrap in BEGIN … ROLLBACK)
+  and shows the plan + actual time and row counts
+- EXPLAIN (ANALYZE, BUFFERS) — plus how many pages came from cache (shared hit) and from disk (read)
+-- how to read it
+  Index Scan using orders_user_idx on orders  (cost=0.43..8.45 rows=1 width=40)
+                                               (actual time=0.02..0.03 rows=1 loops=1)
+  * cost=A..B — cost to the first row .. to all rows (arbitrary units)
+  * rows — estimated row count; actual rows — what really came out
+  * loops — how many times the node ran (actual time and rows are per iteration)
+  * read the plan inside-out: the most nested nodes run first
+- what people look for:
+  * estimated rows far from actual → stale statistics / correlations → ANALYZE, CREATE STATISTICS
+  * Seq Scan on a big table with a filter discarding almost everything (Rows Removed by Filter) → an index is needed
+  * Nested Loop with a large loops count; Sort/Hash with "external merge Disk" → too little work_mem

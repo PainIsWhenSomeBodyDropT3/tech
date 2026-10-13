@@ -3,25 +3,30 @@
 - one long HTTP response instead of many polls
 
 -- Mechanics
-- Transfer-Encoding: chunked (HTTP/1.1)
-- each chunk: size + data
+- HTTP/1.1: Transfer-Encoding: chunked (instead of Content-Length)
+- each chunk: size in hex + CRLF + data + CRLF
 - end: chunk of size 0 → then trailers / close possible
+- HTTP/2 and HTTP/3: chunked is not used (forbidden) — the body already goes in DATA frames, streamed natively
+- in Go: net/http enables chunked itself if Content-Length is not set;
+  for the client to get data immediately — w.(http.Flusher).Flush() after writing (otherwise ~4KB buffer)
 
 -- Why
 - generating large files / export on the fly
 - LLM token stream, logs tail (sometimes)
 - progressive download: client starts reading before EOF
+- NDJSON (one JSON object per line) — a handy format for streaming records
 
 -- Pros
 - one request — lots of data as it becomes ready
-- no need to buffer the whole result on the server
+- no need to buffer the whole result on the server (memory O(chunk), not O(whole response))
 - works within plain HTTP
 
 -- Cons
 - intermediate proxies/CDN may buffer → "stream" arrives whole
 - timeouts on LB/client during long generation
 - harder to retry mid-stream (partial response already sent)
-- backpressure and cancel must be designed
+- status code is already sent (200) — an error mid-stream must be signalled inside the data / trailer
+- backpressure and cancel must be designed (client left → r.Context() cancelled → stop generating)
 
 -- vs SSE / WebSocket
 -- Chunked download/stream
@@ -34,12 +39,12 @@
 - duplex after Upgrade; not an "HTTP body stream"
 
 -- Practice
-- disable buffering on nginx (X-Accel-Buffering, proxy_buffering)
+- disable buffering on nginx (X-Accel-Buffering: no, proxy_buffering off)
 - Heartbeat/comments so LB does not cut idle
 - correct Content-Type; do not promise Content-Length if chunked
 
 -- Pitfalls
-- CDN "optimization" kills realtime chunks
+- CDN "optimization" / gzip buffering kills realtime chunks
 - client http lib buffers until complete
 - confuse streaming upload (client body) with response streaming
 - no idempotent resume without Range/checkpoint

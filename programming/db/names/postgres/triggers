@@ -1,22 +1,35 @@
 --- Triggers — реакция БД на событие
-- набор действий (обычно SQL/PL), который срабатывает на DML/DDL/event
+- функция, которую СУБД сама вызывает при INSERT/UPDATE/DELETE/TRUNCATE (или DDL — event triggers)
+- выполняется в той же транзакции, что и вызвавшая команда: ошибка в триггере откатывает всю операцию
 - «невидимая» логика: вызывающий UPDATE не видит, что ещё произошло
 
 -- Зачем
 - аудит (кто/когда изменил строку)
-- денормализованные поля, derived columns
+- денормализованные поля, derived columns (updated_at, счётчики)
 - сложные инварианты, которые constraint'ом не выразить
 - legacy: эмуляция FK/cascade там, где нельзя обычным FK
 
+-- Пример (PG): автозаполнение updated_at
+  CREATE FUNCTION set_updated_at() RETURNS trigger LANGUAGE plpgsql AS $$
+  BEGIN
+    NEW.updated_at := now();
+    RETURN NEW;
+  END $$;
+  CREATE TRIGGER trg_updated BEFORE UPDATE ON orders
+    FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+- NEW — новая версия строки (INSERT/UPDATE), OLD — старая (UPDATE/DELETE); TG_OP — какая операция
+
 -- Типы по моменту
-- BEFORE — можно поменять NEW; отменить операцию (RETURN NULL в row trigger)
-- AFTER — данные уже записаны; удобно для audit / notify
-- INSTEAD OF — для VIEW (подменить поведение)
-- DDL / event triggers (PG) — на CREATE/DROP и т.п.
+- BEFORE — до записи: можно поменять NEW; RETURN NULL в row-триггере = пропустить операцию для этой строки
+- AFTER — данные уже записаны (но транзакция ещё не закоммичена); удобно для audit / notify
+- INSTEAD OF — только для VIEW: вместо операции над view выполнить свою логику (сделать view «изменяемой»)
+- event triggers (PG) — на DDL: CREATE/ALTER/DROP (например, запретить DROP TABLE в проде)
 
 -- Уровень
-- ROW (FOR EACH ROW) — на каждую затронутую строку
-- STATEMENT (FOR EACH STATEMENT) — один раз на команду (даже если 0 строк — зависит от СУБД)
+- ROW (FOR EACH ROW) — на каждую затронутую строку (UPDATE 1 млн строк = 1 млн вызовов)
+- STATEMENT (FOR EACH STATEMENT, default) — один раз на команду; в PG срабатывает даже если затронуто 0 строк
+  * в PG 10+ statement-триггер видит все изменённые строки через transition tables (REFERENCING NEW TABLE AS …)
+- WHEN (условие) — триггер вызывается только если условие истинно: WHEN (OLD.status IS DISTINCT FROM NEW.status)
 
 -- Плюсы
 - централизованные правила рядом с данными
@@ -24,19 +37,21 @@
 - BEFORE — валидация/нормализация до записи
 
 -- Минусы
-- сильно замедляют частые CUD (особенно цепочки триггеров)
+- сильно замедляют частые INSERT/UPDATE/DELETE (особенно цепочки триггеров)
 - скрытый control flow → ад дебага («почему строка изменилась?»)
-- рекурсия триггеров / мутационные таблицы (в некоторых СУБД)
+- рекурсия триггеров (триггер меняет таблицу → срабатывает снова) / мутационные таблицы (в Oracle)
 - доп нагрузка на БД вместо app/workers
 
 -- Подводные камни
 - тяжёлый триггер на hot table (orders) → latency spike
 - бизнес-логика только в триггерах → никто не понимает систему
-- AFTER + внешний HTTP из триггера — антипаттерн (держи outbox)
-- забывать DISABLE при bulk load → часы вместо минут
+- AFTER + внешний HTTP из триггера — антипаттерн: транзакция может откатиться, а запрос уже ушёл (держи outbox)
+- забывать про триггеры при bulk load → часы вместо минут
 
 -- Практика (PG)
 - CREATE FUNCTION … RETURNS trigger; CREATE TRIGGER … BEFORE INSERT ON t FOR EACH ROW EXECUTE FUNCTION …
 - для аудита: отдельная audit-таблица, тонкий триггер
-- bulk: session_replication_role / отключение триггеров осознанно
+- bulk: ALTER TABLE t DISABLE TRIGGER …; или SET session_replication_role = replica
+  (отключает обычные триггеры И проверки FK — FK в PG реализованы системными триггерами; осторожно)
+- pg_notify в AFTER-триггере — уведомление слушателей (LISTEN) после COMMIT
 - предпочитать constraints + app events; триггер — когда иначе нельзя

@@ -1,18 +1,20 @@
 --- Terraform modules
-- используются для создания переиспользуемых ресурсов
-- по структуре, есть root module и дальше пошла древовидная структура см terraform_module.png
+- module = папка с .tf файлами; используются для переиспользуемых наборов ресурсов (vpc, db, eks) — как функция: inputs → ресурсы → outputs
+- root module — директория, где запускаешь terraform; он вызывает child modules → древовидная структура, см terraform_module.png
+- source: локальный путь (./modules/db), Terraform Registry (terraform-aws-modules/vpc/aws + version), git (git::https://...?ref=v1.2.0)
+- после добавления/смены module — terraform init (скачать)
 
 ---- Nested sub module arch
-- used for large projects
+- для больших проектов
 --- Root module
 -- variables.tf 
 - Input variables
-- просто описание наших переменные + можно задать дефолт значение
+- объявление наших переменных (type, description) + можно задать default значение
 
 -- terraform.tfvars 
 - Input values 
 - определяем значение наших input variable
-- если они sensitive, тогда только через консоль
+- секреты (sensitive) сюда не кладут / не коммитят: передают через TF_VAR_*, -var из CI secrets, или читают из Vault/SSM через data source
 
 -- providers.tf 
 - Provider declarations(aws, azure, gcp and etc)
@@ -36,12 +38,16 @@ namespace = var.namespace
 -- outputs.tf 
 - Output values
 - используются для вывода пользователю + работает как return в функциях, только для модулей
-- передача значений возможно только на 1 иерархию вверх т.е. root -> parent_module -> child_module, 
-мы не можем получить child output в root
+- output виден только на 1 уровень вверх: parent читает module.<child>.<output>
+- дерево root -> parent_module -> child_module: root НЕ видит outputs child_module напрямую;
+  parent_module должен переэкспортировать их своим output (output "x" { value = module.child.x })
 
 -- versions.tf 
 - Provider version locking
 - тут находятся версии провайдеров
+- required_version — версия самого Terraform CLI; required_providers — версии плагинов
+- "~> 3.28" = >= 3.28 и < 4.0 (pessimistic constraint: разрешает только правый компонент расти)
+- точная выбранная версия + хеши пишутся в .terraform.lock.hcl → коммитить, чтобы у всех и в CI была одна версия
 ```
 terraform {
   required_version = ">= 0.15"

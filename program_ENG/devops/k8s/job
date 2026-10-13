@@ -1,31 +1,43 @@
 --- Job
-- creates one or more pods, watches until completions are reached
+- creates one or more pods and watches until the required number of pods finish successfully (exit code 0)
 - for batch: migrations, one-off calculations, indexes, export
 
 -- Why
 - "run and drive to success" with retry
-- not a long-running service (for services — Deployment)
+- not a long-running service (for services — Deployment: there a process exiting with 0 gets restarted)
 
 -- Key fields
-- completions — how many successful pods needed
-- parallelism — how many at once
-- backoffLimit — how many fails before Job Failed
-- activeDeadlineSeconds — hard Job deadline
-- ttlSecondsAfterFinished — auto-delete finished Job
+- completions — how many successful pods are needed (default 1)
+- parallelism — how many pods at once (default 1)
+- backoffLimit — how many fails before the Job is Failed (default 6)
+  * delay between retries grows exponentially: 10s, 20s, 40s… up to 6 min
+- activeDeadlineSeconds — hard deadline for the whole Job: expired → all pods killed, Job Failed
+  (wins over backoffLimit: fires even if retries remain)
+- ttlSecondsAfterFinished — seconds after finishing to delete the Job (+ its pods)
 - completionMode: NonIndexed | Indexed
+- suspend: true — pause (pods are deleted, recreated on resume)
 
 -- restartPolicy (in pod template)
-- Never or OnFailure (Always forbidden for Job)
-- Never: new pod on fail; OnFailure: restart container in the same pod
+- Never or OnFailure (Always forbidden for Job), set explicitly
+- Never: on fail — a new pod (old one stays → logs visible)
+- OnFailure: restart the container in the same pod (less garbage, but logs of the previous attempt are lost)
+- both count towards backoffLimit
 
 -- Pattern types
 - one pod until success (completions=1)
-- parallel workers (parallelism=N, completions=N)
-- Indexed Job — each index is its own work shard
+- fixed count: parallelism=N, completions=M — need M successful pods, at most N at once
+- work queue: completions unset, parallelism=N — workers pull tasks from a queue themselves,
+  Job is done when at least one succeeded and all have stopped
+- Indexed Job — each pod gets JOB_COMPLETION_INDEX (0..N-1) → its own work shard
+  (pod 0 processes files 0–999, pod 1 — 1000–1999…)
 
 -- Job vs CronJob
 - Job — once / triggered
 - CronJob — creates Job on schedule (see cron_job)
+
+-- Pitfalls
+- the task must be idempotent: a retry may repeat partially done work
+- DB migration as a Job before deploy — make sure it can't run twice in parallel
 
 -- Setup
 - Job template: restartPolicy Never, backoffLimit 3–6

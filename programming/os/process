@@ -1,39 +1,48 @@
 --- Process
 - программа во время исполнения + ресурсы, выделенные OS
-- изоляция: своё адресное пространство (обычно)
+- изоляция: своё (виртуальное) адресное пространство
 
 -- Что принадлежит процессу
 -- Address space
 - code (text) — исполняемый код
-- data — global/static (initialized + BSS)
-- heap — dynamic alloc (malloc/new)
-- stack — frames: locals, args, return addr
+- data — global/static (initialized + BSS — неинициализированные, заполнены нулями)
+- heap — dynamic alloc (malloc/new), растёт по мере выделения
+- stack — frames: locals, args, return addr (свой stack у каждого потока)
 - memory-mapped regions (libs, mmap files)
 
 -- Kernel metadata (PCB / task_struct)
-- PID, PPID, state, priority, credentials
+- PCB (process control block) — структура в ядре, описывающая процесс; в Linux — task_struct
+- PID, PPID, state, priority, credentials (uid/gid)
 - open file descriptors / handles
 - CPU accounting, signals pending
 - cwd, env, resource limits (ulimit)
 
 -- Lifecycle
-- create: fork/clone / CreateProcess
-- ready → running → blocked (I/O, wait)
-- exit / kill → zombie until parent wait → reaped
+- create (Unix): fork() — копия родителя, затем exec() — заменить код процесса на другую программу
+  * память при fork копируется лениво: copy-on-write (страницы общие, пока кто-то не запишет) → fork дешёвый
+- create (Windows): CreateProcess — сразу новая программа
+- состояния: new → ready (ждёт CPU) → running → blocked (ждёт I/O, lock, sleep) → ready … → terminated
+- zombie — процесс завершился, но родитель ещё не вызвал wait() и не забрал exit code; остаётся запись в таблице процессов
+- orphan — родитель умер раньше ребёнка; ребёнка «усыновляет» init/systemd (PID 1) и делает за него wait
+- Docker: если PID 1 — ваше приложение и оно не делает wait → копятся зомби (лечится tini / docker run --init)
 
 -- Isolation
-- один процесс не пишет в память другого (без IPC/shared mem)
+- один процесс не пишет в память другого (без IPC/shared mem) — это обеспечивает виртуальная память
 - crash процесса ≠ crash всей машины (обычно)
-- security boundary (user, capabilities, namespaces)
+- security boundary (user, capabilities, namespaces — на них построены контейнеры)
 
--- Process vs Thread
+-- Process vs Thread vs Goroutine
 -- Process
-- heavy: своя память, FD table, дорогой create/switch
+- heavy: своя память, FD table; дорогой create и switch (смена page tables, сброс TLB)
 
 -- Thread
 - light: shared address space, свой stack/regs
-- create/switch дешевле
+- create/switch дешевле, но switch всё равно через ядро (~единицы μs)
+
+-- Goroutine
+- ещё легче: стартовый stack ~2 KB (растёт), планирует Go runtime в user space, switch ~сотни ns
+- тысячи-миллионы goroutine работают на нескольких OS threads (M:N) — [go/vs/goroutine_vs_os_thread]
 
 -- IPC между процессами
-- pipes, sockets, shared memory, message queues, files
-- дороже и явнее, чем shared memory threads
+- pipes, sockets, shared memory, message queues, files, signals
+- дороже и явнее, чем shared memory потоков (данные копируются через ядро или нужна ручная синхронизация shared mem)

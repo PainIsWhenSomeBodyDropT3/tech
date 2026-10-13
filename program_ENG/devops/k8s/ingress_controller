@@ -1,34 +1,42 @@
 --- Ingress Controller
-- real reverse proxy/LB that reads Ingress objects and configures itself
-- without a controller, Ingress is just a CRD/API record in etcd
+- a real reverse proxy/LB (nginx, Envoy, HAProxy…) that reads Ingress objects and configures itself
+- without a controller, Ingress is just a record in the API/etcd, traffic goes nowhere
+- not shipped with k8s "out of the box" — installed separately (usually Deployment/DaemonSet + Service)
 
 -- Why
 - implement Ingress rules (routing, TLS, rewrites)
 - give the cluster a unified HTTP edge
 
 -- Popular
-- ingress-nginx (Kubernetes community)
-- Traefik, HAProxy, Contour
-- cloud: AWS ALB Ingress Controller, GCE Ingress
-- Gateway API — next standard (Gateway/HTTPRoute), gradually replaces Ingress
+- ingress-nginx (Kubernetes community project) — retired: maintenance ended in March 2026,
+  no more updates or security fixes → don't pick for new clusters, migrate away
+- F5 NGINX Ingress Controller (a different product, don't confuse), Traefik, HAProxy, Contour, Kong
+- cloud: AWS Load Balancer Controller (ALB), GKE Ingress — create a cloud L7 LB instead of in-cluster proxy pods
+- Gateway API — the next standard (Gateway/HTTPRoute), implementations: Envoy Gateway, Istio, Cilium, NGINX Gateway Fabric
 
 -- How it works
-- controller watches Ingress (+ Secrets, Endpoints)
-- generates nginx.conf / dynamic config
+- controller watches Ingress (+ TLS Secrets, backend EndpointSlices)
+- generates proxy config (nginx.conf / Envoy xDS) and applies it without restart
+- usually sends traffic straight to pod IPs from EndpointSlices (bypassing kube-proxy) — for sticky sessions, retries
 - Service type LoadBalancer (or NodePort + external LB) in front of controller pods
 - IngressClass binds Ingress ↔ specific controller
 
 -- IngressClass
-- ingressClassName in Ingress
+- ingressClassName in Ingress (old way — annotation kubernetes.io/ingress.class)
 - several controllers in one cluster (internal vs public)
+- one IngressClass can be the default (annotation is-default-class) — for Ingresses without a class
 
 -- Pros
 - one external IP / LB for many apps
 - rich L7 features (rate limit, auth, WAF — depends on implementation)
 
+-- Cons
+- one more critical component: controller down = all incoming HTTP down
+- each has its own features and annotations → migrating between controllers is painful
+
 -- Setup (typical)
-- helm install ingress-nginx
-- Service LoadBalancer → EXTERNAL-IP
-- IngressClass nginx
-- Ingress with ingressClassName: nginx + TLS
-- replicas ≥ 2, PDB, resources
+- helm install of the chosen controller (Traefik / Envoy Gateway / F5 NGINX…)
+- Service LoadBalancer → EXTERNAL-IP → DNS record pointing to it
+- IngressClass
+- Ingress with ingressClassName + TLS
+- replicas ≥ 2, PDB, resources, anti-affinity across nodes/zones

@@ -1,44 +1,80 @@
 --- Docker architecture
-- image - image (set of File System layers that were formed using commands)
-- container - image lifecycle
-- registry - image storage
-- docker daemon - creation, management and monitoring of Docker containers
-- docker client - through it we interact (via CLI) with docker daemon
+- image - read-only template = a set of FS layers + metadata (layers are produced by Dockerfile instructions)
+- container - a running instance of an image: image (read-only) + its own thin writable layer + an isolated process
+  * you can run any number of containers from one image
+  * remove the container → its writable layer is gone (persistent data only in volumes)
+- registry - image storage (Docker Hub, ECR, GHCR); docker pull / docker push
+- docker daemon (dockerd) - creates, manages and monitors containers; uses containerd + runc under the hood
+- docker client - CLI (docker run/build/ps), talks to the daemon via REST API (unix socket)
 
---- image architecture 
-- FS - uses Union file system, where layers are overlaid on each other
-- layers - image consists of them, layers are combined after each executed command into one image
-- docker file - set of commands to create image
-- metadata - various tags, image name, size, etc.
+-- How a container is isolated (Linux kernel)
+- namespaces — what the process can SEE: its own PID, network, mount, UTS (hostname), IPC, user
+- cgroups — how much the process can USE: CPU, memory, I/O, pids
+- a container = a regular host process with namespaces + cgroups, not a VM (see vs/docker_vs_VM)
+
+--- image architecture
+- FS - Union file system (overlay2): layers are stacked, the top shows the merged result
+- layers - each RUN / COPY / ADD instruction creates a new layer (ENV, CMD, EXPOSE etc. are metadata only)
+  * layers are read-only and shared between images (one base image is stored on disk once)
+  * copy-on-write: a container modifies a file → the file is copied into its writable layer
+  * deleting a file in a later layer does not shrink the image — it still lives in the earlier layer
+- docker file - set of instructions to build an image (docker build)
+- metadata - tags, image name, size, entrypoint, env, etc.
+
+-- Dockerfile: what gets asked
+- layer cache: if an instruction and its input files didn't change, the layer comes from cache
+  * a layer changed → all layers below it are rebuilt
+  * so first COPY go.mod go.sum + go mod download, then COPY . (dependencies stay cached)
+- multi-stage build: compile in a heavy image, copy only the binary into the final one
+```
+FROM golang:1.23 AS build
+WORKDIR /src
+COPY . .
+RUN CGO_ENABLED=0 go build -o /app ./cmd/app
+FROM gcr.io/distroless/static
+COPY --from=build /app /app
+ENTRYPOINT ["/app"]
+```
+  * result: ~10–20 MB image instead of ~1 GB, smaller attack surface
+- CMD vs ENTRYPOINT
+  * ENTRYPOINT — what always runs; CMD — default arguments (overridden by `docker run image args`)
+  * exec form ["/app"] — the process is PID 1 and receives SIGTERM; shell form `/app` — PID 1 is sh, signals may not reach the app
+- COPY vs ADD — ADD can fetch URLs and unpack tar; use COPY by default (predictable)
+- .dockerignore — keep .git, node_modules, secrets out of the build context
+- don't run as root (USER app), don't bake secrets into layers (visible in docker history)
 
 --- volumes
--- host(bind volumes) - specify where it will be stored on host
-- can look through host what is stored
-- less secure
-- dependent on FS and may have portability issues because of this
+- why: the container's writable layer dies with it → data that must survive goes into a volume
+-- host(bind mounts) - you specify a host path: -v /host/path:/container/path
+- you can view/edit the data from the host (handy in dev: mount source code)
+- less secure (the container writes directly into the host FS)
+- depends on host FS layout → portability issues
 
--- docker(named volumes) - stored in special docker directory on host
-- isolation from host FS
-- easy to manage via CLI
-- access only through docker
+-- docker(named volumes) - stored in docker's directory on the host (/var/lib/docker/volumes): -v data:/var/lib/postgresql/data
+- isolated from host FS
+- easy to manage via CLI (docker volume ls/rm), survives container removal
+- accessed only through docker; the recommended option for DBs and prod data
 
--- temp - stored in RAM
+-- temp(tmpfs mount) - stored in host RAM
 - fast access
-- can store small volume
-- data is not saved after container restart
+- size limited by memory
+- data is lost when the container stops; good for temporary/secret files
 
 --- networks
 -- bridge(default)
-- containers are isolated from host
+- virtual network on the host (docker0); the container gets its own IP in it
+- not reachable from outside until you publish a port: -p 8080:80 (host:container)
 - containers can communicate with each other only within one host
+- user-defined bridge (docker network create) — has built-in DNS: containers resolve each other by name
+  (default bridge — only by IP); this is how docker compose works
 
 -- host
-- access to container can be obtained through host
-- no network isolation
-- less secure
+- the container uses the host network stack directly (app port = host port, no -p needed)
+- no network isolation → less secure, but no NAT overhead
+- port conflicts with the host
 
 -- overlay
-- containers can communicate with each other on different hosts
+- containers on different hosts in one virtual network (Docker Swarm)
 
 -- none
-- no network access (well only if directly addressed) 
+- loopback only, no network access (isolated batch jobs)

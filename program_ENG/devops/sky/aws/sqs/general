@@ -1,5 +1,6 @@
 --- Amazon SQS (Simple Queue Service)
-- managed queue in AWS: decouple producer/consumer
+- managed queue in AWS: decouple producer/consumer (the sender neither waits for nor knows the receiver)
+- pull model: the consumer fetches messages itself (ReceiveMessage), processes and deletes them (DeleteMessage)
 - load buffer, async, retry via visibility + DLQ
 
 -- Why
@@ -8,20 +9,26 @@
 
 -- Queue types
 -- Standard
-- high throughput; at-least-once; order best-effort; duplicates possible
+- nearly unlimited throughput; at-least-once; order best-effort; duplicates possible
 
 -- FIFO
 - order per MessageGroupId; exactly-once within dedup
-- lower TPS (batch / high-throughput mode help)
+- lower TPS: 300 API calls/s per action (with batches of 10 — 3000 msg/s); high-throughput mode — many times more
+- queue name must end with .fifo; Standard ↔ FIFO can't be converted — only a new queue
 
 -- Key settings
 - Retention: 1 min … 14 days (default 4 days)
-- Visibility Timeout: 0 … 12 hours
-- Redrive → DLQ after maxReceiveCount
-- Delay; SSE (SQS-managed / KMS)
+- Visibility Timeout: 0 … 12 hours (default 30 s) — how long a message is hidden from others after it's received
+- Redrive → DLQ after maxReceiveCount failed receives; DLQ redrive — move messages back after a fix
+- Delay: 0 … 15 min; Long polling: WaitTimeSeconds up to 20 s; SSE (SQS-managed / KMS)
+- message size: up to 1 MiB (before August 2025 — 256 KB)
 
 -- Integrations
 - Lambda event source, SNS→SQS, EventBridge Pipes
+- Lambda + SQS: Lambda polls the queue itself and invokes the function in batches
+  * function error → the whole batch returns to the queue; ReportBatchItemFailures — return only the failed messages
+  * queue visibility timeout ≥ 6 × function timeout (AWS recommendation), otherwise duplicates during retries
+- fan-out (one event → several consumers): SNS topic → several SQS queues
 - IAM on queue ARN; CloudWatch: messages*, AgeOfOldest
 
 
@@ -31,7 +38,9 @@
 - simpler ops than self-hosted broker for simple cases
 
 -- Cons
-- 256 KB; no schema; no real consumer groups
+- message size limit (1 MiB, previously 256 KB); no schema
+- no consumer groups like Kafka: a message is received by one consumer and after delete it's gone for everyone
+  → two different services can't read one queue independently (use SNS → N queues for that)
 - "exactly-once" only in AWS FIFO sense, not magic for the whole system
 
 -- Pitfalls
@@ -39,7 +48,7 @@
 - DLQ without alert = silent dumpster
 - short visibility → duplicate storm
 - retention expired → data gone
-- confuse with Kafka (no long retention replay as primary model)
+- confusing with Kafka: SQS is a task queue (processed → deleted, no replay); Kafka is a log (retains, can re-read from an offset)
 
 -- Setup
 - queue (+ FIFO?) + DLQ; IAM least privilege

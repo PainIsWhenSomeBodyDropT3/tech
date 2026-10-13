@@ -1,50 +1,61 @@
 --- Schema (Kafka)
 - контракт структуры сообщений между producer и consumer
-- без схемы — breaking changes ломают consumers silently
+- сам брокер Kafka schema не проверяет — видит только bytes
+- без схемы — breaking changes (переименовали поле) ломают consumers silently
+
+-- Schema Registry
+- отдельный сервис (Confluent / Apicurio / Redpanda), хранит версии схем по subject
+- producer регистрирует/находит schema → получает schema id
+- в сообщение пишется не сама схема, а 5 байт префикс: magic byte 0 + 4 байта schema id
+- consumer по id берёт схему из registry (с кэшем) и десериализует
+- при регистрации новой версии registry проверяет compatibility → несовместимую не пустит
 
 -- Зачем schema
 - validation payload при produce/consume
-- evolution без полного redeploy всех сервисов
-- documentation контракта (topic-value schema)
+- evolution без одновременного redeploy всех сервисов
+- documentation контракта (subject topic-value)
 
 -- Форматы
 -- JSON
 - human readable, schema optional (JSON Schema)
-- большой payload, нет compact binary
-- loose typing
-
+- большой payload (имена полей в каждом сообщении), loose typing
 -- Avro
-- compact binary, schema embedded by id (с registry)
-- strong typing, default values, unions
+- compact binary: в данных нет имён полей → без схемы не прочитать
+- strong typing, default values, unions (union {null, string} = nullable поле)
 - de-facto standard в Kafka ecosystem (Confluent)
-
 -- Protobuf
-- compact, codegen, backward compat via field numbers
-- популярен в gRPC + Kafka combo
+- compact, codegen; совместимость через номера полей (tag)
+  * номер поля нельзя менять/переиспользовать; удалённые — в reserved
+- популярен в gRPC + Kafka combo, удобен в Go
 
 -- Avro vs JSON vs Protobuf (кратко)
-- Avro: best для Kafka + schema registry, evolution rules
+- Avro: best для Kafka + schema registry, строгие правила evolution
 - Protobuf: gRPC shops, strict codegen
 - JSON: простота, debug, но хуже evolution и size
 
 -- Compatibility modes
--- BACKWARD (default)
-- new schema может читать old data
-- можно добавлять fields with defaults, не удалять required
-
+-- BACKWARD (default в Confluent SR)
+- новая схема читает данные, записанные старой
+- можно: удалять поля, добавлять поля С default
+- порядок деплоя: сначала обновляем consumers, потом producers
 -- FORWARD
-- old consumer читает new data
-- можно удалять fields with defaults
-
+- старая схема читает данные, записанные новой
+- можно: добавлять поля, удалять поля С default
+- порядок деплоя: сначала producers, потом consumers
 -- FULL
-- backward + forward
-
+- backward + forward: добавлять/удалять только поля с default; порядок деплоя любой
+-- *_TRANSITIVE
+- проверка против ВСЕХ прошлых версий, а не только последней
 -- NONE
-- anything goes — опасно
+- проверки нет — опасно
+
+-- Пример
+- v1 {id, name}; v2 добавили email без default
+  * BACKWARD: нет — новый reader читает старое сообщение, email взять неоткуда
+  * с default "" → OK
 
 -- Настройка
-- Schema Registry HA (3 nodes)
-- subject naming: topic-value strategy
+- Schema Registry HA (несколько инстансов)
+- subject naming: TopicNameStrategy (topic-value / topic-key)
 - CI: schema compatibility check before deploy
-- producer: AvroSerializer + registry URL
-- consumer: specific reader vs generic record
+- producer: Avro/Protobuf serializer + registry URL; auto.register.schemas=false в prod

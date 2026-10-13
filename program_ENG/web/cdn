@@ -1,18 +1,24 @@
 --- CDN — Content Delivery Network
-- geographically distributed edge servers caching/proxying content closer to the user
+- geographically distributed edge servers (PoPs) caching/proxying content closer to the user
+- origin — your source server/bucket from which the CDN pulls content
 - goal: latency, origin offload, partial protection
+
+-- How the user reaches the nearest edge
+- GeoDNS: DNS returns the IP of the nearest PoP based on the resolver location
+- or Anycast: one IP announced from many locations, BGP routing leads to the nearest one
 
 -- Why
 - static (JS/CSS/img/video) with low RTT
-- reduce load on origin
-- absorb some spikes / primitive DDoS shield from the CDN provider
-- TLS termination at the edge (often)
+- reduce load on origin (cache hit ratio 90%+ → origin sees only a small share of traffic)
+- absorb spikes / DDoS shield from the CDN provider (huge distributed capacity, WAF, rate limit)
+- TLS termination at the edge (often) — short handshake to the nearest PoP
 
 -- Models
 -- Pull (origin fetch)
 - client → edge; cache miss → origin → cache → client
 - convenient for relatively dynamic / not pre-uploaded content
-- risk: stampede on origin on miss; need negative caching / request collapsing
+- risk: stampede on origin on miss (many simultaneous misses for one object → all hit origin)
+  → request collapsing (one request to origin, others wait for it) and negative caching (cache 404s briefly too)
 
 -- Push (preload)
 - content is uploaded to the CDN in advance (API/upload)
@@ -20,9 +26,17 @@
 - version control is yours; no "surprise" cold miss (if rolled out)
 
 -- What gets cached
-- Cache-Control / CDN-specific headers (s-maxage, stale-while-revalidate)
-- cache key: URL + sometimes Vary (Accept-Encoding, Cookie — carefully)
+- controlled by origin headers: Cache-Control: max-age (for the browser), s-maxage (for shared caches/CDN)
+- stale-while-revalidate — serve stale immediately and refresh in the background
+- cache key: URL + sometimes Vary (Accept-Encoding, Cookie — carefully: Vary: Cookie nearly kills caching)
 - HTML often short TTL or bypass; assets — long TTL + fingerprint in the name
+- never cache private data on the CDN (Cache-Control: private / no-store) — otherwise one user sees another's data
+
+-- Invalidation (how to update cached content)
+- versioned/fingerprinted names: app.3f9a1c.js → new build = new URL, old cache does not interfere (best way)
+- purge / invalidation API — remove an object/prefix/tag from all edges (slower, sometimes paid)
+- short TTL for frequently changing content
 
 -- Practice / setup
-- Cloudflare/Fastly/CloudFront — choose by DNS/WAF/pricing
+- Cloudflare/Fastly/CloudFront/Akamai — choose by DNS/WAF/pricing
+- lock the origin from direct access (CDN IPs only), otherwise DDoS protection is bypassed

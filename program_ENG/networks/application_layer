@@ -1,5 +1,5 @@
 --- Application layer (OSI L7)
-- interface for applications: "as if lower layers do not exist"
+- interface for applications: they work "as if lower layers do not exist"
 - data, message semantics, user-facing protocols
 
 -- Tasks
@@ -10,15 +10,27 @@
 
 -- "Emulating network transparency"
 - app sees stream/messages, not ARP/IP routing
-- errors still surface (timeout, reset, DNS fail)
+- errors still surface (timeout, reset, DNS fail) → the app must handle them
 
--- L7 protocols (examples)
-- HTTP / HTTPS
-- DNS (often considered application)
-- SMTP / IMAP / POP3
-- FTP / SFTP
-- SSH, Telnet
-- gRPC (HTTP/2), WebSocket (upgrade over HTTP)
+-- L7 protocols (examples, default port)
+- HTTP (80) / HTTPS (443) — details in [web/http]
+- DNS (53)
+- SMTP (25/587) — sending mail; IMAP / POP3 — reading mail
+- FTP (21); SFTP is not FTP, it's file transfer over SSH (22)
+- SSH (22), Telnet (23, unencrypted — obsolete)
+- gRPC (over HTTP/2), WebSocket (upgrade over HTTP)
+
+-- DNS (Domain Name System)
+- translates a name (example.com) into an IP; a distributed hierarchical database
+- hierarchy: root (.) → TLD (.com) → the domain's authoritative server (example.com)
+- a recursive resolver (ISP's, 8.8.8.8, 1.1.1.1) walks the hierarchy on behalf of the client:
+  * client makes 1 "recursive" query, the resolver makes a series of "iterative" ones (root → TLD → authoritative)
+- caches at every step: browser → OS (+ /etc/hosts) → resolver; a record lives in cache for TTL seconds
+- record types: A (IPv4), AAAA (IPv6), CNAME (alias to another name), MX (mail server), NS (who is authoritative for the zone),
+  TXT (domain verification, SPF), SRV (host+port of a service), PTR (reverse: IP → name)
+- transport: UDP 53; TCP 53 for large responses and zone transfers; DoH/DoT — DNS over HTTPS/TLS (encrypted queries)
+- practice: a new IP is "not visible right away" because of caches → lower the TTL in advance before a migration
+- tools: dig, nslookup
 
 -- vs Presentation / Session in OSI
 - OSI separates L5/L6/L7
@@ -27,5 +39,8 @@
 
 -- Where the logic lives
 - serialization (JSON, Protobuf) — app concern
-- retries, idempotency keys — app
+- retries, timeouts, idempotency keys — app
 - connection pooling — app/library
+
+-- See also
+- full path of a request from URL to page — [networks/url_in_browser]

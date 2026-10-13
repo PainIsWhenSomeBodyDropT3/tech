@@ -1,42 +1,75 @@
--- Transactions 
+-- Transactions
 - a set of operations that are executed either completely or not executed at all
+- example: money transfer = debit account A + credit account B; failure in the middle → both operations are rolled back
+  BEGIN; UPDATE acc SET bal = bal - 100 WHERE id = 1; UPDATE acc SET bal = bal + 100 WHERE id = 2; COMMIT;
 
 -- ACID
-- Atomicity - all or nothing
-- Consistency - after transaction completion, all data must comply with certain constraints and integrity rules
-- Isolation - parallel transactions do not affect each other (no anomalies)
-- Durability - data is preserved after commit
+- Atomicity - all or nothing (on error/ROLLBACK all changes of the transaction are undone)
+- Consistency - a transaction moves the DB from one valid state to another:
+  constraints (PK, FK, CHECK, UNIQUE) and integrity rules hold; some rules are the application's responsibility
+- Isolation - concurrent transactions do not interfere with each other; HOW MUCH is defined by the isolation level
+  (full isolation = Serializable, weaker levels allow some anomalies)
+- Durability - after COMMIT data is not lost even if the server crashes (in PG — thanks to WAL + fsync)
 
--- types of anomalies 
-- dirty read - when uncommitted data is read
-- lost update - when one transaction overwrites data from another transaction
-- non-repeatable read - when 2 reads of the same data return different results
-- phantom read - when 2 reads of the same data return different number of results
+-- types of anomalies
+- dirty read - reading uncommitted data of another transaction (which may later roll back)
+- lost update - two transactions read the same value and both write a result based on it,
+  one write overwrites the other
+  * example: both read counter=10, both write 11 → should be 12
+- non-repeatable read - the same row is read twice within a transaction and returns different values,
+  because another transaction did UPDATE and committed between the reads
+- phantom read - the same query with a condition (WHERE price > 100) returns a different SET of rows twice,
+  because another transaction inserted/deleted matching rows
+- write skew (serialization anomaly) - two transactions read shared data, each changes ITS OWN row, together they break a rule
+  * example: rule "at least 1 doctor on call"; two doctors simultaneously see "two on call" and both leave → 0 on call
 
---- isolation levels: 
+--- isolation levels:
+- PG specifics of the levels (40001 errors, write skew) — see also names/postgres/MVCC, locks — names/postgres/locks
+- defaults: PostgreSQL — Read committed, MySQL InnoDB — Repeatable read
+- what each level allows (per SQL standard; + PG differences):
+  * Read uncommitted: dirty, non-repeatable, phantom, lost update
+  * Read committed: non-repeatable, phantom, lost update
+  * Repeatable read: phantom (per standard; PG has no phantoms here), write skew
+  * Serializable: nothing
+
 -- Read uncommitted
-- does not eliminate any anomalies
+- allows dirty reads
+- in PostgreSQL it actually behaves like Read committed (PG has no dirty reads at all)
 
--- Read committed 
-- we see only committed changes 
+-- Read committed
+- we see only committed changes
+- the snapshot is taken at the start of EACH statement, so two SELECTs in one transaction can see different data
 - eliminates dirty read
 
--- Repeatable read 
-- uses snapshot mechanism (SI - snapshot isolation)
-- data read by transaction will not change until its completion 
-- eliminates dirty read and non-repeatable read
-- does not eliminate lost update
+-- Repeatable read
+- uses snapshot mechanism (SI - snapshot isolation): the snapshot is taken once, at the first query of the transaction
+- data read by the transaction will not change until its completion
+- eliminates dirty read and non-repeatable read; in PG also phantoms
+- lost update:
+  * PG: if two transactions update the same row, the second gets the error
+    "could not serialize access due to concurrent update" → the application must retry the transaction
+  * MySQL InnoDB: lost update is possible with "read → compute in code → write" without FOR UPDATE
+- does not eliminate write skew
 
--- Serializable 
-- eliminates all anomalies
+-- Serializable
+- eliminates all anomalies: the result is as if transactions ran one after another
 - transactions run in parallel - although it seems sequential
-- uses SSI (serializable snapshot isolation) - this means that the system can track situations
-when a conflict occurs in transactions and in such case the system restarts transaction execution and 
-that's why this level of protection is slow and resource-intensive
+- PG uses SSI (serializable snapshot isolation): snapshots + tracking read/write dependencies between transactions
+- on a dangerous conflict the DB ABORTS one of the transactions with serialization_failure (SQLSTATE 40001)
+- the DB does not restart the transaction itself — retry must be done by application code
+- cost: tracking overhead + aborts/retries under high contention
 
--- techniques for preventing anomalies in transactions 
-- for update - locks rows, consumes a lot of resources, possible locks and long waits
-- set isolation level 
-- set prefix for fields
-- outbox pattern - when talking about distributed transactions
-- saga pattern - when talking about distributed transactions 
+-- techniques for preventing anomalies in transactions
+- atomic UPDATE instead of read-modify-write: UPDATE t SET cnt = cnt + 1 WHERE id = 1 (lost update impossible)
+- SELECT ... FOR UPDATE - pessimistic lock of the selected rows until the end of the transaction;
+  other writers wait → possible waits and deadlocks (see vs/pessimist_vs_optimist_lock)
+- raise isolation level (Repeatable read / Serializable) + retry on serialization errors
+- version column (optimistic lock): UPDATE ... SET version = version + 1 WHERE id = ? AND version = ?;
+  0 rows updated → someone was faster → retry
+- constraints (UNIQUE, CHECK) - last line of defense against invalid data
+- for distributed transactions (several services/DBs, no shared BEGIN…COMMIT):
+  * 2PC (two-phase commit) - coordinator: prepare on all participants → commit on all; blocking if the coordinator dies
+  * outbox pattern - business data and the event are written in one local transaction (event goes to an outbox table),
+    a separate process reads outbox and publishes to the broker → no "saved to DB but not sent to Kafka" problem
+  * saga pattern - a chain of local transactions across services; on a failed step compensating actions run
+    (cancel booking, refund money); no isolation between steps

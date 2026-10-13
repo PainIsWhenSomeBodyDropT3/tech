@@ -3,24 +3,39 @@
 - defer — отложенный вызов; panic — аварийная раскрутка; recover — перехват panic в той же goroutine
 
 -- defer
-- регистрирует вызов, исполняется при выходе из функции (return / panic) в LIFO
-- аргументы вычисляются сразу в момент defer (осторожно с переменными цикла)
+- регистрирует вызов, исполняется при выходе из функции (return / panic) в LIFO (последний defer — первым)
+- аргументы вычисляются сразу в момент defer, а замыкание видит переменную на момент выполнения:
+  x := 1
+  defer fmt.Println(x)              // напечатает 1
+  defer func() { fmt.Println(x) }() // напечатает 2
+  x = 2
 - defer f().Close() — f() вызывается сейчас, Close — при выходе
+- defer выполняется после вычисления return-значений, поэтому может менять именованные результаты:
+  func f() (n int) { defer func() { n++ }(); return 1 }   // вернет 2
+  * так делают: defer func() { if err != nil { tx.Rollback() } }() / оборачивание err
+- defer в цикле срабатывает в конце ФУНКЦИИ, а не итерации → файлы/локи копятся; вынести тело цикла в функцию
+- os.Exit и log.Fatal НЕ выполняют defer'ы
+- стоимость: с Go 1.14 open-coded defers — почти бесплатно в обычных случаях
 - типично: unlock, Close, rollback, метрики timing
 
 -- panic
-- останавливает нормальный flow, бежит по defer'ам вверх по стеку
-- можно вызвать panic(v) самому; runtime тоже (nil deref, out of range)
-- для ожидаемых ошибок — error, не panic
-- panic в goroutine ≠ авто-recover в main: без recover на этой G — процесс умрёт (если дойдёт)
+- останавливает нормальный flow, выполняет defer'ы текущей функции и идет вверх по стеку вызовов, выполняя их defer'ы
+- можно вызвать panic(v) самому; runtime тоже (nil deref, index out of range, nil map write, деление на 0)
+- для ожидаемых ошибок — error, не panic; panic — для багов/невозможных состояний (и Must* при инициализации)
+- panic в goroutine без recover В ЭТОЙ ЖЕ goroutine роняет весь процесс
+  * recover в main или в родительской goroutine чужую panic НЕ ловит
+  * поэтому в каждой долгоживущей/фоновой goroutine — свой defer recover()
+- НЕ ловятся recover'ом (fatal error): concurrent map writes, deadlock, out of memory, stack overflow
 
 -- recover
-- только внутри defer'd функции той же goroutine: if r := recover(); r != nil { … }
-- возвращает аргумент panic или nil
-- после recover функция может продолжить (обычно return err)
+- работает только при вызове НАПРЯМУЮ в defer'd функции той же goroutine:
+  defer func() { if r := recover(); r != nil { … } }()
+  * recover вне defer или во вложенной функции, вызванной из defer, вернет nil
+- возвращает аргумент panic или nil (если panic не было)
+- после recover паника останавливается, функция с defer завершается нормально и возвращает именованные результаты
+  (так можно превратить panic в error: defer func() { if r := recover(); r != nil { err = fmt.Errorf("panic: %v", r) } }())
 
 -- Связка
-- defer + recover на границе: HTTP handler, worker job, middleware
-- не глотать panic молча без лога/метрик
+- defer + recover на границе: HTTP handler, worker job, middleware (net/http сам ловит panic в handler'е)
+- не глотать panic молча без лога/метрик (stack trace: debug.Stack())
 - re-panic если не ваш уровень ответственности
-

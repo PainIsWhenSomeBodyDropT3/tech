@@ -1,35 +1,59 @@
---- Google Cloud Pub/Sub (Publish/Subscribe) 
-- управляемый гуглом сервис для обмена сообщениями
+--- Google Cloud Pub/Sub (Publish/Subscribe)
+- полностью управляемый (serverless) сервис обмена сообщениями в GCP: нет брокеров/партиций, которые надо админить
+- модель: publisher → topic → subscription(s) → subscriber(s)
+- по умолчанию at-least-once; ack на каждое сообщение (как очередь, а не offset как Kafka)
 
 --- Topic
-- канал, куда публикуются сообщения
+- именованный канал, куда publisher-ы публикуют сообщения
 
 --- Message
-- сообщение, которое публикуется в Topic
+- data (bytes, до 10MB) + attributes (key-value метаданные) + messageId + publishTime (+ ordering key)
+
+--- Subscription (ключевое понятие)
+- именованный ресурс, привязанный к topic: «очередь» сообщений для одного потребителя-сервиса
+- каждая subscription получает КАЖДОЕ сообщение topic-а → несколько subscriptions = fan-out
+- несколько subscriber-клиентов на одной subscription делят сообщения → load balancing
+  * аналог: subscription ≈ consumer group в Kafka / своя queue в RabbitMQ
 
 --- Subscriber
--- подписчик, который подписывается на Topic и получает сообщения
+- клиент, который получает сообщения из subscription и подтверждает их (ack)
+- ack deadline (default 10s, до 600s): нет ack вовремя → сообщение будет доставлено снова
+  * клиентские библиотеки сами продлевают deadline (modifyAckDeadline), пока обработка идёт
+- nack → немедленная повторная доставка
 
 -- Pull subscriber
-- подписчик сам запрашивает сообщения
-- сами контролируем скорость обработки\получения сообщений
-- нужна доп логика, чтобы знать когда опрашивать Topic
+- подписчик сам запрашивает сообщения (в библиотеках — StreamingPull, постоянный gRPC-стрим)
+- сами контролируем скорость: flow control (max outstanding messages/bytes)
+- подходит для воркеров с большим/неравномерным объёмом; поддерживает exactly-once delivery
 
 -- Push subscriber
-- подписчик получает сообщения от Topic
-- гугл сам контролирует скорость обработки\получения сообщений
-- может быть беда, если sub либо умирает, либо не успевает обработать сообщения(bottle neck trouble)
+- Pub/Sub сам шлёт HTTPS POST на endpoint (Cloud Run, Functions, свой сервис)
+- ответ 2xx = ack; иначе / timeout → retry с backoff
+- скорость регулирует Google (slow-start: растит поток, пока endpoint отвечает успешно)
+- риск: endpoint умер или не успевает → ретраи, рост backlog; нужен публичный/аутентифицированный endpoint
+
+-- Export subscriptions
+- BigQuery / Cloud Storage subscription — пишет сообщения напрямую в таблицу/бакет без своего кода
+
+--- Важные фичи
+- ordering keys: при включённом ordering сообщения с одним ключом доставляются по порядку (в одном регионе)
+- exactly-once delivery (опция pull-подписки): нет повторной доставки после успешного ack (в рамках региона)
+- dead-letter topic: после N неудачных доставок (5–100) сообщение уходит в отдельный topic
+- retry policy: немедленно или экспоненциальный backoff
+- retention: неподтверждённые хранятся до 7 дней (default); topic retention до 31 дня
+- seek: перемотать subscription на время/snapshot → replay
+- filter: subscription получает только сообщения с нужными attributes
 
 -- плюсы
-- для dev-разработки исп. emulator
-- уже имеется интеграция с другими GOOGLE сервисами
-- автомаштабирование
-- гарантия достaвки
-- надежность
-- глабольная доставка - тк гугл везде
-- асинх
+- serverless: автомасштабирование, нет ops (брокеров, партиций, дисков)
+- глобальный сервис, высокая доступность (данные реплицируются по зонам)
+- интеграция с GCP (Cloud Run, Functions, Dataflow, BigQuery, Storage)
+- для локальной разработки есть emulator
+- at-least-once гарантия, DLQ, ordering, exactly-once — опциями
 
 -- минусы
-- no money no funny
-- нужно соответствовать нормативным требованиям(слово ниггер лучше не использовать как название топика)
-- отсутсвие тонкой настройки(хотя кому она нужна)
+- платный (за объём данных), vendor lock-in на GCP
+- меньше тонкой настройки и контроля, чем Kafka (нет партиций, offsets, compaction)
+- latency выше, чем у self-hosted NATS/Kafka
+- порядок только per ordering key и ценой throughput; по умолчанию порядка нет, дубли возможны
+- квоты и лимиты (размер сообщения 10MB, квоты publish/subscribe)

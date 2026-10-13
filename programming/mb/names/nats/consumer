@@ -1,34 +1,55 @@
---- Если есть jetstream
+--- NATS Consumer
+- в core NATS consumer = просто подписка (Subscribe) на subject
+- в JetStream consumer = серверный объект над Stream: «курсор» + состояние доставки/ack-ов
+
+--- Без JetStream (core NATS)
+
+-- Только push
+- сервер сразу шлёт сообщение всем подходящим подписчикам и нигде его не хранит
+- подписчик offline / не успел подписаться → сообщение потеряно (at-most-once)
+
+-- Ack
+- ack-ов нет: core NATS не знает и не хранит, обработано ли сообщение
+
+-- Queue group (аналог consumer group)
+    nc.QueueSubscribe("orders.created", "workers", handler)
+- подписчики с одинаковым именем queue group делят сообщения: каждое получает только один из группы
+- автоматический load balancing (случайный выбор участника); группа задаётся клиентом, на сервере не конфигурируется
+- обычные подписчики на тот же subject получают свою копию параллельно с группой
+- в группе нет никого → сообщение потеряно
+
+--- С JetStream
+
+-- Consumer (общее)
+- durable (имя, переживает рестарт, сервер помнит позицию) или ephemeral (удаляется без клиентов)
+- DeliverPolicy — откуда начать: all / last / new / by_start_sequence / by_start_time
+- FilterSubject(s) — читать только часть subjects стрима
+- AckPolicy: explicit (default, ack на каждое) / all (ack N подтверждает всё до N) / none
+- AckWait (default 30s): нет ack за это время → redelivery
+- MaxDeliver — лимит попыток (poison message не крутится вечно)
+- MaxAckPending — максимум сообщений «в работе» без ack (backpressure)
+
+-- Виды ack
+- Ack — обработано
+- Nak — не обработано, переслать (можно с задержкой)
+- InProgress — «ещё работаю», продлить AckWait
+- Term — больше не присылать (битое сообщение)
+
+-- Pull consumer (рекомендуемый)
+- consumer сам запрашивает пачку: Fetch(batch) / Consume(callback)
+- сам контролирует темп → естественный backpressure, легко масштабировать
+- несколько инстансов на одном durable pull consumer → делят сообщения (work queue / «consumer group»)
 
 -- Push consumer
-- сервер сам решает когда отправить сообщение 
-- после доставки сообщения клиенту, сообщение удаляется из Stream
+- сервер сам шлёт сообщения на deliver subject
+- ack тоже нужен (AckPolicy работает так же)
+- балансировка между инстансами — через deliver group (queue group)
+- риск slow consumer, если клиент не успевает; в новом Go API (nats.go/jetstream) push — legacy, предпочтителен pull
 
--- Pull consumer
-- consumer сам решает когда и сколько сообщений он готов обработать
-- после обработки, ОБЯЗАТЕЛЬНО вышла ack пакет, иначе сообщение будет повторно выслано
-
--- Consumer strategy
-- всегда отправлять ack пакеты, чтобы уведомлять о доставке сообщения
-
--- Consumer group
-- группа consumer-ов, которые обрабатывают сообщения из Stream
-- в группе либо все pull либо все push consumers
-- каждое сообщение обрабатывается только одним consumer-ом из группы
-- если consumer не отправил ack пакет, то сообщение будет отправлено другому consumer-у из группы
-- автоматический load balancing
-
---- Если нет jetstream 
-
--- Push consumer only
-- сервер сам решает когда отправить сообщение и сообщение больше не хранится в NATS
+-- Удаление сообщений
+- ack НЕ удаляет сообщение из Stream сам по себе — это решает retention policy стрима
+  * limits — хранится до лимитов; interest/workqueue — удаляется после ack (см. stream)
 
 -- Consumer strategy
-- никогда не отправляет ack пакеты, тк NATS не важно доставилось сообщение или нет
-
--- Consumer group(queue group)
-- группа consumer-ов, которые обрабатывают сообщения прямо из NATS
-- только push consumer-ы могут быть в группе
-- автоматический load balancing
-- каждое сообщение обрабатывается только одним consumer-ом из группы
-- если в группе нет consumer-ов, то сообщение будет потеряно
+- всегда явный ack после обработки + идемпотентный обработчик (redelivery = дубли)
+- MaxDeliver + обработка «последней попытки» (Term / свой DLQ subject)

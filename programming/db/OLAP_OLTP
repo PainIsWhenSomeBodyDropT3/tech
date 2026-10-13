@@ -6,11 +6,14 @@
 - длинные read-heavy запросы: агрегаты, сканы, многомерный анализ
 - примеры: продажи/финансы/KPI дашборды, cohort, funnel
 - данные часто денормализованы (star/snowflake), колоночное хранение
+  * star schema: в центре таблица фактов (продажи: дата, товар_id, сумма), вокруг таблицы-измерения (товар, клиент, дата)
+  * snowflake: то же, но измерения нормализованы (товар → категория отдельной таблицей)
+- типичный запрос: SELECT region, SUM(amount) FROM sales WHERE date >= '2024-01-01' GROUP BY region (миллионы строк → одна таблица итогов)
 - freshness может отставать (batch ETL) или near-real-time (streaming)
 
 -- Плюсы OLAP
 - быстрые тяжёлые SELECT по большим объёмам
-- удобные кубы / window / rollup
+- удобные кубы (OLAP cube — предагрегаты по нескольким измерениям: регион × месяц × товар) / window / rollup
 - сжатие колонок → дешевле хранить историю
 
 -- Минусы OLAP
@@ -21,6 +24,7 @@
 -- OLTP (Online Transaction Processing)
 - короткие read/write транзакции, low latency, высокая concurrency
 - примеры: банк, booking, inventory, CRM write-path
+- типичный запрос: SELECT * FROM orders WHERE id = 42; UPDATE orders SET status = 'paid' WHERE id = 42
 - нормализация, индексы под точечный доступ, ACID
 
 -- Плюсы OLTP
@@ -42,4 +46,5 @@
 -- Практика
 - OLTP: нормализация + индексы + короткие tx
 - OLAP: колонки, партиции по дате, pre-agg
-- связка: CDC (Debezium) / ETL; read replica только для лёгкой аналитики
+- связка: CDC (Change Data Capture — поток изменений из WAL/binlog, напр. Debezium → Kafka) / ETL в OLAP-хранилище
+- read replica OLTP-базы годится только для лёгкой аналитики (тяжёлые запросы всё равно грузят реплику и держат snapshot)

@@ -1,37 +1,56 @@
 --- Pessimistic locking vs optimistic locking
+- both are ways not to lose an update (lost update) when several clients change the same data
+- pessimistic: "there will be a conflict" → lock in advance; optimistic: "a conflict is unlikely" → check on write
+- PostgreSQL lock modes in detail — see names/postgres/locks
 
---- Optimistic locking 
+--- Optimistic locking
 -- operation
 - Data reading: Client reads data along with version number or timestamp.
-- Data modification: Client makes changes in memory but doesn't write changes to table
+- Data modification: Client makes changes in memory but doesn't write changes to table (no locks in the DB)
 - Data writing: When saving changes system checks if data hasn't changed since reading by COMPARING VERSIONS.
 - If versions match: Changes are applied, version is updated.
-- If versions don't match: Operation is rejected, retry required. 
+- If versions don't match: Operation is rejected, retry required (re-read and apply again / show an error).
+- example (check and write are one atomic UPDATE):
+  SELECT balance, version FROM acc WHERE id = 1;            -- version = 5
+  UPDATE acc SET balance = 90, version = version + 1 WHERE id = 1 AND version = 5;
+  -- 0 rows affected → someone already updated → retry
+- same idea elsewhere: CAS (compare-and-swap), WATCH in Redis, _seq_no in Elasticsearch, ETag/If-Match in HTTP
 
 -- pros
-- for systems where more reading
-- excellent performance because no read blocking
+- for systems with mostly reads and few competing writes
+- high performance because there are no read locks and no waiting
 - no deadlock
+- data can be "held" for a long time without a lock (a user edits a form for 5 minutes)
 
 -- cons
-- if many writes, there will be more conflicts, which hits performance
+- if many writes hit the same rows, there will be more conflicts and retries, which hits performance
+- retry logic has to be written in the application
 
 -- usage
-- systems where minimal delays are important and data stability is not priority
+- low contention on the same rows: profile/document editing, CMS, cart
+- long "user" operations between read and write (you can't keep a DB transaction open for minutes)
+- integrity is NOT worse: a conflict is guaranteed to be detected
 
 --- Pessimistic locking
 -- operation
 - Data reading with lock: Client reads data and simultaneously locks it for other clients.
-- Data modification: Client makes changes.
-- Data writing: Client saves changes, releasing lock.
+  * in SQL: BEGIN; SELECT ... FROM acc WHERE id = 1 FOR UPDATE;
+- Data modification: Client makes changes (UPDATE). Other transactions that want to change/lock this row wait.
+- Data writing: the lock is released on COMMIT / ROLLBACK of the transaction.
+- variants: FOR UPDATE NOWAIT (error immediately if busy), FOR UPDATE SKIP LOCKED (skip locked rows —
+  task queue pattern: several workers take different tasks), FOR SHARE (shared lock)
 
 -- pros
-- no conflicts 
+- no conflicts and retries: whoever took the lock is guaranteed to write
 - maintains data integrity at lock moment
 
 -- cons
-- deadlock possible and some mechanism needed to solve this
-- delays hit performance and latency
+- deadlock possible: T1 holds row A and waits for B, T2 holds B and waits for A
+  * the DB detects the deadlock itself and aborts one of the transactions (it must be retried)
+  * prevention: take locks in the same order (sort ids), short transactions, lock_timeout
+- waiting on locks hits performance and latency
+- you can't hold a lock during user input / a long HTTP call
 
 -- usage
-- systems where data consistency is important - basically transactions, money, banks
+- high contention on the same rows and expensive retry: money debit, stock levels, seat booking
+- systems where data consistency is important - transactions, money, banks

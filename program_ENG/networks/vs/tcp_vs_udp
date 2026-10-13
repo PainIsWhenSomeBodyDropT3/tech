@@ -3,40 +3,47 @@
 
 -- TCP
 - connection-oriented (handshake + teardown)
-- reliable: ACK, retransmit, ordering
+- reliable: ACK, retransmit, ordering, duplicate removal
 - congestion + flow control
-- byte stream (not "messages")
-- more expensive latency/CPU on setup and control
+- byte stream (not "messages"): 2 send calls may arrive in one recv and vice versa
+  * → the app splits the stream into messages itself (framing: length prefix, \n delimiter)
+- header 20–60 bytes
+- more expensive in latency (handshake) and CPU/memory (state, buffers)
 
 -- UDP
 - connectionless datagrams
-- no delivery / order / duplicate guarantee
+- no guarantee of delivery / order / no duplicates
+- keeps message boundaries: 1 send = 1 datagram = 1 recv
 - no congestion control out of the box
-- simple, low overhead
+- simple, 8-byte header
 - app fixes reliability itself if needed
 
 -- Comparison (cheat sheet)
 - connection: yes / no
-- delivery: guarantee / best-effort
+- delivery: guaranteed / best-effort
 - order: yes / no
-- start speed: handshake / send immediately
+- data: byte stream / separate messages
+- start speed: handshake 1 RTT / send immediately
 - congestion control: yes / no (usually)
-- path failover: state on ends / each packet independent
+- state: on both ends (buffers, seq, timers) / none
 
 -- When TCP
-- money, RPC, files, HTTP, SSH
-- need correctness of the byte stream
+- money, RPC, files, HTTP/1.1 and HTTP/2, SSH, databases
+- correctness of the byte stream is required
 
 -- When UDP
-- realtime: VoIP, games, video (with codec + jitter buffer)
-- DNS (often), discovery, QUIC over UDP
-- custom reliability (QUIC, WebRTC)
+- realtime: VoIP, games, video (with codec + jitter buffer) — better to lose a packet than wait for a retransmit
+- DNS (UDP 53; TCP for large responses), DHCP, discovery, metrics (StatsD)
+- custom reliability over UDP: QUIC (HTTP/3), WebRTC
 
--- Routing
-- TCP does not fix a path; state only on endpoints
-- UDP is "simpler" for middleboxes — sometimes the opposite (NAT timeouts)
+-- Routing and NAT
+- TCP does not fix a path; state lives only on the endpoints
+- NAT/firewall see where a TCP connection starts (SYN) and ends (FIN); for UDP they don't
+  * → UDP mappings are kept by timeout (often 30–120 s), keepalives are needed
 
 -- Pitfalls
-- "UDP is always faster" — under loss TCP may win on goodput
-- TCP head-of-line blocking (HTTP/1; partly HTTP/2)
+- "UDP is always faster" — under loss TCP may win on goodput (useful throughput) if the app handles loss poorly
+- TCP head-of-line blocking: 1 lost segment → all following bytes wait for its retransmit
+  * HTTP/2 multiplexes many requests over one TCP → one loss stalls all streams
+  * HTTP/3 (QUIC over UDP) fixes it: a loss blocks only its own stream
 - firewall: UDP is often filtered harder

@@ -4,7 +4,7 @@
 
 -- Причины
 - низкий priority + всегда есть high-priority работа
-- unfair lock: один поток постоянно выигрывает acquire
+- unfair lock: один поток постоянно выигрывает acquire (только что отпустивший поток «горячий» и успевает схватить снова)
 - writer starvation при RW-lock (readers never stop)
 - scheduling policy без aging
 
@@ -23,6 +23,15 @@
 - priority повышается со временем ожидания
 - классический антидот к priority starvation
 
+-- Priority inversion (родственная проблема)
+- low-priority поток держит lock, high-priority ждёт его, а medium-priority вытесняет low → high стоит бесконечно
+- решение: priority inheritance — держатель lock временно получает приоритет ожидающего
+
+-- В Go
+- sync.Mutex: если goroutine ждёт lock > 1 ms, mutex переходит в starvation mode — lock передаётся строго по очереди (FIFO) ожидающим
+- sync.RWMutex: ждущий writer блокирует новых readers → writer не голодает
+- select при нескольких готовых каналах выбирает случайно — чтобы ни один case не голодал
+
 -- Когда встречается на практике
 - thread pool: длинные tasks блокируют short
 - DB: long transactions держат locks
@@ -30,4 +39,4 @@
 
 -- Как детектить
 - метрики: wait time, queue age, lock hold time
-- «task never completes» при load, но CPU не 100% idle
+- «task never completes» при load, хотя CPU не простаивает

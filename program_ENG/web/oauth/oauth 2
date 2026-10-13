@@ -1,83 +1,108 @@
 --- OAuth 2.0
-- authorization protocol that allows getting access to resource without need to reveal 
-user credentials
-- JWT can be used as token format in OAuth
+- protocol (framework) for delegated authorization: the user allows an application limited access
+  to their resources on another service WITHOUT giving the application their login/password
+- example: "service X wants to read your Google Calendar" → you log in to Google, and X gets a token with scope calendar.read
+- JWT can be used as the token format in OAuth (but the spec does not define the format)
+- current state: OAuth 2.1 (draft) + Security BCP (RFC 9700, 2025) — implicit and password grants removed,
+  PKCE mandatory for public clients
 
----- Main components
--- Resource Owner 
-- one who owns resource (some microservice) 
-- third-party application
+---- Main components (roles)
+-- Resource Owner
+- the owner of the resource — usually the user who consents to access to their data
 
--- Resource Server 
-- server that checks validity of token issued by Authorization Server 
-- third-party application
+-- Resource Server
+- the API holding protected resources (Google Calendar API, your microservice)
+- accepts the access token and validates it (JWT signature via JWKS or a call to the Authorization Server — introspection)
 
--- Authorization Server 
-- server that issues tokens, most often is not part of third-party application system
-i.e. third-party applications use Authorization Server as external provider, but there are also 
-third-party applications that write their own Authorization Server
-- like Google and exactly on it we enter login and password if our tokens expired
-- stores database of users, roles, permissions
+-- Authorization Server
+- authenticates the user, asks for consent and issues tokens
+- an external provider (Google, GitHub, Keycloak, Auth0) or your own
+- this is where we enter login and password (not in the third-party app)
 
--- Client 
-- application\user that wants to get access to resources
-- it goes to Authorization Server to get token
+-- Client
+- the application that wants access to resources on behalf of the user (not the user!)
+- goes to the Authorization Server for a token
+- confidential client — can keep a client_secret (backend)
+- public client — cannot keep a secret (SPA, mobile, desktop: the code is in the user's hands)
+
+-- scope
+- the set of requested permissions (read:email, calendar.read); the user sees them on the consent screen
 
 --- grant types
-- defines how client will get access code to resources
+- define how the client obtains an access token
 
--- Authorization grant
-- for client server applications (because client_secret needs to be stored in secure place)
-- user goes to Authorization server, enters login password, allows access
-- after this, Authorization server generates auth code that can be exchanged for resource access token
-- auth token exchange is done by application itself and as result user has access and refresh token
-- for exchange need to send mandatory 
-client_id - id of our application, this way Authorization server understands that request comes from our application
-client_secret - secret of our application, this way Authorization server verifies that this is exactly our application
-auth token - previously obtained code for exchange to access and refresh token for user
-redirection_url - where to redirect user
+-- Authorization Code grant (the main one for apps with a user)
+- client redirects the user to the Authorization Server (client_id, redirect_uri, scope, state, code_challenge)
+- the user logs in there and consents
+- Authorization Server redirects back to redirect_uri with a one-time short-lived code
+- the client backend exchanges the code for tokens via a direct POST to the token endpoint (back channel, not via the browser):
+  client_id, client_secret (if confidential), code, redirect_uri, code_verifier
+- in response the client (the app, not the user) gets an access token (+ refresh token)
+- why a code and not the token right away: the token never appears in the URL/browser history, and the code is useless without secret/verifier
+- redirect_uri must exactly match the registered one (otherwise the code can be stolen to another domain)
 
--- Implicit grant
-- for applications without server part, basically only when there's frontend
-- user goes to Authorization server, enters login password, allows access
-- after this, Authorization server generates only access token
-- to get access token need to send mandatory
-client_id - id of our application, this way Authorization server understands that request comes from our application
-redirection_url - where to redirect user
-- downside is need to frequently request tokens
+-- PKCE (Proof Key for Code Exchange, "pixy")
+- client generates a random code_verifier, sends code_challenge = SHA256(code_verifier) in the first request
+- on code → token exchange it sends the code_verifier itself; the server checks the hash
+- whoever intercepts the code (malicious app, logs) cannot get a token without the verifier
+- mandatory for public clients (SPA, mobile), recommended for all (in OAuth 2.1 — default for all)
 
--- Client Credentials Grant
-- for applications that want to get access to their own resources
-- here there's no user as such but only for example microservices
-- to get access token need to send mandatory
-client_id - id of our application, this way Authorization server understands that request comes from our application
-client_secret - secret of our application, this way Authorization server verifies that this is exactly our application
+-- Implicit grant — DEPRECATED
+- was for SPAs without a backend: the access token came right in the URL fragment (#access_token=...) after redirect
+- problems: token leaks via browser history/referrer/extensions, cannot be bound to the client, no refresh token
+- removed in OAuth 2.1 → use Authorization Code + PKCE instead
+
+-- Resource Owner Password Credentials — DEPRECATED
+- the client itself takes the user's login/password and exchanges them for a token — breaks the core idea of OAuth
+- removed in OAuth 2.1; acceptable at most for legacy first-party apps
+
+-- Client Credentials grant
+- machine-to-machine: no user, the service gets a token on its own behalf (microservice → microservice, cron job)
+- sends client_id + client_secret (or mTLS / signed JWT) → gets an access token, no refresh token needed
+
+-- Device Authorization grant
+- for devices without a browser/keyboard (Smart TV, CLI): show a code, the user confirms on their phone
+
+-- Refresh Token grant
+- grant_type=refresh_token → new access token without the user logging in again
 
 --- pros
-- well documented
-- user doesn't give login and password to third-party applications, but uses token instead
+- well documented, industry standard
+- the user does not give login and password to third-party apps; the app gets a token instead
+- limited access (scopes) and revoking an app's access without changing the password
 - flexible resource access configuration
 
 --- cons
-- this is authorization protocol, not authentication, i.e. we don't know who got token - OpenId solves this problem
-- no unified token format, therefore if using 3rd party providers, each
-can have their own token format
+- this is an authorization protocol, not authentication: an access token says "what is allowed", not "who logged in"
+  → for login use OpenID Connect on top of OAuth
+- no unified access token format (opaque or JWT, RFC 9068 — JWT profile) → differs between providers
+- complex: many flows and parameters, easy to get wrong (redirect_uri, state, PKCE, token storage)
 
 --- Token types
 -- access token
-- lives short time, used for resource access - here listed resources that can be accessed
-and what operations with this resource are available to us
+- short-lived (minutes–an hour), sent as Authorization: Bearer <token> to the Resource Server
+- contains/refers to scopes — which resources and operations are allowed
+- bearer = whoever holds the token can use it → HTTPS only, never log it, never put it in a URL
 
 -- refresh token
-- lives longer, used to get new access token
+- lives longer, used to get a new access token at the token endpoint
+- the most valuable: keep on the backend or in an httpOnly cookie; for public clients — rotation (one-time refresh tokens)
+- never sent to the Resource Server
 
---- OPEN id
-- adds identification setting to OAuth
-- allows also in response together with access and refresh token to get user info
-like their id, email, avatar
--- id token 
-- for user identification
-- issuer - who issued tokens
-- auditor - for whom this token (for which application)
-- subject - unique user id
-- exp - lifetime
+--- OpenID Connect (OIDC)
+- authentication layer on top of OAuth 2.0: scope=openid → an id token comes along with the access token
+- UserInfo endpoint — get the profile (name, email, avatar) using the access token
+- discovery: /.well-known/openid-configuration — provider endpoint URLs and JWKS
+-- id token
+- always a JWT, intended for the client — proves WHO logged in
+- iss (issuer) — who issued the token
+- aud (audience) — which client (client_id) the token is for
+- sub (subject) — unique user id at the provider
+- exp / iat — expiry / issued at
+- nonce — replay protection (checked against the one sent in the request)
+- the id token is not used to call APIs — that is what the access token is for
+
+--- state vs PKCE vs nonce (often confused)
+- state — random value checked after redirect: CSRF protection on the callback
+- PKCE — binds the code exchange to the client that started the flow: protection against code interception
+- nonce (OIDC) — binds the id token to the request: protection against id token replay

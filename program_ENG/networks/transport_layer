@@ -1,31 +1,54 @@
 --- Transport layer (OSI L4 / TCP-IP Transport)
 - bridge between the application (sockets) and the network layer (IP)
 - gives processes ports, multiplexing and (optionally) reliability
-- end-to-end: logic between hosts, not hop-by-hop like L3 routing
+- end-to-end: logic only on the hosts, not hop-by-hop like L3 routing
 
 -- Why
 - many applications on one IP → ports
-- hide IP fragmentation/routing behind a simple send/recv API
+- hide IP loss/reordering behind a simple send/recv API
 - choose the tradeoff: speed (UDP) vs reliability (TCP)
+
+-- Ports and sockets
+- port — a 16-bit number (0–65535): which process on the host gets the data
+- well-known 0–1023: 22 SSH, 53 DNS, 80 HTTP, 443 HTTPS; other known ones: 5432 Postgres, 6379 Redis
+- ephemeral (Linux 32768–60999) — a temporary port the OS gives the client for an outgoing connection
+- socket = IP + port (+ protocol); a TCP connection = a pair of sockets (4-tuple)
 
 -- Layer tasks
 - multiplexing (src/dst port)
 - (TCP) connection setup/teardown, ordering, retransmits
 - (TCP) flow control (window), congestion control
-- error detection (checksum; for UDP historically optional in IPv4)
-- not "packet compression" as the main role — that is more app/encoding; L4 focus: segments/datagrams
+- error detection (checksum; optional for UDP over IPv4, mandatory over IPv6)
+- compression is not an L4 task (that's app/encoding); L4 works with segments/datagrams
 
 -- UDP
 - connectionless, datagram
 - no delivery/order/duplicate guarantees
-- minimal header: src port, dst port, length, checksum
+- minimal 8-byte header: src port, dst port, length, checksum
 - plus: low latency, simple semantics, good for DNS/QUIC/realtime/media
 - minus: everything yourself (reliability, congestion) in the app
 
 -- TCP
 - connection-oriented, byte stream
 - handshake, seq/ack, retransmit, ordering
-- flow control (window), congestion control (Cubic/BBR…)
-- header: ports, seq, ack, data offset, flags, window, checksum, urgent, options
+- header 20–60 bytes: ports, seq, ack, data offset, flags (SYN, ACK, FIN, RST, PSH, URG), window, checksum, urgent pointer, options
+- retransmit: on timeout (RTO) or faster — after 3 duplicate ACKs (fast retransmit)
 - plus: "just works" for most applications
-- minus: head-of-line, handshake RTT, harder for realtime
+- minus: head-of-line blocking, handshake RTT, harder for realtime
+
+-- Flow control vs congestion control (often confused)
+- flow control: the receiver advertises in the window field how many more bytes it can accept → don't overwhelm a slow receiver
+- congestion control: the sender limits its own rate (congestion window) so as not to overload the network
+  * slow start: window grows exponentially until the first loss/threshold, then linearly
+  * packet loss = congestion signal → window shrinks (Cubic — loss-based; BBR — based on estimated bandwidth and RTT)
+- actual send rate = min(receiver window, congestion window)
+
+-- Nagle and small messages
+- Nagle's algorithm batches small writes into one segment; combined with delayed ACK it adds ~tens of ms to request/response
+- TCP_NODELAY disables Nagle (Go enables it by default for TCP connections)
+
+-- QUIC (brief)
+- transport over UDP (the base of HTTP/3), implemented in user space
+- TLS 1.3 built in: connection setup + encryption in 1 RTT (0-RTT on reconnect)
+- independent streams → a lost packet doesn't block other streams (no TCP head-of-line)
+- connection ID instead of 4-tuple → the connection survives an IP change (Wi-Fi → 4G)

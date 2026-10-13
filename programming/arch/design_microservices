@@ -3,32 +3,39 @@
 - цель: границы, данные, контракты, стек — осознанно, не «нарезали Controllers»
 
 -- Зачем
-- избежать distributed monolith
+- избежать distributed monolith — сервисы формально раздельные, но деплоятся только вместе,
+  делят БД или делают цепочки синхронных вызовов (минусы обоих миров)
 - заранее закрыть non-functional (latency, consistency, scale)
 
 -- Чеклист
 -- Требования
 - функциональные: что делает сервис
-- нефункциональные: RPS, latency SLO, availability, compliance
+- нефункциональные: RPS, latency SLO, availability, compliance (GDPR, PCI DSS)
+- прикинуть нагрузку: RPS чтения/записи, объём данных за год, пики
 
 -- Границы (DDD)
-- bounded context / business capability
+- bounded context / business capability (см. arch/DDD)
 - что внутри aggregate, что наружу через API/events
 - не резать по слоям (все «repositories» в один сервис)
+- признак хороших границ: фича обычно меняет один сервис; мало синхронных вызовов между сервисами
 
 -- Данные
-- своя БД на сервис (Database per service)
-- критерии выбора: SQL vs NoSQL, consistency, query patterns
+- своя БД на сервис (Database per service): другие сервисы не лезут в твои таблицы, только через API/events
+  * зачем: независимые изменения схемы и деплой, изоляция нагрузки
+  * цена: нет JOIN и ACID-транзакций между сервисами → API composition / CQRS / saga
+- критерии выбора: SQL vs NoSQL, consistency, query patterns (как будем читать: по ключу, поиск, аналитика)
+- схема БД: сущности, ключи, индексы под основные запросы
 - репликация, шардирование, индексы, mat views — если нужно scale
 
 -- Взаимодействие
 - sync: REST, gRPC, GraphQL, WebSocket — когда нужен ответ сейчас
 - async: Kafka/Rabbit/NATS/SQS — decouple, fan-out, buffer
-- объяснить выбор брокера (ordering, throughput, semantics)
+- объяснить выбор брокера (ordering, throughput, semantics) — см. arch/microservice_rpc
 
 -- API
-- контракт request/response, versioning, idempotency
+- контракт request/response, versioning, idempotency (повтор запроса с тем же idempotency key не создаёт дубль)
 - ошибки, timeouts, retries с точки зрения клиента
+- pagination, лимиты (rate limit)
 
 -- Внутренняя архитектура
 - layered / hexagonal / modular monolith внутри сервиса
@@ -47,5 +54,5 @@
 - over-design для маленького CRUD
 
 -- Подводные камни
-- shared DB между сервисами «на время»
-- слишком мелкие сервисы (nanoservice hell)
+- shared DB между сервисами «на время» (временное становится постоянным)
+- слишком мелкие сервисы (nanoservice hell): сетевые вызовы и ops-оверхед дороже пользы

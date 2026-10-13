@@ -1,7 +1,8 @@
 --- CAS (Compare-And-Swap)
-- atomic CPU operation: "if value == expected → replace with new"
+- atomic CPU operation: "if value == expected → replace with new", returns success/failure
+- atomic = no other thread can sneak in between the compare and the write
 - foundation of lock-free / optimistic concurrency
-- in HW: CMPXCHG (x86), LL/SC (ARM) and analogues
+- in HW: LOCK CMPXCHG (x86), LL/SC (ARM) and analogues
 
 -- Algorithm (typical retry loop)
 - read current → old
@@ -10,18 +11,30 @@
 - success → done
 - fail → another thread got there first → retry
 
--- Example: increment counter
-- old = load(counter)
-- CAS(counter, old, old+1) until success
+-- Example: increment counter (Go)
+  for {
+      old := atomic.LoadInt64(&counter)
+      if atomic.CompareAndSwapInt64(&counter, old, old+1) {
+          break
+      }
+  }
 - no mutex over the whole critical section
+- (for a plain counter atomic.AddInt64 is simpler — one instruction, no loop)
 
 -- Properties
-- atomicity of one memory cell (usually word/pointer-sized)
-- does not block the thread in the kernel sense (but may spin-retry)
-- ABA problem: A→B→A — CAS "succeeds", logic is broken
+- atomicity of one memory cell (usually word/pointer-sized); can't update 2 fields atomically → mutex
+- does not block the thread in the kernel sense (the thread doesn't sleep), but may spin in retries
+- under high contention many failed retries → can be slower than a mutex
+- lock-free ≠ wait-free: the system as a whole progresses, but a particular thread may keep losing
+
+-- ABA problem
+- a thread reads A and "falls asleep"; others change A → B → A (e.g. a node was removed and its memory reused for a new node)
+- CAS sees A and succeeds even though the structure is different → a broken lock-free stack/queue
+- fixes: a version/counter next to the value (tagged pointer), hazard pointers
+- in GC languages (Go, Java) it's rarer: memory isn't reused while something still references it
 
 -- Where used
 - lock-free queues, stacks
 - atomic counters, flags
-- mutex implementation internally (flag + wait queue)
-- sync/atomic, java.util.concurrent.atomic
+- mutex implementation internally (atomic flag + wait queue)
+- sync/atomic in Go, java.util.concurrent.atomic

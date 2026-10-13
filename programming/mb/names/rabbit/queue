@@ -1,29 +1,47 @@
 --- RabbitMQ Queue
 - буфер сообщений после routing через exchange+binding
 - consumers подписаны на queue (конкурирующие consumers делят работу)
+- сообщение удаляется после ack consumer-а
 
 -- Classic queue
-- традиционная; в кластере master + зеркала (если policy)
-- запись/чтение через master; простые фичи (priority и т.д.)
-- ок для маленьких/простых кластеров; HA mirrors — осторожно на scale
+- традиционная; живёт на одной ноде, без репликации
+- нода упала → очередь недоступна (а non-durable/transient сообщения потеряны)
+- HA через зеркалирование (mirrored queues) — устарело, удалено в RabbitMQ 4.0
+- ок для временных/неважных очередей, exclusive reply-queues
 
 -- Quorum queue
-- реплицированный лог на Raft; для больших/динамических кластеров
-- R/W через leader (master-queue); максимальная устойчивость через лог
-- нет classic priorities; другой набор фич vs classic
-- предпочтительный путь для новых важных очередей в кластере
+- реплицированный лог на Raft; запись подтверждается, когда её сохранило большинство реплик
+- R/W через leader; при падении leader-а новый выбирается из реплик
+- всегда durable; рекомендуемый тип для важных очередей в кластере
+- delivery-limit (в 4.0 default 20): сообщение передоставлено слишком много раз → в DLX или drop (защита от poison)
+- priorities: с 4.0 поддерживаются, но только 2 уровня (normal/high); у classic до 255
+- кворум: 3 реплики переживают падение 1 ноды, 5 — двух
 
--- Свойства / «расширения» (часто вместе с type)
--- durable — метаданные queue переживают restart брокера
--- persistent messages — тело на диск (вместе с durable для смысла)
--- exclusive / auto-delete — жизненный цикл под соединение
--- TTL / length limit — timebased и overflow (drop/reject/DLX)
--- priority — приоритеты (classic; не quorum)
--- DLX / dead-letter — необработанные/отклонённые уходят в другой exchange
+-- Stream queue
+- append-only лог (как Kafka partition), чтение не удаляет; consumer указывает offset
+- для fan-out на много consumers, replay, больших объёмов
+
+-- Свойства / аргументы очереди
+-- durable — определение queue переживает restart брокера (сообщения — только если persistent)
+-- persistent messages (delivery_mode=2) — тело на диск; смысл имеет только в durable queue
+-- exclusive — queue принадлежит одному connection, удаляется при его закрытии
+-- auto-delete — удаляется, когда отписался последний consumer
+-- TTL (x-message-ttl) / length limit (x-max-length) — по истечении/переполнении: drop или в DLX
+-- priority (x-max-priority) — сообщения с большим priority выдаются раньше
+-- DLX (x-dead-letter-exchange) — exchange, куда уходят «мёртвые» сообщения
+
+-- Dead letter (DLX / DLQ)
+- сообщение становится dead-letter когда:
+  * consumer сделал nack/reject с requeue=false
+  * истёк TTL
+  * очередь переполнена (x-max-length, overflow=reject/drop-head)
+  * превышен delivery-limit (quorum)
+- DLX — обычный exchange; привязанная к нему очередь = DLQ (смотрим/разбираем/переигрываем)
+- retry с задержкой: nack → DLX → retry-queue с TTL → по истечении TTL обратно в рабочий exchange
 
 -- Поведение доставки
 - FIFO в рамках queue (с оговорками priority/requeue)
-- competing consumers → параллелизм, но порядок между ними не «глобальный»
+- competing consumers → параллелизм, но порядок обработки между ними не «глобальный»
 
 -- Настройка / практика
 - для HA prod: quorum + durable + confirms/acks

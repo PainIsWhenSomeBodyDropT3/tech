@@ -1,0 +1,68 @@
+--- Блокировки (locks) в PostgreSQL
+- MVCC убирает конфликты reader/writer, но writer/writer и DDL всё равно синхронизируются блокировками
+- все блокировки держатся до конца транзакции (COMMIT/ROLLBACK), а не до конца statement
+- общая теория оптимистичных/пессимистичных блокировок — см. db/vs/pessimist_vs_optimist_lock
+
+--- Блокировки строк (row-level)
+- UPDATE/DELETE автоматически блокируют изменяемые строки → второй UPDATE той же строки ждёт коммита первого
+- обычный SELECT строки НЕ блокирует (читает версию из snapshot)
+- явная блокировка при чтении — SELECT … FOR <режим>:
+  * FOR UPDATE — эксклюзивно: другие не смогут UPDATE/DELETE/FOR UPDATE эту строку до моего коммита
+  * FOR NO KEY UPDATE — слабее; его берёт обычный UPDATE, не меняющий ключ (не мешает FK-проверкам)
+  * FOR SHARE — «читаю, не меняйте»: другие могут тоже FOR SHARE, но не UPDATE
+  * FOR KEY SHARE — самый слабый; берётся FK-проверкой на родительскую строку
+- модификаторы:
+  * NOWAIT — не ждать, сразу ошибка, если строка занята
+  * SKIP LOCKED — пропустить занятые строки (очереди задач: несколько воркеров берут разные job'ы)
+
+-- Пример: пессимистичная блокировка (перевод денег)
+  BEGIN;
+  SELECT balance FROM accounts WHERE id = 1 FOR UPDATE;  -- другие ждут
+  UPDATE accounts SET balance = balance - 100 WHERE id = 1;
+  COMMIT;
+
+-- Пример: очередь задач
+  SELECT id FROM jobs WHERE status = 'new'
+  ORDER BY id LIMIT 10 FOR UPDATE SKIP LOCKED;
+
+-- Оптимистичная блокировка в PG (без lock'ов, через версию)
+  UPDATE items SET qty = 5, version = version + 1
+  WHERE id = 7 AND version = 3;   -- 0 rows updated → кто-то успел раньше → перечитать и повторить
+- альтернатива: REPEATABLE READ / SERIALIZABLE + ретрай на ошибку 40001 (см. MVCC)
+
+--- Блокировки таблиц (table-level)
+- берутся автоматически каждой командой; 8 режимов, главное знать крайние:
+  * ACCESS SHARE — берёт любой SELECT; конфликтует только с ACCESS EXCLUSIVE
+  * ROW EXCLUSIVE — INSERT/UPDATE/DELETE; DML не мешают друг другу на уровне таблицы
+  * SHARE — CREATE INDEX (без CONCURRENTLY): блокирует запись в таблицу, чтение можно
+  * ACCESS EXCLUSIVE — ALTER TABLE (большинство), DROP, TRUNCATE, VACUUM FULL, REFRESH MATERIALIZED VIEW (без CONCURRENTLY)
+    → блокирует ВСЁ, даже SELECT
+- явно: LOCK TABLE t IN <mode> MODE; (редко нужно)
+
+-- Опасность очереди блокировок (частый вопрос)
+- ALTER TABLE ждёт долгий SELECT → встаёт в очередь с ACCESS EXCLUSIVE
+- все новые SELECT встают в очередь ЗА ним → таблица «висит» для всех
+- лечение: SET lock_timeout = '3s' перед DDL + ретрай; CREATE INDEX CONCURRENTLY; ADD CONSTRAINT … NOT VALID
+
+--- Deadlock
+- T1 держит строку A и ждёт B, T2 держит B и ждёт A → вечное ожидание
+- PG сам ищет циклы ожидания (через deadlock_timeout, default 1s) и убивает одну из транзакций (ERROR: deadlock detected)
+- профилактика: блокировать строки в одном порядке (например, ORDER BY id … FOR UPDATE), короткие транзакции
+
+--- Advisory locks (рекомендательные)
+- блокировка на произвольное число, смысл задаёт приложение, PG сам их ни к чему не привязывает
+- pg_advisory_lock(key) / pg_advisory_unlock — на сессию; pg_advisory_xact_lock(key) — до конца транзакции
+- pg_try_advisory_lock — без ожидания, вернёт true/false
+- применение: «только один инстанс запускает cron/миграцию», распределённый mutex
+- осторожно с pgBouncer в transaction mode: session-level lock может «потеряться» — брать xact-версию
+
+--- Диагностика
+- pg_locks — кто что держит/ждёт; granted = false → ждёт
+- pg_stat_activity.wait_event_type = 'Lock'; pg_blocking_pids(pid) — кто блокирует
+- log_lock_waits = on — логировать долгие ожидания
+
+--- Подводные камни
+- долгие транзакции с FOR UPDATE → цепочки ожиданий, рост latency
+- DDL в проде без lock_timeout
+- FOR UPDATE там, где хватает атомарного UPDATE … SET x = x + 1
+- FK без индекса на дочерней колонке → DELETE родителя сканирует ребёнка и дольше держит блокировки

@@ -1,19 +1,31 @@
 --- Go compiler (gc)
-- compiles to native code; stack vs heap decisions — at compile time (escape analysis)
+- compiles to native code (a static binary with the runtime built in); stack vs heap decisions — at compile time (escape analysis)
 - in runtime there is no separate "where to put?" for each allocation — already decided in the binary
 - goal: fewer allocations → less GC pressure
+- stack vs heap:
+  * stack — goroutine memory, allocation = pointer bump, freed automatically on function return, no GC needed
+  * heap — shared memory, allocation is more expensive, freed by GC
+- new(T) and &T{} do NOT mean "on the heap" — only escape analysis decides where the object goes
 
 -- Escape analysis
-- if object "escapes" the function (return pointer, closure, interface{}, global) → heap
+- if an object "escapes" the function (outlives it, or the compiler can't prove it doesn't) → heap
+- typical escape reasons:
+  * returning a pointer to a local variable: func f() *T { t := T{}; return &t }
+  * a variable captured by a closure that lives longer than the function (go func, stored callback)
+  * assignment to an interface (any, fmt.Println(x) — arguments often escape)
+  * storing into a global variable or into an object already on the heap
+  * size unknown at compile time (make([]int, n)) or a too-big object (around > 64KB)
 - otherwise can live on stack and die for free with the frame
-- watch: go build -gcflags="-m -l" .
-- -m — optimization / escape decisions; -l — weaken inlining to see "rawer"
+- watch: go build -gcflags="-m" . (output like "moved to heap: t", "escapes to heap")
+- -m — optimization / escape decisions (-m -m — more detail, with reasons); -l — disable inlining to see "rawer" output
 
 -- Inlining
-- body of small function inserted at call site → no call/ret overhead
-- often not inlined: large functions; defer/panic/recover; complex control flow; some flags
+- body of small function inserted at call site → no call/ret overhead + enables other optimizations (escape, constants)
+- criterion: a function complexity "budget" (~80 AST nodes); small getters/helpers get inlined
+- often not inlined: large functions; ones containing defer or recover; complex control flow; //go:noinline
+- PGO (Go 1.21+): put a profile default.pgo into the main package → the compiler inlines hot functions more aggressively (~2–14% gain)
 
 -- Practice
 - bench + -gcflags=-m on a narrow file
 - go test -bench . -benchmem — watch B/op, allocs/op
-- don't sacrifice readability for mythical stack
+- don't sacrifice readability for mythical stack; optimize only hot spots found by profiling

@@ -1,7 +1,15 @@
 --- Normal forms (PostgreSQL / relational design)
 - rules for organizing tables against update anomalies and redundancy
 - 1NF → 2NF → 3NF (often enough); further BCNF/4NF rarer in practice
-- denormalization — conscious rollback for read performance
+- each next form includes the requirements of the previous one
+- denormalization — a conscious step back for read performance
+
+-- Terms
+- functional dependency A → B: knowing A you uniquely know B (user_id → email)
+- anomalies without normalization (an orders table with a customer_address column):
+  * update — customer address is in 100 orders, changed in 99 → contradiction
+  * insert — can't store a customer until they have an order
+  * delete — deleted the last order → lost the customer's data
 
 -- Why
 - one truth in one place → easier UPDATE/consistency
@@ -9,33 +17,39 @@
 - clear domain model
 
 -- 1NF
-- atomic (scalar) values in cells
-- no repeating groups (phone1, phone2…) — better 1:N relation
-- in PG arrays/JSONB are formally "one value", but semantically may violate 1NF spirit
+- atomic (scalar) values in cells: no "tags = 'a,b,c'"
+- no repeating groups (phone1, phone2…) — better a separate phones table (1:N relation)
+- rows have a key, no duplicate rows
+- in PG arrays/JSONB are formally "one value", but semantically may violate the spirit of 1NF
 
 -- 2NF
-- 1NF + full dependence of non-key attributes on the whole composite PK
-- no dependence on only part of the key
+- 1NF + every non-key attribute depends on the WHOLE composite key, not on part of it
+- relevant only for composite keys
+- violation example: order_items(order_id, product_id, qty, product_name)
+  * product_name depends only on product_id → move to products
 
 -- 3NF
-- 2NF + no transitive dependencies (non-key → non-key)
-- city → zip moved to dictionary if zip determines city etc.
+- 2NF + no transitive dependencies: a non-key attribute must not depend on another non-key attribute
+- violation example: employees(id, dept_id, dept_name)
+  * id → dept_id → dept_name; dept_name depends on dept_id, not on id → move to departments
+- likewise: addresses(id, zip, city) where zip → city → city goes to a lookup table by zip
 
 -- BCNF (brief)
-- strengthening of 3NF for complex candidate keys
-- rarely need to name explicitly in interview — understand the idea
+- stronger 3NF: the left side of every functional dependency must be a candidate key
+- differs from 3NF only with several overlapping candidate keys — for an interview understanding the idea is enough
 
 -- Normalized: pros
 - less duplication, higher integrity
 - easier pointwise schema evolution
 
 -- Normalized: cons
-- more JOIN
+- more JOINs
 - sometimes worse read latency on reports
 
 -- Denormalized
-- consciously duplicate (client name cache in orders, counters)
+- consciously duplicate (customer name cached in orders, comments_count counters)
 - OLAP, CQRS read models, document-like JSONB
+- keeping copies in sync: in the same transaction, via trigger, via events/outbox or a matview
 
 -- Denormalized: pros
 - fast reads without JOIN
@@ -46,12 +60,12 @@
 - divergence risk, harder invariants
 
 -- Pitfalls
-- "always 3NF" in analytical store — unnecessary pain
+- "always 3NF" in an analytical store — unnecessary pain
 - "always denorm" in OLTP — update hell
-- JSONB dump instead of model → query and index chaos
-- partially normalize without FK — integrity only on paper
+- JSONB dump instead of a model → query and index chaos
+- partial normalization without FKs — integrity only on paper
 
 -- Practice
-- OLTP: aim for 3NF + point denorm by metrics
-- OLAP/CQRS: denorm read side, normalized write side
-- measure JOIN cost before denormalization
+- OLTP: aim for 3NF + targeted denorm driven by metrics
+- OLAP/CQRS: denormalized read side, normalized write side
+- measure JOIN cost before denormalizing

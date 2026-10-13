@@ -8,6 +8,9 @@
 
 -- AWS API Gateway (что даёт)
 - REST / HTTP API / WebSocket API
+  * HTTP API — проще и ~на 70% дешевле, JWT authorizer из коробки; нет usage plans/API keys, кэша, mapping templates
+  * REST API — полный набор фич (usage plans, кэш, WAF, request validation), дороже
+  * WebSocket API — постоянные соединения (чаты, нотификации), сообщения роутятся в Lambda
 - интеграция: Lambda, HTTP (ALB/NLB/ECS), AWS services
 - JWT/Cognito / IAM / Lambda authorizers
 - usage plans, API keys, throttling, caching (REST)
@@ -25,7 +28,9 @@
 - Custom: сам HA, upgrades, certs, capacity
 
 -- Features
-- API GW: быстрый auth+throttle+Lambda glue; лимиты payload/timeout (особенно REST→Lambda)
+- API GW: быстрый auth+throttle+Lambda glue; лимиты: payload 10 MB, integration timeout по умолчанию 29 с
+  (долгие запросы → async: 202 + очередь/поллинг статуса)
+- throttling: token bucket, по умолчанию 10000 rps / burst 5000 на аккаунт-регион; превышение → 429
 - Custom: любые плагины, gRPC, сложный L7, долгие стримы — гибче
 
 -- Cost

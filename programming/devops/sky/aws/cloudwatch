@@ -13,16 +13,21 @@
 - time-series данные (CPU, latency, custom counters)
 - namespace / metric name / dimensions (InstanceId, FunctionName, etc.)
 - стандартные метрики AWS + PutMetricData для custom
-- retention: 15 мес max для старых datapoints (агрегация по времени)
+- retention метрик: 15 мес max, но с понижением детализации:
+  * <60s (high-resolution) — 3 часа; 1 мин — 15 дней; 5 мин — 63 дня; 1 час — 15 мес
+- метрики нельзя удалить — они просто «стареют»; каждая уникальная комбинация dimensions = отдельная платная метрика
 
 -- Logs
-- log groups / log streams
+- log group (например /aws/lambda/my-fn) — контейнер с retention и правами; log stream — поток от одного источника (инстанс, контейнер)
+- retention по умолчанию — Never expire → платишь за хранение вечно, ставить явно
 - ingestion из Lambda, ECS, EC2 (CloudWatch Agent), VPC Flow Logs, etc.
 - Logs Insights — SQL-like запросы по логам
 - subscription filters → Lambda/Kinesis/Firehose
 
 -- Alarms
 - порог по метрике (CPU > 80% N минут)
+- состояния: OK / ALARM / INSUFFICIENT_DATA (нет данных — отдельно настроить, как трактовать)
+- статистика: Average / Sum / Max / pXX — для latency алертить по p99, не по Average
 - actions: SNS, Auto Scaling, EC2 recover, Systems Manager
 - composite alarms — комбинация нескольких
 

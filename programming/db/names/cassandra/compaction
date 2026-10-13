@@ -1,6 +1,7 @@
 --- Compaction (Cassandra)
 - фоновое слияние нескольких SSTables в новые
 - убирает устаревшие версии строк / tombstones
+- tombstone — маркер удаления: SSTable неизменяемы, поэтому DELETE (и истёкший TTL) пишет «надгробие», а не стирает данные
 - уменьшает число файлов → ускоряет reads
 
 -- Зачем
@@ -13,12 +14,12 @@
 2. merge по partition/clustering key
 3. пишется новый SSTable(ы)
 4. старые помечаются и удаляются после
-5. tombstones живут пока не истечёт gc_grace_seconds
+5. tombstones живут пока не истечёт gc_grace_seconds (default 10 дней) — чтобы удаление успело дойти до всех реплик через repair
 
 -- Стратегии (основные)
 -- SizeTiered (STCS)
 - объединяет SSTables похожего размера
-- default-ish historically, write-heavy ok
+- default стратегия (исторически), хорош для write-heavy
 - read amplification может быть высокой
 
 -- Leveled (LCS)
@@ -31,7 +32,7 @@
 - идеально когда данные append-mostly и TTL
 
 -- UCS (Unified) — современные версии
-- единая стратегия с настраиваемым балансом
+- Cassandra 5.0+: единая стратегия, настраивается между поведением STCS и LCS; рекомендуется для новых таблиц
 
 -- Плюсы
 - контролирует число SSTables
@@ -44,9 +45,10 @@
 - compaction lag → disk full risk
 
 -- Подводные камни
-- gc_grace_seconds слишком маленький → resurrected deletes (zombie)
+- gc_grace_seconds слишком маленький или repair не запускается чаще него → tombstone удалён раньше, чем дошёл до реплики,
+  которая была недоступна → она «воскрешает» удалённые данные (zombie)
 - неправильная стратегия для workload (TWCS на hot updates)
-- disk < 50% free — compaction может застрять
+- disk < 50% free — compaction может застрять (STCS временно нужно место под старые + новый SSTable)
 - throttle слишком жёсткий → forever backlog
 
 -- Настройка

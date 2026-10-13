@@ -1,68 +1,97 @@
 --- HTTP
-- протокол прикладного уровня для клиент-сервер взаимодействия
+- протокол прикладного уровня для клиент-сервер взаимодействия (request → response)
+- stateless: каждый запрос независим; «состояние» (логин и т.п.) — через cookies/токены
+- HTTPS = HTTP поверх TLS (шифрование + проверка сервера по сертификату), порт 443
 
 --- versions
 -- 1.0
 - текстовый формат
-- разрыв соединения после каждого запроса
+- по умолчанию новое TCP-соединение на каждый запрос (дорого: TCP+TLS handshake каждый раз)
 
 -- 1.1
 - текстовый формат
-- не разрывает соединение после каждого запроса, а переиспользуется его
-- поддержка кэширования
-- pipeline request (отправка нескольких запросов без ожидания ответа) 
-- проблема head of line blocking
+- persistent connections (keep-alive по умолчанию): одно TCP-соединение переиспользуется для многих запросов
+- заголовок Host обязателен → много сайтов на одном IP (virtual hosting)
+- Transfer-Encoding: chunked — ответ кусками, без заранее известного Content-Length
+- расширенное кэширование: Cache-Control, ETag/If-None-Match (в 1.0 были только Expires/Last-Modified)
+- pipelining (отправка нескольких запросов без ожидания ответа) — на практике браузеры его отключили
+- проблема head of line blocking (HOL): ответы идут строго по порядку,
+  медленный первый ответ блокирует остальные → браузеры открывают ~6 соединений на домен
 
 -- 2.0
-- бинарный формат
-- сжатие заголовков
-- multiplexing - отправка нескольких запросов в рамках одного соединения, работает через TCP
-- решена проблема head of line blocking через мультиплексирование
-- встроенного шифрования есть(работает только с https)
+- бинарный формат (frames), поверх одного TCP-соединения
+- сжатие заголовков (HPACK) — повторяющиеся заголовки не гоняются целиком
+- multiplexing: много параллельных запросов (streams) в одном соединении, ответы в любом порядке
+- HOL решён только на уровне HTTP; на уровне TCP остался: потеря одного пакета тормозит все streams
+- server push — был в спеке, но браузеры его убрали (Chrome удалил), на практике не используется
+- спека не требует TLS (h2c — HTTP/2 без шифрования, бывает внутри сети, напр. gRPC),
+  но браузеры поддерживают HTTP/2 только по HTTPS
 
 -- 3.0
-- бинарный формат
-- сжатие заголовков
-- multiplexing - отправка нескольких запросов в рамках одного соединения, работает через QUIC
-- решена проблема head of line blocking через мультиплексирование
-- построен на протоколе QUIC(Quick UDP Internet Connections) - а в него уже по дефолту входит TLS
-- встроенное шифрование и все данные передаются только в зашифрованном виде
-- вместо tcp -> udp
-- используют в тиктоке, гугле
+- бинарный формат, сжатие заголовков (QPACK)
+- работает поверх QUIC (Quick UDP Internet Connections) = UDP вместо TCP
+- QUIC сам реализует надёжность и streams → потеря пакета тормозит только свой stream (HOL решён полностью)
+- TLS 1.3 встроен в QUIC: шифрование обязательно, handshake быстрее (1-RTT, повторно 0-RTT)
+- connection migration: соединение живёт по connection ID, не по IP:port → смена Wi-Fi→4G без разрыва
+- поддерживают все основные браузеры и CDN (Google, Cloudflare, Meta и т.д.)
 
 --- Methods
-- GET 
-- POST 
-- PUT 
-- DELETE
-- PATCH(partial PUT)
-- HEAD(return only set of headers)
-- OPTIONS(инфа о доступных методах\ресурсах)
-- TRACE(для debug)
+- GET — получить ресурс; без тела; safe + idempotent; кэшируется
+- POST — создать / выполнить действие; не идемпотентен
+- PUT — заменить ресурс целиком (или создать по известному URL); идемпотентен
+- DELETE — удалить; идемпотентен
+- PATCH — частичное изменение (partial update); идемпотентность зависит от семантики
+- HEAD — как GET, но только заголовки (проверить размер/наличие/изменение)
+- OPTIONS — какие методы доступны; используется браузером для CORS preflight
+- TRACE — эхо запроса для debug; обычно отключён (риск XST-атак)
+- safe = не меняет состояние сервера; idempotent = повтор даёт тот же эффект (см. idempotent)
 
 --- HTTP response status codes
-- 1xx - информативный
+- 1xx - информативный (101 Switching Protocols — переход на WebSocket)
 - 2xx - успешный
 - 3xx - перенаправление
-- 4xx - ошибка на клиенте
-- 5xx - ошибка на сервере
+- 4xx - ошибка на клиенте (повтор того же запроса не поможет)
+- 5xx - ошибка на сервере (можно ретраить, если метод идемпотентен)
+
+-- Частые коды (любят спрашивать)
+- 200 OK; 201 Created (+Location на новый ресурс); 204 No Content (успех без тела)
+- 301 / 308 — постоянный редирект; 302 / 307 — временный (307/308 сохраняют метод и тело)
+- 304 Not Modified — кэш клиента ещё актуален (ответ на If-None-Match / If-Modified-Since)
+- 400 Bad Request — невалидный запрос
+- 401 Unauthorized — не аутентифицирован (нет/плохой токен)
+- 403 Forbidden — аутентифицирован, но нет прав
+- 404 Not Found; 405 Method Not Allowed; 409 Conflict (конфликт версий/дубль)
+- 422 Unprocessable Content — синтаксис ок, но не прошла валидация
+- 429 Too Many Requests — rate limit (+Retry-After)
+- 500 Internal Server Error — баг/паника на сервере
+- 502 Bad Gateway — прокси/LB получил плохой ответ от upstream (упал, оборвал)
+- 503 Service Unavailable — перегрузка / maintenance (+Retry-After)
+- 504 Gateway Timeout — прокси не дождался ответа от upstream
 
 --- Headers 
 
 -- For request
-- accept
-- accept-encoding
+- accept — какие форматы ответа клиент понимает (application/json)
+- accept-encoding — какое сжатие понимает (gzip, br)
 - accept-language
+- authorization — креды: Bearer <token>, Basic ...
 - cache-control
-- cookie
-- host
-- if-modified-since
+- content-type — формат тела запроса
+- cookie — cookies, ранее выданные сервером
+- host — домен (обязателен в 1.1)
+- if-modified-since / if-none-match — условный запрос: «отдай, только если изменилось» → иначе 304
+- user-agent
+- origin — откуда страница (для CORS)
 
 -- For response
-- allow(с cors связан)
-- cache-control
+- allow — список методов, поддерживаемых ресурсом (в ответе 405 / на OPTIONS); к CORS прямо не относится,
+  в CORS используются Access-Control-Allow-*
+- cache-control — правила кэширования (max-age, no-store, private/public)
+- etag — «версия» ресурса для условных запросов
 - connection
-- content-encoding
+- content-encoding — каким сжатием сжато тело
 - content-language
 - content-length
 - content-type
+- location — куда редирект / URL созданного ресурса (201)
+- set-cookie — выдать cookie (атрибуты HttpOnly, Secure, SameSite)

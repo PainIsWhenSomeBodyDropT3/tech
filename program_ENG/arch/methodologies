@@ -1,35 +1,68 @@
 --- Agile -- Includes Scrum & Kanban
+- Agile is not a methodology but a set of values (Agile Manifesto, 2001); Scrum and Kanban are concrete frameworks
+- 4 values of the manifesto:
+  * individuals and interactions over processes and tools
+  * working software over comprehensive documentation
+  * customer collaboration over contract negotiation
+  * responding to change over following a plan
+- essence: short iterations, frequent delivery, feedback, adaptation (unlike Waterfall,
+  where everything is planned upfront and the product is seen at the end)
 
 --- Kanban
 - methodology aimed at maximum adaptability to product changes
+- continuous flow of tasks without fixed iterations (sprints) and without mandatory roles
+- core practices:
+  * visualize work on a board (columns = stages)
+  * WIP limits — limit of tasks in progress per column (e.g. In Progress ≤ 3):
+    don't start new work until current work is finished → bottlenecks become visible
+  * flow metrics: lead time (from task creation to done), cycle time (from start of work to done)
 - for IT teams with high flexibility
 
 -- Needed when
-- need to quickly release product version
+- the task flow is unpredictable and priorities change daily (support, ops, bugfixes)
+- each finished task should ship quickly, without waiting for the end of a sprint
 - need to instantly adapt to new product changes
-- working product is more important than documentation
 - product requirements are undefined
 - direct interaction with customers to get product changes
 
 --- Scrum
-- methodology that focuses on processes, roles and teams
+- framework that focuses on processes, roles and teams
+- work goes in fixed-length sprints (1–4 weeks, usually 2), each ending with a finished product increment
 - complex but effective methodology
 
--- There are team roles like
-- Product Owner - the one who owns the product, usually forms business tasks
-- Team Lead - team leader who receives business tasks from PO or BA (business analyst)
-- Dev Team - development team that implements assigned tasks
+-- Roles (official — there are 3)
+- Product Owner - responsible for product value: maintains and prioritizes the Product Backlog,
+  forms business tasks
+- Scrum Master - makes sure Scrum is followed, facilitates events, removes the team's blockers
+  (not a boss and not a PM)
+- Developers (Dev Team) - the team that implements tasks; decides itself HOW to do the work
+- Team Lead / BA (business analyst) — not Scrum roles, but often exist in practice:
+  the team lead receives business tasks from PO or BA
 
 -- Events
+- Sprint Planning - at the start of the sprint: what we take from the backlog and how we'll do it, define the sprint goal
+- Daily Scrum (daily) - every day ≤ 15 min: what I did, what I'll do, what blocks me
+  (synchronization, not a status report to the boss)
+- Sprint Review - at the end of the sprint: demo of the work to stakeholders, collect feedback
+- Sprint Retrospective - after the review: what to improve in the team's process
 
-- Dailies - daily team gathering where news is shared
-- Sprint Review & Planning - review and planning of next tasks for 2 weeks
-- Sprint Retrospective - process improvement
+-- Artifacts
+- Product Backlog — ordered list of everything the product needs
+- Sprint Backlog — tasks taken into the current sprint
+- Increment — the finished result of the sprint that meets the Definition of Done ("task is done" criteria)
 
 -- Board
 - Task board - progress visualization
-- Backlog, ToDo, Open, Fix, Review, Test, Done, Release - task stages
-- Most priority - those that are in Backlog
+- Backlog, ToDo, Open, Fix, Review, Test, Done, Release - task stages (each team has its own columns)
+- the Backlog is ordered by priority (done by the PO): the most important items are on top and are taken into the sprint first
 - Sometimes inaccurate tasks appear on board like:
 (Do this, like there, in neighboring team and don't do like not needed - deadline was yesterday)
-Such tasks require additional clarification
+Such tasks require additional clarification (grooming / refinement — reviewing and clarifying backlog items)
+
+--- Scrum vs Kanban
+- iterations: Scrum — sprints; Kanban — continuous flow
+- roles: Scrum — PO, SM, Developers; Kanban — none required
+- changes: in Scrum the sprint scope is kept stable; in Kanban it can change at any time
+- limiting work: Scrum — sprint capacity; Kanban — WIP limits
+- metrics: Scrum — velocity (story points per sprint); Kanban — lead/cycle time
+- Scrum — product development with planning; Kanban — support/ops/request flow

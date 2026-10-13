@@ -22,6 +22,13 @@
 - exchanges an external identity (Cognito User Pool, Google, etc.) for temporary AWS credentials
 - needed when the app needs direct access to S3/DynamoDB with IAM roles
 
+-- Tokens (common question)
+- ID token — who the user is (email, name, custom attrs); for the client/UI
+- access token — what is allowed (scopes, groups); sent to the API in Authorization: Bearer
+- refresh token — get new id/access tokens without logging in again; long-lived (30 days by default)
+- id/access are short-lived (1 hour by default)
+- the backend verifies the JWT signature with the pool's public JWKS keys (/.well-known/jwks.json), no call to Cognito per request
+
 -- Auth forms
 - username/password (SRP — password doesn't travel in plaintext)
 - MFA: SMS, TOTP (authenticator app)

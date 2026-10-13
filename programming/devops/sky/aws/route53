@@ -9,7 +9,7 @@
 
 -- Hosted zone
 - контейнер records для домена (public или private VPC)
-- NS/SOA — делегирование на Route 53 NS
+- NS/SOA — создаются автоматически; NS-записи (4 сервера Route 53) прописываешь у регистратора домена → делегирование
 - private zone: DNS внутри VPC
 
 -- Record
@@ -18,16 +18,21 @@
 
 -- Типы (частые)
 - A / AAAA — имя → IPv4 / IPv6
-- CNAME — имя → имя (нельзя на apex в классическом DNS)
-- Alias (Route 53) — на ALB/CloudFront/S3/другой record, в т.ч. apex
+- CNAME — имя → имя (www.example.com → app.herokuapp.com); нельзя на apex (example.com), т.к. apex уже имеет NS/SOA, а CNAME не может соседствовать с другими записями
+- Alias (Route 53) — указатель на AWS-ресурс (ALB/CloudFront/S3/API GW/другой record), в т.ч. на apex
+  * Route 53 сам резолвит в актуальные IP (у ALB они меняются); запросы к Alias на AWS-ресурсы бесплатны
 - MX, TXT, NS, SRV — почта, verification, делегирование
 
 -- Routing policies
-- Simple; Weighted (canary); Latency; Geo / Geoproximity
+- Simple — один record, без health checks
+- Weighted — доли трафика (90/10) → canary, blue/green
+- Latency — отвечает регионом с наименьшей задержкой для клиента
+- Geolocation — по стране/континенту клиента (законы, локализация); Geoproximity — по расстоянию + bias
 - Failover (primary/secondary + health check)
 - Multivalue answer — несколько IP с checks (не полноценный LB)
 
 -- Health checks
 - HTTP/HTTPS/TCP или CloudWatch-based
-- DNS failover медленнее LB: зависит от TTL и кэшей резолверов
+- DNS failover медленнее LB: зависит от TTL и кэшей резолверов (TTL 300 → клиенты до 5 мин ходят на старый IP)
+- Route 53 vs ALB: Route 53 выбирает endpoint на этапе DNS (часто между регионами); ALB балансирует каждый HTTP-запрос внутри региона
 

@@ -11,9 +11,9 @@
 - validation on consumer
 
 -- Properties (main)
-- delivery_mode: 1 non-persistent / 2 persistent
+- delivery_mode: 1 transient (does not survive broker restart) / 2 persistent (to disk, if the queue is durable)
 - content_type, message_id, correlation_id, reply_to
-- expiration (per-message TTL), priority (needs priority queue)
+- expiration (per-message TTL in ms, as a string), priority (works only in a queue with x-max-priority)
 - timestamp / app_id — audit
 
 -- Headers

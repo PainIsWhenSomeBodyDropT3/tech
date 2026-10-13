@@ -25,16 +25,18 @@
 
 -- Special / Integration
 -- Distributed
-- proxy table: shards INSERT/SELECT across cluster
-- does not store data itself (or not as primary store)
+- proxy table over local MergeTree tables on shards; stores no data itself
+- INSERT: spreads rows across shards by sharding key
+- SELECT: sends the query to all shards in parallel and merges results
 
 -- Buffer
 - RAM buffer before flush to target table
 - smooths small inserts (careful with loss on crash)
 
--- Kafka / RabbitMQ / S3 / HDFS / MySQL / PostgreSQL / JDBC
-- read/write external systems as tables
+-- Kafka / RabbitMQ / S3 / HDFS / MySQL / PostgreSQL / JDBC (integration / external engines)
+- read/write external systems as tables, data lives in the external system
 - ETL and streaming ingest
+- typical pipeline: Kafka engine table → materialized view → MergeTree (MV writes every block from Kafka into MergeTree)
 
 -- Dictionary
 - in-memory key-value for JOIN/enrichment (often with external source)

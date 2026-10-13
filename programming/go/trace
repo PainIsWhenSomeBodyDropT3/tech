@@ -12,6 +12,9 @@
 - import "runtime/trace"; trace.Start(w); defer trace.Stop()
 - или: go test -trace=trace.out; curl /debug/pprof/trace?seconds=5
 - UI: go tool trace trace.out (браузер)
+- свои метки: trace.NewTask / trace.WithRegion / trace.Log — видно, сколько занял конкретный запрос/этап
+- с Go 1.21 overhead трейсера ~1–2% (можно и в проде на короткое время); Go 1.25 — trace.FlightRecorder
+  (держит последние секунды трейса в памяти, сбросить в файл при инциденте)
 
 -- Что смотреть
 - Goroutine analysis: события parking/unparking
@@ -33,4 +36,5 @@
 -- Практика
 - сначала metrics+pprof; trace — на сложный latency
 - OTEL: middleware HTTP/gRPC + DB spans; propagate ctx всегда
-- sampling: head-based / tail-based по ошибкам
+- sampling: head-based (решение «писать ли трассу» в начале запроса, например 1%) /
+  tail-based (решение в конце: сохраняем все медленные и с ошибками)

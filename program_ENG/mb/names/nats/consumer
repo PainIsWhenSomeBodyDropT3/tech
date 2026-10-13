@@ -1,34 +1,55 @@
---- If jetstream exists
+--- NATS Consumer
+- in core NATS a consumer = just a subscription (Subscribe) to a subject
+- in JetStream a consumer = server-side object over a Stream: a "cursor" + delivery/ack state
+
+--- Without JetStream (core NATS)
+
+-- Push only
+- the server immediately sends the message to all matching subscribers and doesn't store it anywhere
+- subscriber offline / not subscribed yet → message lost (at-most-once)
+
+-- Ack
+- no acks: core NATS doesn't know or store whether a message was processed
+
+-- Queue group (consumer group analog)
+    nc.QueueSubscribe("orders.created", "workers", handler)
+- subscribers with the same queue group name share messages: each goes to only one member
+- automatic load balancing (random member); the group is defined by clients, not configured on the server
+- plain subscribers on the same subject get their own copy in parallel with the group
+- nobody in the group → message lost
+
+--- With JetStream
+
+-- Consumer (general)
+- durable (named, survives restarts, server remembers position) or ephemeral (removed when no clients)
+- DeliverPolicy — where to start: all / last / new / by_start_sequence / by_start_time
+- FilterSubject(s) — read only part of the stream's subjects
+- AckPolicy: explicit (default, ack each) / all (ack N confirms everything up to N) / none
+- AckWait (default 30s): no ack within it → redelivery
+- MaxDeliver — limit of attempts (a poison message doesn't loop forever)
+- MaxAckPending — max messages "in flight" without ack (backpressure)
+
+-- Ack kinds
+- Ack — processed
+- Nak — not processed, redeliver (optionally with delay)
+- InProgress — "still working", extend AckWait
+- Term — don't deliver again (broken message)
+
+-- Pull consumer (recommended)
+- the consumer requests a batch itself: Fetch(batch) / Consume(callback)
+- controls its own pace → natural backpressure, easy to scale
+- several instances on one durable pull consumer → share messages (work queue / "consumer group")
 
 -- Push consumer
-- server decides when to send message 
-- after message delivery to client, message is deleted from Stream
+- the server pushes messages to a deliver subject
+- ack is still needed (AckPolicy works the same)
+- balancing between instances — via deliver group (queue group)
+- slow consumer risk if the client can't keep up; in the new Go API (nats.go/jetstream) push is legacy, pull preferred
 
--- Pull consumer
-- consumer decides when and how many messages it's ready to process
-- after processing, MUST send ack packet, otherwise message will be resent
-
--- Consumer strategy
-- always send ack packets to notify about message delivery
-
--- Consumer group
-- group of consumers that process messages from Stream
-- in group either all pull or all push consumers
-- each message is processed by only one consumer from group
-- if consumer didn't send ack packet, message will be sent to another consumer from group
-- automatic load balancing
-
---- If no jetstream 
-
--- Push consumer only
-- server decides when to send message and message is no longer stored in NATS
+-- Message deletion
+- ack does NOT delete a message from the Stream by itself — the stream's retention policy decides
+  * limits — kept until limits; interest/workqueue — deleted after ack (see stream)
 
 -- Consumer strategy
-- never sends ack packets, because NATS doesn't care if message was delivered or not
-
--- Consumer group (queue group)
-- group of consumers that process messages directly from NATS
-- only push consumers can be in group
-- automatic load balancing
-- each message is processed by only one consumer from group
-- if no consumers in group, message will be lost
+- always explicit ack after processing + idempotent handler (redelivery = duplicates)
+- MaxDeliver + handling of the "last attempt" (Term / own DLQ subject)

@@ -20,7 +20,7 @@
 - false positive possible, false negative — no
 
 -- CompressionInfo / Summary / TOC / Digest
-- compression metadata, summary index, checksums, component list
+- compression metadata, Summary (sample of Index in RAM — quickly find the right part of Index), checksums, component list
 
 -- Lifecycle
 1. Memtable flush → new SSTable set
@@ -44,7 +44,7 @@
 - tombstones occupy space until grace + compaction
 
 -- Pitfalls
-- treating SSTable as "one SQL table" — these are files of one column family
+- treating SSTable as "one SQL table" — one table has many SSTables, and one key can be spread over several of them
 - disabling compression "for speed" without benchmark
 - bloom filter too small → many extra seeks
 - manually deleting SSTable files — corruption

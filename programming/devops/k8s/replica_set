@@ -1,6 +1,7 @@
 --- ReplicaSet
 - контроллер: держит N одинаковых pod по selector + template
-- если pod умер / нода умерла — создаёт новый до desired replicas
+- если pod умер / нода умерла — создаёт новый до desired replicas; лишние — удаляет
+- считает pod'ы по labels: все pod, подходящие под selector, считаются «своими»
 
 -- Зачем
 - самовосстановление (self-healing) на уровне реплик
@@ -8,9 +9,14 @@
 
 -- Ключевые поля
 - replicas — desired count
-- selector.matchLabels — какие pod принадлежат RS
+- selector.matchLabels — какие pod принадлежат RS (должен совпадать с template.metadata.labels)
 - template — pod spec для новых реплик
 - minReadySeconds — сколько pod должен быть Ready до учёта как available
+
+-- Подводные камни
+- изменение template у RS НЕ обновляет уже запущенные pod'ы — только новые (поэтому нужен Deployment)
+- ручной pod с такими же labels будет «усыновлён» RS и может быть удалён как лишний
+- ReplicationController — устаревший предшественник RS (только equality-селекторы)
 
 -- Плюсы
 - простой self-heal без Deployment overhead
@@ -21,5 +27,6 @@
 - нет revision history
 
 -- Настройка (обычно через Deployment)
-- Deployment создаёт RS с hash в имени (nginx-7d9c8f)
+- Deployment создаёт RS с hash template в имени (nginx-7d9c8f) — label pod-template-hash
+- при rollout: новый RS растёт, старый уменьшается до 0, но не удаляется
 - revisionHistoryLimit → сколько старых RS хранить для rollback

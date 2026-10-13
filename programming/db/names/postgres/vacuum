@@ -1,32 +1,45 @@
 --- VACUUM в PostgreSQL
 - «сборщик мусора» для MVCC: чистит мёртвые версии строк (dead tuples) после UPDATE/DELETE
-- без vacuum → table/index bloat, медленные seq scan, раздутый FSM
+- без vacuum → table/index bloat (файлы растут, хотя живых данных столько же), медленные seq scan,
+  деградация index-only scan, риск wraparound
 
 -- Зачем (связь с MVCC)
-- UPDATE/DELETE не стирают строку сразу: помечают невидимой для новых транзакций
-- старые версии нужны, пока живы старые snapshots (long transactions!)
-- TRUNCATE — отдельная история: быстро «отцепляет» файл, vacuum почти не про него
+- UPDATE/DELETE не стирают строку сразу: старая версия помечается xmax и остаётся на странице
+- старые версии нужны, пока живы snapshots, которые их видят (long transactions!)
+- когда версию не видит уже ни одна транзакция (старше xmin horizon) — она «мёртвая», её место можно переиспользовать
+- TRUNCATE — отдельная история: не удаляет строки по одной, а подменяет файл таблицы на пустой; vacuum после него не нужен
+
+-- Что делает обычный VACUUM
+- проходит heap: мёртвые tuple → удаляет ссылки на них из индексов, место на странице помечает свободным
+- обновляет FSM (Free Space Map — где есть свободное место для новых строк) и VM (см. ниже)
+- FREEZE старых строк — защита от переполнения 32-битного счётчика xid (wraparound, см. MVCC)
+- место обычно НЕ возвращается ОС, а переиспользуется новыми строками той же таблицы
+  (исключение — пустые страницы в самом конце файла отрезаются)
+- не блокирует SELECT/INSERT/UPDATE/DELETE (берёт SHARE UPDATE EXCLUSIVE — конфликтует только с DDL и другим vacuum)
+- VACUUM ANALYZE — заодно обновить статистику для планировщика
 
 -- Visibility Map (VM)
-- битовая карта: страница «all-visible» или нет
-- vacuum после очистки обновляет VM
-- index-only scan опирается на VM — без vacuum IOS деградирует
-
--- Обычный VACUUM
-- не блокирует SELECT; concurrent DML возможен (короткие lock'и на страницы)
-- проходит heap: dead tuple никому не нужен? → помечает свободно, чистит index entries
-- обновляет VM / FSM; место чаще переиспользуется внутри файла, файл не всегда сжимается ОС
-- autovacuum — фоновый worker, должен быть включён почти всегда
+- битовая карта: по 2 бита на страницу таблицы — «all-visible» (все строки видны всем) и «all-frozen»
+- vacuum после очистки ставит биты; любое изменение страницы бит снимает
+- зачем:
+  * следующий vacuum пропускает all-visible страницы → быстрее
+  * index-only scan не ходит в heap для all-visible страниц → без vacuum IOS деградирует до обычного Index Scan
 
 -- VACUUM FULL
-- AccessExclusiveLock: таблица недоступна для обычной работы
-- переписывает таблицу + индексы, возвращает место ОС
-- дорого: диск, время, блокировки — не «ежедневная кнопка»
+- переписывает таблицу и индексы в новый файл без мёртвых строк → возвращает место ОС
+- берёт ACCESS EXCLUSIVE lock: таблица недоступна даже для SELECT на всё время работы
+- нужно свободное место на диске ~ размер таблицы
+- дорого: диск, время, блокировки — не «ежедневная кнопка», только при сильном bloat
+- альтернатива онлайн: pg_repack (короткие блокировки только в начале/конце)
 
--- Autovacuum knobs (идея)
-- autovacuum_vacuum_scale_factor / threshold — когда запускать
-- vacuum_cost_delay — троттлинг I/O
-- для hot tables — per-table настройки агрессивнее
+-- Autovacuum
+- фоновый процесс (launcher + workers), сам запускает VACUUM и ANALYZE на таблицах; должен быть включён почти всегда
+- когда запускается VACUUM таблицы: dead tuples > autovacuum_vacuum_threshold + autovacuum_vacuum_scale_factor × число строк
+  (default 50 + 20% таблицы) — для таблицы в 100 млн строк это 20 млн мёртвых строк, слишком поздно
+- vacuum_cost_delay / cost_limit — троттлинг I/O, чтобы vacuum не мешал нагрузке
+- для больших и hot tables — per-table настройки агрессивнее:
+  ALTER TABLE orders SET (autovacuum_vacuum_scale_factor = 0.01);
+- принудительный anti-wraparound vacuum запускается даже при выключенном autovacuum
 
 -- Плюсы
 - здоровье MVCC, предсказуемый bloat
@@ -39,11 +52,12 @@
 - vacuum сам ест I/O/CPU
 
 -- Подводные камни
-- долгий idle-in-transaction / replication slot → xmin horizon не двигается → vacuum бесполезен
-- отключить autovacuum «для скорости» → смерть через неделю
+- долгий idle-in-transaction / забытый replication slot / prepared transaction → xmin horizon не двигается →
+  vacuum работает, но мёртвые строки удалить не может
+- отключить autovacuum «для скорости» → bloat и в итоге остановка записи из-за wraparound
 - VACUUM FULL по расписанию вместо настройки autovacuum
 
 -- Практика
-- мониторить n_dead_tup, last_autovacuum, bloat, age(datfrozenxid)
+- мониторить pg_stat_user_tables: n_dead_tup, last_autovacuum; bloat; age(datfrozenxid)
 - чинить long transactions и slots раньше, чем крутить FULL
 - pg_repack как менее жёсткая альтернатива FULL (online-ish)

@@ -8,32 +8,43 @@
 - заменить коррелированные subquery где выгоднее
 
 -- Виды по результату
+- пример: users {1 Ann, 2 Bob}, orders {user_id 1, user_id 3}
 -- INNER
-- только совпавшие строки с обеих сторон
+- только совпавшие строки с обеих сторон → (Ann, заказ 1)
 
 -- LEFT / RIGHT OUTER
-- все строки левой (правой) + совпадения; дырки → NULL
+- все строки левой (правой) + совпадения; нет пары → NULL
+- users LEFT JOIN orders → (Ann, заказ 1), (Bob, NULL)
+- «найти пользователей без заказов»: LEFT JOIN … WHERE o.user_id IS NULL (anti-join; или NOT EXISTS)
 
 -- FULL OUTER
-- все с обеих; без пары → NULL
+- все с обеих; без пары → NULL → (Ann, 1), (Bob, NULL), (NULL, заказ user 3)
 
 -- CROSS
-- декартово произведение (осторожно с размерами)
+- декартово произведение: N × M строк (осторожно с размерами)
 
+-- SELF JOIN
+- таблица с самой собой через алиасы: employees e JOIN employees m ON e.manager_id = m.id
 
--- Алгоритмы (EXPLAIN)
+-- Semi / Anti join
+- не пишутся словом JOIN, а получаются из EXISTS / NOT EXISTS (и IN): «есть ли пара», без размножения строк
+
+-- Алгоритмы (EXPLAIN) — подробнее в query_optimizator
 -- Nested Loop
-- маленькая outer + indexed inner
+- для каждой строки внешней — поиск во внутренней; хорош: маленькая outer + индекс на inner
+- единственный, кто умеет условия не-равенства (>, <, BETWEEN)
 
 -- Hash Join
-- большая равномерная join, hash build/probe
+- хэш-таблица по меньшей стороне в памяти (build), проход по большей (probe)
+- большие несортированные наборы, только условие =
 
 -- Merge Join
-- оба входа отсортированы по join key
+- оба входа отсортированы по join key (индекс или Sort), проход «молнией»; только условие =
 
 -- Условия
-- ON / USING / WHERE (для outer: фильтр в WHERE может «убить» NULL → стать inner)
+- ON — условие соединения; USING (col) — когда колонка называется одинаково в обеих таблицах
 - join по выражению / нескольким колонкам
+- NATURAL JOIN — по всем одноимённым колонкам (опасно: добавили колонку — запрос поменялся)
 
 -- Плюсы
 - гибкость реляционной модели
@@ -41,11 +52,13 @@
 
 -- Минусы
 - много JOIN на больших таблицах → CPU/memory
-- неправильные типы ключей → seq scan
-- fan-out: 1:N раздувает результат
+- разные типы ключей (int vs text, bigint vs numeric) → cast, индекс не используется → seq scan
+- fan-out: 1:N раздувает результат (JOIN двух 1:N-связей → декартов взрыв, неверные SUM/COUNT)
 
 -- Подводные камни
-- WHERE на колонке правой таблицы в LEFT JOIN превращает в INNER
+- фильтр по правой таблице в WHERE при LEFT JOIN превращает его в INNER (NULL-строки отбрасываются):
+  SELECT … FROM users u LEFT JOIN orders o ON o.user_id = u.id WHERE o.status = 'paid'   -- Bob пропал
+  SELECT … FROM users u LEFT JOIN orders o ON o.user_id = u.id AND o.status = 'paid'     -- Bob остался с NULL
 - SELECT * из кучи join — сеть и память
 
 -- Практика

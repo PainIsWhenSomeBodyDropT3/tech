@@ -1,13 +1,19 @@
 -- TDD (test driven development)
 - разработка кода через тесты
 - направлен на функциональную корректность
-- по фазам "красная" - пишем тест, "зеленая" - пишем код, рефакторинг
+- цикл из трёх фаз:
+  * red — пишем тест на новое поведение, запускаем — он падает (кода ещё нет)
+  * green — пишем минимальный код, чтобы тест прошёл
+  * refactor — чистим код и тесты, тесты остаются зелёными
+- пример: тест Sum(2, 3) == 5 падает → пишем return a + b → зелёный → рефакторим → следующий тест (переполнение, пустой ввод…)
 
 -- Main ideas
 - test first — тест до production code
 - Red-Green-Refactor цикл
 - минимальный код чтобы тест прошёл, потом refactor
-- отличие от test-after: design через tests, coverage by construction
+- отличие от test-after:
+  * design через tests — тест первым «пользуется» API, поэтому неудобный API заметен сразу
+  * coverage by construction — кода без теста не появляется, покрытие получается само
 
 -- TDD vs test-after vs alternatives
 -- test-after
@@ -17,11 +23,12 @@
 -- BDD (Behavior Driven Development)
 - Given-When-Then, specs на языке domain
 - Cucumber, Gherkin — collaboration с бизнесом
-- TDD на уровне behavior, BDD на уровне scenarios
+- отличие: TDD — тесты разработчика на уровне функций/модулей; BDD — сценарии поведения системы на языке бизнеса, понятные не-программистам
+- пример BDD: Given корзина с товаром, When пользователь оплачивает, Then заказ в статусе paid
 
 -- Characterization tests
 - фиксируют текущее поведение legacy code без spec
-- «golden master» — refactor safety net
+- «golden master» — прогнать код на множестве входов, сохранить выводы как эталон; после рефакторинга вывод должен совпасть — safety net
 - не TDD, но полезно при legacy
 
 -- когда TDD уместен
@@ -42,13 +49,14 @@
 
 -- минусы
 - долго на старте
-- начинаются проблемы если часто изменяются требования
+- при частой смене требований приходится переписывать и код, и тесты
 - можно написать тесты на implementation details
 
 -- антипатерны
 - писать сначала код, а потом тестить (не TDD)
 - interdependent tests — порядок выполнения matters, shared mutable state
 - тесты как performance testing — unit tests != load tests
+  * производительность меряют отдельно: микробенчмарки (go test -bench), нагрузочные (k6, vegeta, JMeter) на prod-like окружении
 - хрупкие тесты (fragile) — ломаются при любом refactor (assert internal calls, exact mock setup)
 - слишком большие фикстуры — setup 100 строк, непонятно что тестируется
 - testing implementation instead of behavior — assert private methods, mock everything

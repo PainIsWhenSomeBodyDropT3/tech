@@ -1,33 +1,49 @@
 --- Sharding tools (PostgreSQL)
-- Postgres out of the box — one primary data directory; shards = external solutions
-- options: declarative partitioning + FDW, Citus, forks/distributions
+- Postgres out of the box — one primary node writes all data; no built-in sharding, shards = external solutions
+- options: declarative partitioning + FDW, Citus, forks/distributions, application-level sharding
 - goal: scale storage/writes beyond one node
+- partitioning ≠ sharding: partitions are pieces of a table on ONE server, shards are on DIFFERENT servers
 
--- Partitioning + FDW (manual recipe)
-1. on "coordinator" declare foreign servers (FDW)
-2. foreign tables = mirror of remote shard tables
-3. partitioned table on coordinator; partitions = FOREIGN TABLE
+-- Declarative partitioning (built-in, PG 10+) — the base for everything else
+- a parent table with no data + partitions by key:
+  * RANGE — by ranges (created_at per month) — the most common
+  * LIST — by value list (region IN ('eu','us'))
+  * HASH — evenly by hash(key) % N
+  CREATE TABLE events (id bigint, created_at timestamptz, …) PARTITION BY RANGE (created_at);
+  CREATE TABLE events_2026_10 PARTITION OF events FOR VALUES FROM ('2026-10-01') TO ('2026-11-01');
+- partition pruning: WHERE on the partition key → only the needed partitions are read
+- pros: old data removed instantly with DROP/DETACH PARTITION (instead of a huge DELETE + vacuum), smaller indexes
+- cons: a query without the partition key hits all partitions; PK/UNIQUE must include the partition key
+- pg_partman — automatic creation/removal of partitions
+
+-- Partitioning + FDW (manual sharding recipe)
+- FDW (Foreign Data Wrapper, the postgres_fdw extension) — lets you query a table on another PG server as if it were local
+1. on the "coordinator" declare foreign servers (CREATE SERVER … FOREIGN DATA WRAPPER postgres_fdw)
+2. foreign tables = mirrors of tables on remote shards
+3. partitioned table on the coordinator; partitions = FOREIGN TABLE
 4. INSERT/SELECT go to the right node by partition key
 - pro: native, flexible
-- con: no transparent distributed tx like mature cluster product; manual ops; joins across — pain
+- con: no atomic distributed transactions (2PC) — commit may succeed on one shard and fail on another;
+  manual ops; cross-shard joins hurt (data is pulled to the coordinator)
 
--- Citus (extension)
-- distributed tables by shard key + coordinator
-- reference tables (replicated to workers)
-- distributed queries, rollups
-- strong for multi-tenant (tenant_id = distribution column)
-- cross-shard transactions/joins limited by model
+-- Citus (extension, open source)
+- distributed tables by shard key (distribution column) + coordinator that routes queries to workers
+- reference tables — small lookup tables copied to every worker → JOINs with them are local
+- co-location: tables with the same key (tenant_id) live on the same node → JOINs between them without network
+- distributed queries (in parallel on all shards), rollups
+- strong for multi-tenant (tenant_id = distribution column) and real-time analytics
+- cross-shard transactions/joins limited by the model
 
 -- Postgres-XL / similar forks
-- Coordinator + Datanode + GTM (in XL)
-- built-in distributed transactions ideas
-- separate ecosystem/versions — assess project liveliness before choosing
+- Coordinator + Datanode + GTM (Global Transaction Manager — issues global xids/snapshots in XL)
+- built-in distributed transactions
+- separate ecosystem, lags behind PG versions, development has effectively stopped — not chosen for new projects
 
 -- Other directions
-- Vitess-like proxies more about MySQL; for PG more often Citus/FDW/app sharding
-- application-level sharding (several DBs + router in code) — simple and honest
+- Vitess-like proxies are more about MySQL; for PG it's usually Citus/FDW/app sharding
+- application-level sharding (several DBs + a router in code by key) — simple and honest
 
--- When what
+-- When to use what
 -- FDW+partitions
 - few shards, control, custom routing
 
@@ -35,23 +51,23 @@
 - SaaS multi-tenant, need SQL over shards
 
 -- App sharding
-- simple key, team doesn't want cluster product
+- simple key, team doesn't want a cluster product
 
 -- Pros of sharding
-- scale write/storage
-- blast radius per shard
+- scale writes/storage
+- blast radius per shard (one shard down — only part of the users affected)
 
 -- Cons
 - cross-shard JOIN/txn hard/slow
-- rebalance and resharding
+- rebalancing and resharding
 - operational complexity >> one PG
 
 -- Pitfalls
 - bad shard key (hot tenant) → one node burns
 - FDW without monitoring remote lag/availability
-- expecting "like single-node ACID" across the whole cluster
+- expecting "single-node ACID" across the whole cluster
 
 -- Practice
-- first partitioning on one node; shard only by metrics
-- distribution key = almost every WHERE/JOIN
-- avoid cross-shard transactions in domain model
+- first vertical scaling + replicas + partitioning on one node; shard only when metrics demand it
+- distribution key = in almost every WHERE/JOIN
+- avoid cross-shard transactions in the domain model

@@ -1,76 +1,112 @@
 --- Encryption
-- method of data hiding
+- transforming data so that only the key holder can read it (confidentiality)
+- 2 related goals: integrity (data not modified — hash/MAC) and authenticity (who sent it — signature/certificate)
+- in practice it's hybrid: asymmetric — to agree on a key and verify the peer, symmetric — to encrypt the data itself (that's how TLS works)
 
 --- Symmetric (divided into block and stream)
-- des, aes, blowfish
-- 1 key is generated for encryption\decryption
-- high speed
-- problem with key exchange
-- hard to manage keys where many participants
-- data is divided into blocks of 128, 64 bits
-- each block is encrypted separately with one key
-- supports parallel processing
-- excellent for encrypting large volume of data
+- AES (current standard), ChaCha20; obsolete/insecure: DES, 3DES, Blowfish, RC4
+- the same key encrypts and decrypts
+- high speed (AES is accelerated in the CPU — AES-NI instructions) → suits large volumes of data
+- problem: how to deliver the key to the other side securely (key exchange)
+- scales badly: N participants need ~N²/2 pairwise keys
+- modern standard — AEAD modes (AES-GCM, ChaCha20-Poly1305): encryption + integrity check in one pass
 
 --- Asymmetric
-- rsa, dsa, diffie hellman
-- 1 key is generated for encryption (public) and another for decryption (private)
-- solves key exchange problem - because public key can be distributed
-- need to use digital signature + certificates to verify data authenticity
-- low speed
+- key pair: public (given to everyone) and private (kept only by the owner)
+- encryption: encrypted with the public key → only the private key owner can decrypt
+- signature: signed with the private key → anyone can verify with the public key
+- RSA — encryption and signatures; ECDSA / Ed25519 (and obsolete DSA) — signatures only
+- Diffie-Hellman (DH / ECDHE) — not encryption, but a way for two parties to derive a shared secret over an open channel
+- solves the key exchange problem — the public key is not a secret
+- but: how to be sure the public key belongs to the server and not to an attacker in the middle (MITM)? → certificates and CAs
+- slow (orders of magnitude slower than AES) → it protects only the exchange of a short key, not the data itself
 
 --- Block encryption
-- each block is encrypted based on previous block
-- due to this error in one bit leads to impossibility of message decryption
-- eliminates problem of symmetric encryption where entropy analysis is possible
+- encrypts fixed-size blocks (AES — 128 bits, DES — 64); the last block is padded
+- the mode defines how a chain of blocks is encrypted:
+  * ECB — each block separately with the same key → identical blocks give identical ciphertext, data structure is visible; don't use
+  * CBC — each block is XORed with the previous ciphertext block before encryption (the first with a random IV) → repeats are hidden;
+    encryption is sequential only; a one-bit ciphertext error corrupts its own block and 1 bit of the next one, not the whole message
+  * CTR / GCM — the cipher generates a keystream from (nonce, counter) → effectively a stream mode, parallelizable; GCM also checks integrity
 
 --- Stream encryption
-- rc4, SEAL
-- based on secret key stream keys are generated (at sender and receiver)
-- stream key is applied to each data byte
-- excellent for encrypting small but frequent real-time data stream
-- error in one byte leads to error only in that byte
-- cannot be processed in parallel
-- cannot reuse stream keys
+- ChaCha20 (modern), RC4 (broken, banned in TLS), SEAL
+- a pseudo-random byte stream (keystream) is generated from the key (+ nonce) and XORed with the data byte by byte
+- no padding needed; good for small frequent real-time data
+- a one-bit error in the ciphertext corrupts only that bit of the plaintext (but without a MAC tampering goes unnoticed)
+- RC4 is strictly sequential; ChaCha20 / CTR can be computed from any position → parallelizable
+- a keystream (key + nonce pair) must never be reused: c1 XOR c2 = p1 XOR p2 → data leak
 
 --- Hashing
-- md5, sha1, sha256, whirlpool
+- function: data of any size → fixed-size "fingerprint" (SHA-256 → 256 bits)
+- properties: deterministic; data cannot be recovered from the hash (one-way); hard to find two inputs with the same hash (collision)
+- not encryption: there's no key, a hash cannot be "decrypted"
+- MD5, SHA-1 — collisions found, don't use for security (fine for checksums/cache keys); SHA-256, SHA-3, BLAKE2 — fine
+- passwords: not plain SHA-256, but slow salted hashes (bcrypt, scrypt, Argon2) — against brute force and rainbow tables
+- HMAC = hash + secret key → verifies integrity and that the message comes from the key holder (JWT HS256, webhook signatures)
 
---- Digital signature formation 
-- hash calculation from data
-- hash encryption with private key = get digital signature
-- sending data + digital signature
+--- Digital signature formation
+- compute a hash of the data
+- sign the hash with the private key (for RSA this is essentially "encrypting the hash with the private key") = digital signature
+- send data + digital signature
+- verification: the receiver computes the hash itself and checks the signature with the sender's public key
+  * match → data is unmodified and was signed by the private key owner
 
 --- Certificates
-- allow verifying authenticity of data sender
+- certificate = "public key + who it belongs to", signed by a trusted Certificate Authority (CA)
+- lets you verify that a public key really belongs to example.com and not to an attacker
 
 -- X509 - certificate standard
-- id - serial number
-- algo - signature formation algorithm
-- issuer - one who signed certificate
-- subject - one who owns certificate
-- public key - owner's public key
-- signature - certificate signature (signed with issuer's private key)
+- serial number
+- signature algorithm — algorithm used to form the signature
+- issuer — who signed the certificate (CA)
+- subject (+ SAN) — the owner; SAN lists the domains the certificate is valid for
+- validity — validity period (not before / not after)
+- public key — owner's public key
+- signature — certificate signature made with the issuer's private key
 
--- Private and public 
-- they are interconnected - i.e. if something is encrypted with public key, then this can only be decrypted with private key and vice versa
+-- Chain of trust
+- root CA (in the OS/browser trust store) → intermediate CA → server certificate (leaf)
+- the server sends leaf + intermediate; the client verifies each link's signature up to a root from its own store
+- plus checks: domain matches SAN, not expired, not revoked (CRL / OCSP)
+- a self-signed certificate fails verification until it is explicitly added as trusted
 
---- TLS\SSL stages 
+-- Private and public
+- mathematically linked: what is encrypted with the public key can be decrypted only with the private one
+  (for RSA the reverse direction also works — RSA signatures are based on it)
+- deriving the private key from the public one is practically impossible
+
+--- TLS\SSL stages
+- SSL and TLS 1.0/1.1 are obsolete and disabled; TLS 1.2 and TLS 1.3 are used today
+- goal: verify the server (certificate) → agree on a shared symmetric key → encrypt the data with it
+
+-- TLS 1.2 (classic, 2 RTT; RSA key exchange variant shown)
 -- init
-- client sends server list of supported encryption algorithms + random number
-- server chooses encryption algorithm + random number
+- ClientHello: list of supported cipher suites + client random (+ SNI — domain name, so the server picks the right certificate)
+- ServerHello: chosen cipher suite + server random
 -- auth
-- server sends client certificate chain
-- server can request client certificate
-- client verifies server certificate
--- init2
-- client creates premaster key and encrypts it with server's public key
-- client sends premaster key to server + if needed also sends certificate
+- server sends the certificate chain
+- server may request a client certificate (mTLS)
+- client verifies the server certificate
+-- init2 (key exchange)
+- RSA variant: client creates a pre-master secret, encrypts it with the server's public key and sends it (+ its certificate if requested)
+- ECDHE variant (preferred): both sides exchange DH parameters and each computes the pre-master itself; it never travels over the network
 -- Generate
-- server and client create master key based on premaster key + previously chosen random numbers
-- based on master key symmetric key is created (for client and server) for encryption and
-key (for client and server) for authentication
+- server and client compute the master secret from pre-master + client random + server random
+- session keys are derived from the master secret: symmetric encryption keys (one per direction)
+  and MAC keys for integrity (with AEAD modes no separate MAC is needed)
 -- Finish
-- client sends server ENCRYPTED message (hash of all previous stages) about completion
-- server verifies and does the same
+- client sends an ENCRYPTED Finished message: a MAC over the hash of all previous handshake messages
+- server verifies it (nobody tampered with the handshake) and replies with its own Finished → data now flows encrypted
 
+-- TLS 1.3 (2018, current standard)
+- 1 RTT: client sends its ECDHE key share right in ClientHello → ServerHello with the server's key share → both already have keys
+- everything after ServerHello (including the certificate) is encrypted
+- only ephemeral (EC)DHE → forward secrecy is mandatory; RSA key exchange, CBC, RC4, SHA-1 removed
+- only AEAD ciphers (AES-GCM, ChaCha20-Poly1305)
+- resumption via PSK; optional 0-RTT (data in the first packet, but it can be replayed → only for idempotent requests)
+
+-- Forward secrecy
+- session keys come from a one-time (ephemeral) DH and are forgotten after the session
+- if the server's private key is stolen later, previously recorded traffic still cannot be decrypted
+- TLS 1.2 RSA key exchange lacks this: the server's private key decrypts every recorded pre-master

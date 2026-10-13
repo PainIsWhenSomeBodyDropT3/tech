@@ -1,48 +1,61 @@
 --- JWT — JSON Web Token
-- compact token: header.payload.signature (usually JWS)
-- often for stateless auth: client carries claims, server verifies signature
+- compact token: header.payload.signature (usually JWS — signed, not encrypted)
+- often for stateless auth: client carries claims, server verifies the signature — no DB/session store lookup
+- example: eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiI0MiIsImV4cCI6MTcwMDAwMDAwMH0.Xx3...
+  payload after base64url decode: {"sub":"42","exp":1700000000}
 
 -- Why
 - API/mobile without a server session store (horizontal scale)
 - passing identity between services (sometimes short-lived internal JWT)
-- OAuth2 access token often in JWT form (not required)
+- OAuth2 access token often in JWT form (not required, can be an opaque string)
 
 -- Structure
 -- Header
-- alg (HS256/RS256/ES256…), typ=JWT
+- alg (HS256/RS256/ES256…), typ=JWT, kid — id of the signing key (for key rotation)
 -- Payload (claims)
-- registered: sub, exp, iat, nbf, iss, aud
+- registered: sub (who — user id), exp (expires), iat (issued at), nbf (not before), iss (issuer),
+  aud (which service it is for), jti (unique token id — for blacklist/replay)
 - public/private: roles, tenant_id — any, but keep minimal
 -- Signature
-- MAC/signature over header+payload + secret/private key
+- signature over base64url(header) + "." + base64url(payload) with a key:
+  * HS256 — HMAC with a shared secret
+  * RS256/ES256 — signed with a private key, verified with the public key
 - base64url(header).base64url(payload).base64url(sig)
+- the signature guarantees integrity (payload cannot be changed), not secrecy
 
 -- Verification
 - check alg (do not accept alg=none), signature, exp/nbf, iss/aud
-- HS* — shared secret; RS*/ES* — public key on resource servers
+- HS* — shared secret (anyone who verifies can also issue tokens);
+  RS*/ES* — resource servers have only the public key → can verify, cannot forge
+- JWKS (JSON Web Key Set) — auth server URL with public keys; a service picks the key by kid from the header
 
 -- Pros
 - self-contained: fewer session lookups per request
-- convenient for microservices with JWKS
+- convenient for microservices with JWKS (each service verifies on its own)
 - compact for HTTP header
 
 -- Cons
-- logout/revoke before exp is hard (need blacklist/version/short TTL)
+- logout/revoke before exp is hard (need blacklist by jti / token version in DB / short TTL)
 - large payload → bloated requests
 - secret/key leak — can forge tokens until rotation
-- claims are visible (base64 ≠ encryption; for secrets — JWE)
+- claims are visible to anyone (base64 ≠ encryption; for secrets — JWE, encrypted JWT)
 
 -- Pitfalls
-- store JWT in localStorage → XSS steals the token
+- store JWT in localStorage → any XSS steals the token
+- store in an httpOnly cookie → JS cannot steal it, but CSRF protection is needed (SameSite, CSRF token)
 - long TTL "for a month" without revoke
-- accept alg from header without whitelist
+- accept alg from header without whitelist:
+  * alg=none → unsigned token
+  * alg confusion: server expects RS256, attacker sends HS256 signed with the public key used as the secret
 - put PII/passwords in payload
 
 -- vs Session cookie
-- session: server holds state, revoke is easy, sticky/store needed
+- session: server holds state, revoke is easy (delete from store), sticky/shared store needed
 - JWT: scale is easier, revoke is harder, size on the client
 
 -- Practice / setup
-- access: 5–15 min; refresh: httpOnly Secure SameSite cookie + rotation
-- RS256 + JWKS; key rotation
-- minimal claims; authorization still on the server
+- access: 5–15 min (in client memory / Authorization header); refresh: httpOnly Secure SameSite cookie
+- refresh token rotation: each refresh issues a new refresh token, the old one is invalidated;
+  reuse of an old one → sign of theft → revoke the whole chain
+- RS256/ES256 + JWKS; key rotation via kid
+- minimal claims; authorization (rights on a specific resource) is still checked on the server

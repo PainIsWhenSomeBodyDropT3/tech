@@ -1,36 +1,46 @@
 --- Go scheduler (GMP)
-- schedules goroutines onto OS threads; user-space scheduling
-- earlier more cooperative; now preemptive — long loop doesn't hold P forever
+- schedules goroutines onto OS threads; user-space scheduling (no kernel involvement when switching G)
+- M:N model — many goroutines on a small number of OS threads
+- before Go 1.14 — only cooperative preemption; since Go 1.14 — asynchronous (signal-based), a long loop doesn't hold P forever
 
 -- Cooperative vs preemptive
-- cooperative: G yields itself (channel, syscall, runtime points) — starvation risk on tight loop
-- preemptive: runtime can interrupt G (async preemption / signals) and give CPU to another
+- cooperative: G yields itself at "points" (channel ops, syscall, mutex, function call — stack check in the prologue)
+  * before 1.14: a tight loop without function calls (for { i++ }) could occupy P forever and even hang GC (waiting for STW)
+- preemptive (1.14+): sysmon notices a G running > ~10ms and sends the thread a signal (SIGURG);
+  the handler stops G at a safe point and puts it into a queue → another G gets the CPU
 
 -- GMP model
-- G — goroutine (stack, state)
-- M — OS thread (machine), executes G
-- P — logical processor: owns scheduling resources; GOMAXPROCS ≈ number of P
-- P:M ≈ 1:1 in work; G:P = N:1 (many G per one P)
+- G — goroutine: stack, instruction pointer, state (runnable / running / waiting)
+- M — OS thread (machine), executes G; to run Go code an M must hold a P
+- P — logical processor: scheduling context (local G queue, allocator mcache);
+  number of P = GOMAXPROCS = how many G actually run in parallel
+- GOMAXPROCS defaults to the number of CPUs; since Go 1.25 it respects the container CPU limit (cgroup) and updates on the fly
+- running M with a P ≤ GOMAXPROCS; total M can be higher (stuck in syscalls); G:P = N:1
 
 -- Queues
-- each P has local run queue
-- global run queue — overflow / balancers
-- work stealing: idle P steals G from another P (usually half)
-- hand-off on blocks
+- each P has a local run queue (ring buffer of 256 G) + a runnext slot (a just created/woken G goes first)
+- global run queue — receives local overflow and G after syscall/without P;
+  P checks the global queue every 61 ticks so it doesn't starve
+- work search order for a free P: local → global → netpoller → work stealing
+- work stealing: an idle P steals half of the G from a random other P's queue → load is balanced without a central lock
+- a new G (go f()) is put into the current P's local queue
 
 -- Netpoller
-- network and some non-block I/O via netpoller (epoll/kqueue/IOCP)
-- G parks: removed from run queue, waits for readiness
-- event → unpark → G runnable again
-- M doesn't block on every socket Read
+- network and some non-blocking I/O via netpoller (epoll/kqueue/IOCP)
+- G reads a socket, no data → G parks (waiting state), is removed from the run queue, M is free for other G
+- readiness event → unpark → G runnable again
+- so M doesn't block on every socket Read, and the code looks synchronous (no callbacks)
 
--- Blocking syscall
-- M blocks together with G
-- P detaches (handoff) and can take another M
+-- Blocking syscall (files, cgo)
+- M blocks together with G in the kernel
+- P detaches (handoff): sysmon sees a long syscall (> ~20µs) and gives P to another M (idle or new)
 - runtime creates/wakes M as needed so P doesn't idle
-- after return — G scheduled again
+- after the syscall returns, G tries to get a P again; if it can't — G goes to the global queue, M sleeps
+
+-- sysmon
+- a service thread without a P: preempts long-running G, retakes P from G stuck in syscalls, polls the netpoller, kicks GC
 
 -- Practice
-- CPU-bound: ~GOMAXPROCS workers
-- I/O-bound: can have thousands of G
-- watch trace: runnable time vs block time
+- CPU-bound: ~GOMAXPROCS workers, more only adds switching
+- I/O-bound: thousands/millions of G are fine
+- watch trace: runnable time (waited for P) vs block time (waited for an event)

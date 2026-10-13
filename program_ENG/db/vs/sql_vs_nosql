@@ -11,16 +11,17 @@
 -- NoSQL — general idea
 - flexible / evolving schema (often schema-on-read)
 - different query APIs (not unified SQL, though NewSQL/"SQL on NoSQL" exists)
-- more often BASE / tunable consistency, limited multi-document tx
+- more often BASE / tunable consistency, limited multi-document tx (MongoDB has ACID transactions since 4.0, but costlier)
 - no classic JOIN → denormalization and duplication
 - horizontal scale-out built into design of many systems
 
 -- NoSQL types
-- key-value / in-memory: Redis, DynamoDB (part)
+- key-value / in-memory: Redis, DynamoDB (key-value + document)
 - document: MongoDB, Couchbase
 - wide-column: Cassandra, Scylla
 - column-OLAP: ClickHouse (analytics, not "classic NoSQL", but non-relational)
 - graph: Neo4j, Neptune
+- NewSQL / distributed SQL: CockroachDB, Spanner, YugabyteDB — SQL + ACID + horizontal scale (at the cost of latency)
 
 -- When SQL
 - money, inventory, complex invariants, ad-hoc JOIN reports
@@ -30,7 +31,7 @@
 -- When NoSQL
 - huge write/scale, simple access patterns by key
 - flexible documents, graph walks, cache/sessions
-- query-first design (Cassandra) known upfront
+- query-first design (Cassandra): queries are known upfront, tables are built for each query
 
 -- Pros / cons short
 -- SQL+: integrity, SQL, mature tooling | SQL−: scale-out JOIN/tx, rigid schema cost

@@ -6,11 +6,18 @@
 - scheduler — G onto M via P
 - GC — concurrent mark/sweep
 - netpoller — epoll/kqueue/IOCP, parking on I/O
-- allocator — mcache/mcentral/mheap
+- allocator — mcache/mcentral/mheap (like tcmalloc):
+  * objects are split into ~68 size classes; mcache — per-P cache (lock-free allocation),
+    mcentral — shared list of spans of one class, mheap — all memory, gets pages from the OS
+  * tiny pointer-free objects (< 16 bytes) are packed by the tiny allocator; large ones (> 32KB) go straight to mheap
 - stacks — contiguous, copy on grow; self-clean after return
 
 -- Stack
-- G start ~2 KB (depends on version) vs OS thread MB
+- G starts at 2 KB (since Go 1.19 the runtime may start with the program's average stack size) vs OS thread — MB
+- growth: the function prologue checks "is there enough stack"; if not — a 2× stack is allocated, the old one is copied,
+  pointers into the stack are rewritten (that's why the stack is "contiguous", not segmented)
+- shrinking: GC halves the stack if < 1/4 is used
+- max 1 GB (64-bit) → infinite recursion = fatal error: stack overflow (not recoverable)
 - therefore millions of G are realistic, threads — not
 
 -- GMP

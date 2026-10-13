@@ -1,42 +1,54 @@
---- RDS (relational database storage)
-- типа MySQL, Oracle, PostgreSQL, Aurora
-- короче для sql
+--- RDS (Relational Database Service)
+- managed SQL БД: MySQL, MariaDB, PostgreSQL, Oracle, SQL Server, Aurora
+- AWS берёт на себя: установку, патчи, бэкапы, failover, мониторинг; ты — схему, запросы, индексы, тюнинг
 
 -- плюсы
-- хорошо подходит для систем где неизвестна какую нагрузку ожидать
-- автомасштабирование
-- автоматические бэкапы
-- встроенный мониторинг
+- хорошо подходит, когда не хочется/некому администрировать БД
+- storage autoscaling (диск растёт сам); compute (тип инстанса) меняется вручную с коротким downtime
+  (авто-scale compute — только Aurora Serverless v2)
+- автоматические бэкапы (retention до 35 дней) + point-in-time recovery (восстановить на любую секунду) + ручные snapshots
+- встроенный мониторинг (CloudWatch, Performance Insights)
 - управление\создание read replicas
-- возможность создание stand by db или AZ(короче если бд падает, то всегда есть еще одна бд, которая полностью
-синхронизирована с основной, синхронизация - синхронная)
-- вертикальное и горизонтальное масштабирование
+- Multi-AZ: standby в другой AZ с синхронной репликацией и автоматическим failover (см. ниже)
+- вертикальное масштабирование (больше инстанс) + горизонтальное только для чтения (read replicas)
 
 -- минусы
-- дороже нежели чем развернуть свою бд на EC2
-- если нагрузка небольшая - то использование RDS - как overhead
-- нет доступа по ssh
+- дороже, чем развернуть свою БД на EC2
+- если нагрузка небольшая — RDS как overhead
+- нет доступа по ssh к хосту, нет superuser, не все extensions / настройки доступны
+- горизонтально масштабировать запись нельзя (одна writer-нода) — только шардирование на уровне приложения
 
--- RDS read replicas 
-- как чисто реплики бд только для чтения
-- только асинхронная репликация
-- приложение, должно знать адрес read replica иначе все также будет читать с мастера
-- если read и master реплика в одном регионе - то синхронизация free, если в разных - то платишь деньги
+-- RDS read replicas
+- копии БД только для чтения — масштабирование READ нагрузки (отчёты, аналитика)
+- только асинхронная репликация → replica lag: можно прочитать устаревшие данные сразу после записи
+- у каждой реплики свой endpoint: приложение само должно слать SELECT на реплику, иначе всё идёт в master
+- до 5 реплик (MySQL/PG — до 15); можно в другом регионе
+- трафик репликации внутри региона бесплатный, cross-region — платный
+- реплику можно promote в самостоятельную БД (DR, миграции)
 
--- RDS AZ
-- не для scaling, а лишь для DR(disaster recovery)
-- как еще один инстанс бд на случай, если основной погибнет
-- синхронная репликация
-- одинаковое DNS имя, поэтому приложению не нужно переподключаться на stand by bd
+-- RDS Multi-AZ
+- не для scaling, а для high availability / DR (disaster recovery)
+- standby-инстанс в другой AZ; синхронная репликация → при failover данные не теряются
+- standby НЕ принимает запросы (классический Multi-AZ instance) — это не read replica
+- failover автоматический (обычно 60–120 с): DNS endpoint переключается на standby
+  * endpoint тот же → конфиг приложения менять не надо, но текущие соединения рвутся → нужен reconnect/retry
+- Multi-AZ DB cluster (новее): writer + 2 читаемых standby — HA и чтение одновременно
+
+-- Read replica vs Multi-AZ (частый вопрос)
+- replica: async, читается, свой endpoint, цель — scale чтения
+- Multi-AZ: sync, не читается, тот же endpoint, цель — HA
 
 -- Aurora
-- not open sourced решение от AWS для sql бд
-- автоматический рост volume from 10 GB to 128 TB
-- совместима с PG и MySQL
-- 5x faster than MySQL, 3X faster than PG, but 20% дороже чем другие RDS
-- auto replication + self healing + auto expanding
-- master + up to 15 read replicas(support cross region)
-- для master свой endpoint для подключения
-- для read replicas свой endpoint для подключения + load balance между репликами
-- поддержка master-master
-- интеграция с AI(fraud detection,ads targeting,product recommendation)
+- проприетарный движок AWS, совместимый с MySQL и PostgreSQL (драйверы те же)
+- storage отделён от compute: общий кластерный том, 6 копий данных в 3 AZ, self-healing
+- том растёт автоматически (шагами по 10 GB) до 128 TiB — не надо заранее выбирать размер диска
+- AWS заявляет до 5x быстрее MySQL и 3x быстрее PG (маркетинг), стоит дороже обычного RDS
+- writer + до 15 read replicas с маленьким lag (общий storage, не надо копировать данные)
+- endpoints:
+  * cluster (writer) endpoint — для записи, при failover автоматически указывает на нового writer
+  * reader endpoint — балансирует подключения между репликами
+- failover на реплику обычно < 30 с
+- Aurora Serverless v2 — автоскейл compute по нагрузке
+- Global Database — репликация в другие регионы (~1 с lag), DR между регионами
+- старый Multi-Master (несколько writers) снят с поддержки — в Aurora один writer на кластер
+- интеграция с ML (SageMaker / Bedrock вызовы из SQL)

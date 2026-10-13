@@ -1,4 +1,9 @@
 --- Terraform provisioners: local-exec vs remote-exec
+- provisioner — a block inside a resource: run a command/script after the resource is created (or before it's destroyed)
+- HashiCorp: provisioners are a last resort; their actions are not in state and plan doesn't show them
+- better: user_data / cloud-init, a prebuilt AMI (Packer), Ansible, a native provider resource
+- provisioner fails on create → the resource is marked tainted and recreated on the next apply
+
 -- local-exec
 - runs a process on the machine where Terraform runs (not on the resource)
 - useful: echo, call local script, trigger nearby CI/API
@@ -19,4 +24,10 @@ provisioner "remote-exec" {
   ]
 }
 ```
-- needs connection block (user, private_key, host…) — often via self attributes
+- needs connection block (user, private_key, host…) — often via self attributes (host = self.public_ip)
+- needs network access from the Terraform machine to the resource (SSH port, keys) — a common CI failure
+
+-- Difference in one line
+- local-exec — where terraform runs (laptop / CI runner)
+- remote-exec — on the created machine via SSH/WinRM
+- run a script not tied to a resource / rerun on change: terraform_data (formerly null_resource) + triggers

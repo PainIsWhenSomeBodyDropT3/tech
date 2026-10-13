@@ -1,14 +1,26 @@
 --- DML / DDL
-- два класса SQL-операций: данные vs схема
+- два основных класса SQL-операций: данные vs схема
+- ещё есть DCL (права: GRANT, REVOKE) и TCL (транзакции: BEGIN, COMMIT, ROLLBACK, SAVEPOINT)
 
 -- DML (Data Manipulation Language)
 - работа с данными в таблицах
-- SELECT, INSERT, UPDATE, DELETE, MERGE/UPSERT
+- SELECT, INSERT, UPDATE, DELETE, MERGE/UPSERT (SELECT иногда выделяют отдельно как DQL)
+- UPSERT в PG: INSERT ... ON CONFLICT (id) DO UPDATE SET ...; MERGE — с PG 15
 - обычно внутри BEGIN…COMMIT
 - затрагивает rows, не структуру объектов
 
 -- DDL (Data Definition Language)
 - определение/изменение схемы БД
 - CREATE / ALTER / DROP TABLE, INDEX, VIEW, SCHEMA, TYPE
-- TRUNCATE — часто относят к DDL (или DDL-like): быстрый clear + reset identity
 - меняет catalog / metadata
+- транзакционность DDL:
+  * PG: DDL транзакционный — CREATE/ALTER можно откатить ROLLBACK'ом (удобно для миграций)
+  * MySQL / Oracle: DDL делает неявный COMMIT, откатить нельзя
+- ALTER TABLE часто берёт эксклюзивную блокировку таблицы → на большой нагруженной таблице может «повесить» прод
+  * в PG: CREATE INDEX CONCURRENTLY без блокировки записи; ADD COLUMN с DEFAULT быстрый с PG 11
+
+-- TRUNCATE vs DELETE
+- TRUNCATE — часто относят к DDL (или DDL-like): быстро очищает всю таблицу, не сканируя строки
+- DELETE — DML: удаляет строки по WHERE, построчно, срабатывают row-триггеры, оставляет dead tuples (нужен VACUUM)
+- TRUNCATE: без WHERE, row-триггеры не срабатывают, берёт эксклюзивную блокировку
+- сброс счётчика id: в PG только с TRUNCATE ... RESTART IDENTITY (по умолчанию не сбрасывает); MySQL сбрасывает AUTO_INCREMENT

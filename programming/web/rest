@@ -1,33 +1,54 @@
 --- REST
-- архитектурный стиль сетевых API (Roy Fielding), не «JSON over HTTP»
-- набор ограничений → кэш, масштабируемость, эволюция
+- REpresentational State Transfer — архитектурный стиль сетевых API (Roy Fielding, 2000), не «JSON over HTTP»
+- набор ограничений → кэш, масштабируемость, независимая эволюция клиента и сервера
+- ресурс = сущность с URL (/users/42); клиент работает с его представлением (JSON, XML)
 
 -- Ограничения REST
 -- Client–Server
-- UI и data/storage разделены; независимый evolve
+- UI и data/storage разделены; клиент и сервер развиваются независимо
 
 -- Stateless
-- каждый request содержит всё для обработки (часто + auth)
+- каждый request содержит всё для обработки (часто + auth: токен в заголовке)
+- сервер не помнит «контекст диалога» между запросами → любой instance может обработать запрос → легко scale
 - session на сервере ослабляет это ограничение
 
 -- Cache
-- ответы явно cacheable / non-cacheable
+- ответы явно помечены cacheable / non-cacheable (Cache-Control, ETag)
 - снижает latency и load
 
 -- Uniform interface
-- ресурсы, представления, self-descriptive messages, HATEOAS (в теории)
-- на практике: HTTP verbs + resource URLs + media types
+- единый способ работы с любым ресурсом:
+  * идентификация ресурсов через URL
+  * изменение через представления (прислал JSON → сервер обновил ресурс)
+  * self-descriptive messages: метод, Content-Type, статус-код говорят, что происходит
+  * HATEOAS: ответ содержит ссылки на возможные следующие действия
+    {"id":42, "links":{"cancel":"/orders/42/cancel"}} — на практике редко
+- на практике: HTTP verbs + resource URLs + media types + статус-коды
 
 -- Layered system
-- клиент не знает о LB / gateway / proxies за ними
+- клиент не знает, говорит ли он с сервером напрямую или через LB / gateway / proxy / CDN
 
 -- Code on Demand (optional)
-- сервер отдаёт код клиенту (JS) — редко обсуждают в API design
+- сервер отдаёт код клиенту (JS) — единственное необязательное ограничение, в API design почти не обсуждают
 
 -- RESTful vs RESTlike
 -- RESTful
-- реально следует ограничениям (хотя бы stateless + uniform + cache)
+- реально следует ограничениям (хотя бы stateless + uniform interface + cache)
 
 -- RESTlike
 - «HTTP + JSON CRUD» без кэша/гипермедиа — рынок так говорит чаще всего
 
+-- Richardson Maturity Model (уровни «зрелости» REST)
+- 0: один endpoint, всё через POST (RPC поверх HTTP)
+- 1: ресурсы (/users, /orders)
+- 2: + правильные HTTP-методы и статус-коды — большинство «REST API» здесь
+- 3: + HATEOAS
+
+--- Практика API design
+- URL — существительные во мн. числе, действие = метод: GET /users/42, POST /users, DELETE /users/42
+- вложенность для связей: GET /users/42/orders
+- фильтр/сорт/пагинация через query: /orders?status=paid&limit=20&cursor=abc
+- пагинация: offset (просто, но медленно на больших offset и «прыгает» при вставках) vs cursor/keyset (стабильно)
+- правильные коды: 201 + Location на создание, 400/422 валидация, 404, 409 конфликт
+- версионирование: /v1/... в URL (чаще) или через заголовок
+- не ломать контракт: добавлять поля можно, удалять/менять тип — только в новой версии

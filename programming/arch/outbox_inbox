@@ -1,17 +1,26 @@
 --- Outbox / Inbox pattern
 - паттерны надёжной доставки событий между сервисами и БД
 - решают: «записали в БД, но event в broker не ушёл» (или наоборот)
+- корень проблемы (dual write): БД и брокер — две разные системы, общей транзакции у них нет
 
 -- Outbox
 -- проблема
 - нужно atomically: save entity + publish event
-- без паттерна: DB commit ok, publish fail → inconsistency
-- или publish ok, DB rollback → ghost event
+- без паттерна: DB commit ok, publish fail → inconsistency (заказ есть, а склад не узнал)
+- или publish ok, DB rollback → ghost event (событие о заказе, которого нет)
 
 -- решение
 - в той же локальной транзакции пишем business data + строку в outbox table
+```
+BEGIN;
+  INSERT INTO orders (...) VALUES (...);
+  INSERT INTO outbox (id, aggregate_id, event_type, payload) VALUES (...);
+COMMIT;  -- либо оба, либо ничего
+```
 - отдельный relay process (polling или CDC/Debezium) читает outbox → публикует в broker → помечает sent
-- at-least-once delivery из outbox
+  * polling — периодически SELECT необработанных строк
+  * CDC (change data capture) — читает WAL/binlog БД и превращает новые строки outbox в сообщения, без polling
+- at-least-once delivery из outbox: relay упал после publish, но до пометки sent → опубликует повторно
 
 -- outbox table (минимум)
 - id (UUID), aggregate_id, event_type, payload, created_at, processed_at
@@ -21,18 +30,21 @@
 - consumer получил event, обработал, но crash до ack → redelivery → duplicate processing
 
 -- решение
-- перед обработкой: записать message_id в inbox table (unique constraint) в той же TX что и side effect
-- duplicate message_id → skip (idempotent consumer)
-- или: inbox + business update в одной транзакции
+- в одной транзакции с бизнес-изменением: INSERT message_id в inbox table (unique constraint) + business update
+- duplicate message_id → unique violation → skip (idempotent consumer)
+- commit транзакции, потом ack в брокер; если упали между ними — повтор отсечётся inbox'ом
+- side effects вне БД (письмо, вызов платёжки) в транзакцию не завернуть →
+  передавать idempotency key во внешний сервис или отдельный статус «отправлено»
 
 -- Где применяется
 - microservices с event-driven sync
+- saga шаги (каждый шаг: локальная транзакция + событие)
 - CQRS projections (event → read model)
 - интеграция monolith → external systems
 
 -- Плюсы
 - guaranteed eventual publish (если relay работает)
-- no distributed transaction
+- no distributed transaction (не нужен 2PC)
 - работает с любым broker (Kafka, Rabbit, SQS)
 
 -- Минусы
@@ -41,13 +53,15 @@
 - duplicate events возможны → consumer idempotency обязательна (inbox)
 
 -- Подводные камни
-- relay без idempotency на publish side → duplicate в topic
-- ordering: outbox polling by created_at может нарушить порядок per aggregate — partition by aggregate_id
+- relay падает между publish и пометкой sent → duplicate в topic; это норма, лечится на стороне consumer (inbox)
+- ordering: несколько relay-воркеров / polling by created_at могут нарушить порядок per aggregate —
+  публиковать с key = aggregate_id (одна партиция) и обрабатывать строки одного агрегата последовательно
 - забыть cleanup processed outbox → table растёт
 - CDC lag, schema migration outbox table
 
 -- Настройка
 - outbox: same TX as business write
 - relay: Debezium CDC (preferred) или scheduled poller with FOR UPDATE SKIP LOCKED
+  (SKIP LOCKED — несколько инстансов poller'а не возьмут одни и те же строки, пропуская залоченные)
 - inbox: unique(message_id), process in TX
 - retention/cleanup job для processed rows

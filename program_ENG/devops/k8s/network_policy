@@ -1,21 +1,48 @@
 --- NetworkPolicy
-- firewall for pods: who can talk to whom (L3/L4)
+- firewall for pods: who can talk to whom (L3/L4 — IPs and ports, no HTTP paths)
+- by default everything is open in k8s: any pod can reach any pod in any namespace
 
 -- Why
 - zero-trust inside the cluster
 - namespace / tier isolation (frontend → backend → db)
-- restrict egress (DNS only + needed CIDRs)
+- restrict egress (DNS only + needed CIDRs) — a compromised pod can't reach anything it wants
 
 -- Model
-- podSelector — which pods the policy applies to
-- policyTypes: Ingress, Egress
-- from / to: podSelector, namespaceSelector, ipBlock
+- podSelector — which pods the policy applies to ({} = all pods in the namespace)
+- policyTypes: Ingress (traffic into the pod), Egress (traffic out of the pod)
+- ingress.from / egress.to: podSelector, namespaceSelector, ipBlock (CIDR)
 - ports: protocol + port
 
+-- Semantics (common question)
+- pod not selected by any policy → all traffic allowed
+- once a pod is selected by a policy of type Ingress → only explicitly listed traffic is allowed (the rest is denied); same for Egress
+- allow rules only, no deny; several policies add up (union)
+- reply traffic of an allowed connection passes automatically (stateful)
+- AND vs OR in from:
+  * one element {namespaceSelector + podSelector} → AND (pods with label X in namespace Y)
+  * two list elements - namespaceSelector, - podSelector → OR (any pod in ns Y OR pods with label X in own ns)
+
+-- Example: default-deny + allow backend from frontend
+  # all ingress denied for all pods in the namespace
+  kind: NetworkPolicy
+  spec: {podSelector: {}, policyTypes: [Ingress]}
+  ---
+  kind: NetworkPolicy
+  spec:
+    podSelector: {matchLabels: {app: backend}}
+    ingress:
+    - from: [{podSelector: {matchLabels: {app: frontend}}}]
+      ports: [{protocol: TCP, port: 8080}]
 
 -- Requirements
-- CNI with support: Calico, Cilium, Weave, Antrea…
-- AWS VPC CNI / Azure — depend on version/mode
+- enforced not by k8s but by the CNI plugin; without support the policy is created but silently ignored
+- supported by: Calico, Cilium, Antrea; AWS VPC CNI (since v1.14), Azure (Azure NPM / Cilium)
+- Flannel — does NOT support it; Weave Net — did, but the project is abandoned (Weaveworks shut down in 2024)
+- Calico / Cilium add extensions: L7 rules (HTTP path), global policies, deny
+
+-- Pitfalls
+- default-deny egress breaks DNS → always allow UDP/TCP 53 to kube-dns
+- ipBlock for pod traffic is unreliable (pod IPs change) — use selectors
 
 -- Pros
 - microsegmentation without service mesh

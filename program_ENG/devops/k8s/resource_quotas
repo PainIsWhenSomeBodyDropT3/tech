@@ -1,21 +1,35 @@
 --- ResourceQuota
 - hard limits on aggregate resource consumption in a namespace
-- admission control: create/update rejected if it would exceed quota
+- admission control: create/update is rejected (403 exceeded quota) if the sum would exceed the quota
+- counts requests/limits from manifests, not actual usage
 
 -- Why
-- multi-tenant: dev/qa/prod won't eat the whole cluster
-- force requiring requests/limits (via scope)
+- multi-tenant: dev/qa/prod or teams won't eat the whole cluster
+- force requests/limits: if a quota is set on requests.cpu,
+  a pod without requests.cpu is rejected (or gets a default from LimitRange)
 
 -- What is quota'd
-- cpu / memory: requests and/or limits
-- pods, services, configmaps, secrets, pvc, loadbalancers…
+- compute: requests.cpu, requests.memory, limits.cpu, limits.memory
+- object counts: pods, services, configmaps, secrets, persistentvolumeclaims,
+  services.loadbalancers, count/deployments.apps …
+- storage: requests.storage, <storageclass>.storageclass.storage.k8s.io/requests.storage
 - ephemeral-storage
-- hugepages, GPU (extended resources) — if configured
+- hugepages, GPU (extended resources: requests.nvidia.com/gpu)
 
--- Scopes
-- BestEffort / NotBestEffort / Terminating / PriorityClass
-- ScopeSelector — quota only for a specific PriorityClass
-- Quota with "require requests" scope — otherwise object without requests isn't created
+-- Example
+  kind: ResourceQuota
+  spec:
+    hard:
+      requests.cpu: "10"
+      requests.memory: 20Gi
+      limits.memory: 40Gi
+      pods: "50"
+      services.loadbalancers: "2"
+
+-- Scopes (quota counts only matching pods)
+- BestEffort / NotBestEffort — by QoS class
+- Terminating / NotTerminating — whether activeDeadlineSeconds is set (Jobs vs services)
+- PriorityClass via scopeSelector — e.g. limit the number of high-priority pods
 
 -- ResourceQuota vs LimitRange
 - Quota = sum across namespace
@@ -23,6 +37,7 @@
 - usually set both
 
 -- Pitfalls
-- quota on limits while people set only requests — confusion
-- count/services.loadbalancers — easy to hit cloud $$
-- changing quota doesn't evict already-created objects beyond new soft sense — only blocks new ones
+- quota on limits.* while people set only requests → every pod without limits is rejected
+- services.loadbalancers — each LB costs money in the cloud, worth limiting
+- lowering a quota doesn't delete objects already above the limit — it only blocks new ones
+- kubectl describe quota — shows used / hard

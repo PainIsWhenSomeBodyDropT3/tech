@@ -1,29 +1,43 @@
 --- POSIX
 - Portable Operating System Interface — API standard for Unix-like OS
 - "minimum of system calls / libraries" so code is portable
-- Linux, macOS, *BSD — mostly POSIX-compatible (with caveats)
+- Linux, macOS, *BSD — mostly POSIX-compatible (with caveats); Windows — no (there is WSL)
 
 -- Why
 - one codebase for fork/exec, pipes, signals, pthread — across different OS
 - contract: behavior described by the standard, not vendor docs
 
+-- User mode vs kernel mode
+- the CPU runs in two modes: user mode (apps) — no direct access to hardware or other processes' memory; kernel mode (the kernel) — everything allowed
+- an app cannot read the disk or send a packet by itself — it asks the kernel via a system call
+
 -- System call
-- transition user space → kernel: create process, file, socket, mmap…
-- expensive vs a normal call (context switch / trap)
+- transition user space → kernel: create a process, open a file/socket, mmap, read/write…
+- a special instruction (syscall on x86-64) → CPU switches to kernel mode → kernel handler → return to user mode
+- more expensive than a normal function call (mode switch, argument checks, Spectre mitigations) — ~hundreds of ns
+- it is NOT a full context switch: same thread, it just runs kernel code for a while (but a blocking syscall may lead to switching to another thread)
+- hence small reads/writes are batched: buffered I/O (bufio in Go)
+- Go: a thread (M) stuck in a blocking syscall hands its P to another M so goroutines keep running — [go/scheduler]
 
 -- Typical POSIX areas
 - process: fork, exec, wait, exit, getpid
 - files: open, read, write, close, lseek, stat
 - IPC: pipe, fifo, shm, sem, mq (partly optional)
-- threads: pthread_* (POSIX Threads)
+- threads: pthread_* (POSIX Threads: mutex, condition variable, create/join)
 - signals: kill, sigaction, sigprocmask
 
 -- Interrupts vs syscalls
 -- Hardware interrupt
-- device signals CPU → kernel handler
+- a device signals the CPU (packet arrived, disk read finished, key pressed) → CPU interrupts the current code → kernel handler
+- timer interrupt — the basis of preemptive multitasking: on it the kernel takes a thread off the CPU
 
 -- Software interrupt / trap
-- program itself calls the kernel (syscall)
+- the program itself calls the kernel (syscall) or an exception happens (division by 0, page fault)
 
 -- Signal
-- async notification to a process (SIGINT, SIGTERM, SIGCHLD…)
+- async notification to a process from the kernel or another process
+- SIGINT — Ctrl+C; SIGTERM — a polite request to exit (can be caught to do a graceful shutdown)
+- SIGKILL (kill -9) and SIGSTOP — cannot be caught or ignored
+- SIGCHLD — a child exited; SIGSEGV — invalid memory access
+- k8s/Docker send SIGTERM on stop, then SIGKILL after the grace period (30 s by default)
+- Go: signal.NotifyContext(ctx, syscall.SIGTERM) → on signal cancel ctx and shut the server down gracefully

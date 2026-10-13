@@ -1,48 +1,61 @@
 --- JWT — JSON Web Token
-- компактный токен: header.payload.signature (обычно JWS)
-- часто для stateless auth: клиент носит claims, сервер проверяет подпись
+- компактный токен: header.payload.signature (обычно JWS — подписанный, не зашифрованный)
+- часто для stateless auth: клиент носит claims, сервер проверяет подпись — в БД/session store не ходит
+- пример: eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiI0MiIsImV4cCI6MTcwMDAwMDAwMH0.Xx3...
+  payload после base64url-декода: {"sub":"42","exp":1700000000}
 
 -- Зачем
 - API/mobile без серверной session store (горизонтальный scale)
 - передача identity между сервисами (иногда short-lived internal JWT)
-- OAuth2 access token часто в форме JWT (не обязательно)
+- OAuth2 access token часто в форме JWT (не обязательно, может быть opaque-строка)
 
 -- Структура
 -- Header
-- alg (HS256/RS256/ES256…), typ=JWT
+- alg (HS256/RS256/ES256…), typ=JWT, kid — id ключа, которым подписан (для ротации ключей)
 -- Payload (claims)
-- registered: sub, exp, iat, nbf, iss, aud
+- registered: sub (кто — user id), exp (истекает), iat (выдан), nbf (не раньше), iss (кто выдал),
+  aud (для какого сервиса), jti (уникальный id токена — для blacklist/replay)
 - public/private: роли, tenant_id — любые, но держать минимально
 -- Signature
-- MAC/подпись от header+payload + secret/private key
+- подпись от base64url(header) + "." + base64url(payload) ключом:
+  * HS256 — HMAC с общим секретом
+  * RS256/ES256 — подпись приватным ключом, проверка публичным
 - base64url(header).base64url(payload).base64url(sig)
+- подпись гарантирует целостность (payload нельзя поменять), но не секретность
 
 -- Проверка
 - проверить alg (не принять alg=none), подпись, exp/nbf, iss/aud
-- HS* — shared secret; RS*/ES* — public key на ресурс-серверах
+- HS* — shared secret (каждый, кто проверяет, может и выпускать токены);
+  RS*/ES* — у ресурс-серверов только public key → проверить могут, подделать — нет
+- JWKS (JSON Web Key Set) — URL auth-сервера с публичными ключами; сервис берёт ключ по kid из header
 
 -- Плюсы
 - самодостаточный: меньше lookup сессии на каждый запрос
-- удобен для микросервисов с JWKS
+- удобен для микросервисов с JWKS (каждый сервис проверяет сам)
 - компактный для HTTP header
 
 -- Минусы
-- logout/revoke до exp сложен (нужен blacklist/version/short TTL)
+- logout/revoke до exp сложен (нужен blacklist по jti / token version в БД / short TTL)
 - большой payload → раздутые запросы
 - секрет/ключ утечёт — можно ковать токены до ротации
-- claims видны (base64 ≠ шифрование; для секретов — JWE)
+- claims видны всем (base64 ≠ шифрование; для секретов — JWE, зашифрованный JWT)
 
 -- Подводные камни
-- хранить JWT в localStorage → XSS крадёт токен
+- хранить JWT в localStorage → любой XSS крадёт токен
+- хранить в httpOnly cookie → JS не украдёт, но нужна защита от CSRF (SameSite, CSRF token)
 - длинный TTL «на месяц» без revoke
-- принимать alg из header без whitelist
+- принимать alg из header без whitelist:
+  * alg=none → токен без подписи
+  * alg confusion: сервер ждёт RS256, атакующий шлёт HS256, подписанный публичным ключом как секретом
 - класть PII/пароли в payload
 
 -- vs Session cookie
-- session: сервер хранит состояние, revoke лёгок, sticky/store нужен
+- session: сервер хранит состояние, revoke лёгок (удалил из store), sticky/shared store нужен
 - JWT: scale проще, revoke труднее, размер на клиенте
 
 -- Практика / setup
-- access: 5–15 min; refresh: httpOnly Secure SameSite cookie + rotation
-- RS256 + JWKS; ротация ключей
-- минимальные claims; authorization всё равно на сервере
+- access: 5–15 min (в памяти клиента / Authorization header); refresh: httpOnly Secure SameSite cookie
+- refresh token rotation: при каждом refresh выдаётся новый refresh, старый инвалидируется;
+  повторное использование старого → признак кражи → отозвать всю цепочку
+- RS256/ES256 + JWKS; ротация ключей через kid
+- минимальные claims; authorization (права на конкретный ресурс) всё равно проверять на сервере

@@ -1,32 +1,45 @@
 --- Thread
-- наименьшая единица scheduling в kernel (OS thread)
+- наименьшая единица scheduling в kernel (OS thread): ядро раздаёт CPU именно потокам, а не процессам
 - внутри процесса: shared address space + FD + heap
+- у процесса минимум 1 поток (main thread)
 
 -- Per-thread state
-- registers (включая PC/SP)
-- свой stack (обычно фиксированный размер)
-- thread-local storage (TLS)
-- priority / affinity / state (running, blocked…)
+- registers (включая PC — адрес текущей инструкции, SP — вершина стека)
+- свой stack фиксированного размера (Linux по умолчанию 8 MB виртуальной памяти, Windows 1 MB)
+- thread-local storage (TLS) — переменные, у каждого потока своя копия
+- priority / affinity (на каких ядрах можно выполняться) / state (running, blocked…)
 
 -- Shared в процессе
 - heap, globals, code, open files
 - → нужна синхронизация при concurrent writes
 
 -- Context switch
-- сохранить regs/stack pointer потока A → загрузить B
-- OS thread switch = syscall/kernel path (дороже user-level)
-- cache/TLB effects — скрытая цена
+- что: ОС снимает поток с CPU и ставит другой
+- когда: истёк квант времени (timer interrupt → вытеснение), поток заблокировался (I/O, mutex, sleep), проснулся поток с более высоким приоритетом
+- как: сохранить регистры потока A в его структуре в ядре → scheduler выбирает следующий → загрузить регистры B
+- выполняется в kernel mode (вход через прерывание или syscall) → ~единицы μs
+- потоки одного процесса: адресное пространство то же; разные процессы: ещё смена page tables и сброс TLB → дороже
+- скрытая цена: «остывшие» кеши L1/L2 и TLB после переключения
+- много потоков → много переключений → CPU тратится на переключения, а не на работу
+
+-- Preemptive vs cooperative
+- preemptive (вытесняющая): ОС сама снимает поток по таймеру — так работают все современные ОС
+- cooperative (кооперативная): задача сама уступает CPU; одна «жадная» задача вешает остальных
+- Go: до 1.14 goroutine уступали только в определённых точках (вызовы функций, каналы); с 1.14 runtime вытесняет асинхронно (сигналом)
 
 -- Модели
--- 1:1 (NPTL / modern Linux)
-- user pthread ↔ kernel task
+-- 1:1 (NPTL / modern Linux, Java до virtual threads)
+- user pthread ↔ kernel task; планирует ОС
+
+-- N:1 (старые green threads)
+- все user threads на одном OS thread → нет параллелизма, блокирующий syscall стопорит всех
 
 -- M:N
-- много user threads на меньше OS threads (Go runtime, green threads)
-- свой scheduler в userspace
+- много user threads на меньше OS threads (Go runtime, Java virtual threads)
+- свой scheduler в userspace; Go: G (goroutine) на M (OS thread) через P (контекст, их GOMAXPROCS) — [go/scheduler]
 
 -- Риски
 - data race на shared mutable state
 - deadlock / livelock / starvation
 - stack overflow (маленький stack + deep recursion)
-- too many threads → memory + scheduling overhead
+- too many threads → memory (stack на каждый) + scheduling overhead → поэтому thread pool / goroutines

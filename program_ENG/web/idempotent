@@ -1,33 +1,45 @@
 --- Idempotency (HTTP)
 - N identical requests → the same effect on the server as 1 successful one
-- safe to retry from the business-state point of view
+- safe to retry from the business-state point of view (network broke — we don't know if the request arrived → can repeat)
+- it is about the effect, not the response: first DELETE → 204, repeat → 404, but the state is the same ("no resource")
 
--- By methods (RFC canon)
--- GET / HEAD / OPTIONS
+-- By methods (RFC 9110 canon)
+-- GET / HEAD / OPTIONS / TRACE
 - idempotent and safe (must not change state)
 
 -- PUT
 - idempotent: "put this resource as a whole"
 - repeat → same resource state
+- PUT /users/42 {"name":"Bob"} ×3 → user 42 with name=Bob
 
 -- DELETE
 - idempotent: delete what is already gone → still "no resource"
-- (response 404 vs 204 — debated, effect is the same)
+- (response 404 vs 204 on repeat — debated, effect is the same)
 
 -- POST
-- NOT idempotent by default: each call may create a new one
+- NOT idempotent by default: each call may create a new resource
+- POST /orders ×3 → three orders (and three charges)
 - need Idempotency-Key for safe retries
 
 -- PATCH
 - may or may not be (depends on patch semantics)
-- "set field=X" ≈ idempotent; "increment" — not
+- "set field=X" ≈ idempotent; "increment balance by 10" — not
 
 -- Safe vs Idempotent
 - safe ⇒ no state change (GET)
 - idempotent ⇒ repeat does not amplify the effect (PUT/DELETE)
+- everything safe is idempotent; not everything idempotent is safe (DELETE changes state)
 - POST is neither safe nor idempotent by default
 
+-- Idempotency-Key (how to make POST safe to retry)
+- client generates a unique key (UUID) per operation and sends it in the Idempotency-Key header
+- server: key already in store → return the saved response, do NOT execute again
+- key absent → atomically store the key (status=in_progress), execute, save the response
+- parallel request with the same key while the first is in progress → 409 / wait
+- key stored with TTL (e.g. 24h); store — Redis / table with a unique constraint
+
 -- Practice
-- payments / create order — Idempotency-Key + dedup store
-- client retries only on idempotent or with a key
-- at-least-once delivery in queues requires idempotent handlers
+- payments / create order — Idempotency-Key + dedup store (this is how Stripe does it)
+- client retries only on idempotent methods or with a key
+- at-least-once delivery in queues (Kafka, Rabbit) → duplicate messages are inevitable → handlers must be idempotent
+  (dedup by message id, upsert instead of insert, "UPDATE ... WHERE status='new'")

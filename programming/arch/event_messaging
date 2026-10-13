@@ -4,30 +4,46 @@
 
 -- Зачем
 - decouple сервисов (producer не знает consumers)
-- async processing, buffering peaks
+- async processing, buffering peaks (брокер копит сообщения, consumer разбирает в своём темпе)
 - fan-out (один event → много подписчиков)
+
+-- Command vs Event vs Query (типы сообщений)
+- command — просьба сделать: «ChargePayment»; повелительное наклонение, один получатель, может быть отклонена
+- event — факт, который уже случился: «PaymentCharged»; прошедшее время, 0..N получателей, отменить нельзя
+- query — запрос данных, ждём ответ (обычно sync)
 
 -- Типы событий
 -- Domain event
 - «OrderCreated», «PaymentFailed» — факт в предметной области
 - past tense, immutable, business meaning
+- живёт внутри bounded context
 
 -- Integration event
 - событие для другого bounded context / внешней системы
-- может быть subset domain event (не всё наружу)
+- может быть subset domain event (не всё наружу) — это публичный контракт, меняем осторожно
 
 -- Broker vs Bus
 -- Message broker (Kafka, Rabbit, NATS)
 - центральная infra, topics/queues, persistence (зависит от брокера)
 
 -- Event bus (in-process или lightweight)
-- Guava EventBus, MediatR — внутри monolith
-- не замена distributed broker
+- Guava EventBus, MediatR — внутри monolith (в Go — свой dispatcher на каналах/callbacks)
+- не замена distributed broker: нет persistence, при падении процесса события теряются
 
--- Publish / Subscribe
-- publisher → topic → N subscribers (consumer groups в Kafka)
+-- Point-to-point (queue) vs Publish / Subscribe
+- queue: каждое сообщение получает ОДИН из consumers (распределение работы, competing consumers)
+- pub/sub: publisher → topic → N subscribers, каждый получает копию
 - subscriber не знает кто publisher
 - filtering по topic/routing key/schema
+- Kafka совмещает: каждая consumer group получает все сообщения (pub/sub),
+  внутри группы партиции делятся между consumers (queue)
+
+-- Гарантии доставки (delivery semantics)
+- at-most-once — не больше раза: ack до обработки → при падении сообщение потеряно
+- at-least-once — минимум раз: ack после обработки → при падении до ack будет повтор (дубли) — самый частый
+- exactly-once — «ровно раз» end-to-end на практике = at-least-once + идемпотентный consumer
+  (Kafka EOS работает только внутри Kafka: read-process-write транзакции)
+- подробнее см. mb/semantics
 
 -- Event-based synchronization
 - сервис A emit event → B, C обновляют свои read models
@@ -39,6 +55,8 @@
 - at-least-once → duplicates неизбежны
 - dedup: event_id in processed table
 - handler должен быть safe при повторной доставке
+  * плохо: balance += amount (повтор = двойное начисление)
+  * хорошо: INSERT ... ON CONFLICT (event_id) DO NOTHING в той же транзакции, что и изменение баланса
 
 -- Плюсы
 - loose coupling, scale independently
@@ -56,13 +74,15 @@
   - notification — только id → consumer ходит за данными (например gRPC/REST в другой сервис)
   - notification минусы: sync coupling, latency, producer должен быть доступен
   - чаще гибрид: ключевые поля в event + id для дозапроса деталей по gRPC/REST при необходимости
-- ordering: только в рамках partition/key
-- синхронный RPC замаскированный под events — антипаттерн
+- ordering: только в рамках partition/key (в Kafka — все события одного order_id шлём с key=order_id)
+- синхронный RPC замаскированный под events — антипаттерн (шлём event и блокируемся в ожидании ответа)
 - путать с event sourcing (хранить log ≠ слать в Kafka)
+- poison message — сообщение, которое всегда падает при обработке, блокирует очередь → DLQ
 
 -- Настройка (checklist)
 - define event schema (Avro/JSON + registry)
 - outbox для publish
-- consumer: idempotency + dead letter queue
+- consumer: idempotency + dead letter queue (DLQ — отдельная очередь, куда уходят сообщения
+  после N неудачных попыток, чтобы не блокировать остальные; разбираем вручную/повторяем)
 - correlation_id в headers для tracing
 - retry + backoff policy

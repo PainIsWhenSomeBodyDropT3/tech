@@ -1,42 +1,54 @@
---- RDS (relational database storage)
-- like MySQL, Oracle, PostgreSQL, Aurora
-- basically for sql
+--- RDS (Relational Database Service)
+- managed SQL DB: MySQL, MariaDB, PostgreSQL, Oracle, SQL Server, Aurora
+- AWS takes care of: installation, patching, backups, failover, monitoring; you own schema, queries, indexes, tuning
 
 -- pros
-- well suited for systems where unknown what load to expect
-- autoscaling
-- automatic backups
-- built-in monitoring
+- good fit when you don't want to / have nobody to administer a DB
+- storage autoscaling (disk grows by itself); compute (instance type) is changed manually with a short downtime
+  (auto-scaling compute — only Aurora Serverless v2)
+- automated backups (retention up to 35 days) + point-in-time recovery (restore to any second) + manual snapshots
+- built-in monitoring (CloudWatch, Performance Insights)
 - managing\creating read replicas
-- possibility to create stand by db or AZ (basically if db falls, there's always another db that is fully
-synchronized with main, synchronization - synchronous)
-- vertical and horizontal scaling
+- Multi-AZ: a standby in another AZ with synchronous replication and automatic failover (see below)
+- vertical scaling (bigger instance) + horizontal for reads only (read replicas)
 
 -- cons
-- more expensive than deploying your own db on EC2
-- if load is small - then using RDS - like overhead
-- no ssh access
+- more expensive than running your own DB on EC2
+- for a small load RDS is overhead
+- no ssh access to the host, no superuser, not all extensions / settings available
+- writes can't be scaled horizontally (one writer node) — only app-level sharding
 
--- RDS read replicas 
-- like purely db replicas only for reading
-- only asynchronous replication
-- application must know read replica address otherwise it will still read from master
-- if read and master replica in same region - then synchronization free, if in different - then you pay money
+-- RDS read replicas
+- read-only DB copies — scale READ load (reports, analytics)
+- asynchronous replication only → replica lag: you may read stale data right after a write
+- each replica has its own endpoint: the app must send SELECTs to the replica itself, otherwise everything goes to master
+- up to 5 replicas (MySQL/PG — up to 15); can be in another region
+- replication traffic within a region is free, cross-region is paid
+- a replica can be promoted to a standalone DB (DR, migrations)
 
--- RDS AZ
-- not for scaling, but only for DR (disaster recovery)
-- like another db instance in case if main one dies
-- synchronous replication
-- same DNS name, so application doesn't need to reconnect to stand by db
+-- RDS Multi-AZ
+- not for scaling, but for high availability / DR (disaster recovery)
+- a standby instance in another AZ; synchronous replication → no data loss on failover
+- the standby does NOT serve queries (classic Multi-AZ instance) — it's not a read replica
+- failover is automatic (usually 60–120 s): the DNS endpoint is switched to the standby
+  * same endpoint → no app config change, but existing connections drop → reconnect/retry needed
+- Multi-AZ DB cluster (newer): writer + 2 readable standbys — HA and reads at once
+
+-- Read replica vs Multi-AZ (common question)
+- replica: async, readable, own endpoint, goal — scale reads
+- Multi-AZ: sync, not readable, same endpoint, goal — HA
 
 -- Aurora
-- not open sourced solution from AWS for sql db
-- automatic volume growth from 10 GB to 128 TB
-- compatible with PG and MySQL
-- 5x faster than MySQL, 3X faster than PG, but 20% more expensive than other RDS
-- auto replication + self healing + auto expanding
-- master + up to 15 read replicas (support cross region)
-- for master own endpoint for connection
-- for read replicas own endpoint for connection + load balance between replicas
-- master-master support
-- AI integration (fraud detection, ads targeting, product recommendation)
+- AWS proprietary engine, compatible with MySQL and PostgreSQL (same drivers)
+- storage separated from compute: a shared cluster volume, 6 data copies across 3 AZs, self-healing
+- the volume grows automatically (in 10 GB steps) up to 128 TiB — no need to pick a disk size upfront
+- AWS claims up to 5x faster than MySQL and 3x faster than PG (marketing), costs more than regular RDS
+- writer + up to 15 read replicas with low lag (shared storage, no data copying)
+- endpoints:
+  * cluster (writer) endpoint — for writes, automatically points to the new writer after failover
+  * reader endpoint — load-balances connections across replicas
+- failover to a replica usually < 30 s
+- Aurora Serverless v2 — compute autoscaling by load
+- Global Database — replication to other regions (~1 s lag), cross-region DR
+- the old Multi-Master (several writers) was retired — Aurora has one writer per cluster
+- ML integration (SageMaker / Bedrock calls from SQL)

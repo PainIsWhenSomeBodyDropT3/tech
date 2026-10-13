@@ -1,28 +1,54 @@
 --- Garbage collector (Go)
-- concurrent mark-and-sweep (non-generational, non-compacting)
-- goal: low STW, acceptable throughput
-- trigger: heap growth (GOGC) and/or GOMEMLIMIT pressure
+- concurrent tri-color mark-and-sweep (non-generational, non-compacting)
+  * concurrent — runs alongside the program, stops it (STW) only for short pauses (usually < 1ms)
+  * non-generational — no split into young/old generations
+  * non-compacting — objects are not moved in memory (pointers are stable)
+- why that works: escape analysis keeps many short-lived objects on the stack (instead of a young generation),
+  and the size-class allocator (like tcmalloc) keeps fragmentation low (instead of compaction)
+- goal: low STW (latency), acceptable throughput
+- collects only the heap; a goroutine's stack is freed by itself when functions return
+
+-- Tri-color marking (how live objects are marked)
+- white — not visited yet (candidates for removal), grey — found but their references not scanned yet, black — fully scanned
+- start: roots (globals, goroutine stacks, registers) → grey
+- take a grey one → make everything it references grey → it becomes black; repeat until there are no grey objects
+- in the end all white = unreachable = garbage
+- write barrier: during mark the program (mutator) changes pointers; on a pointer write the barrier shades the object
+  so a black object can't start referencing a white one unnoticed by GC (otherwise a live object would be freed)
+  * Go uses a hybrid barrier (Dijkstra + Yuasa) since 1.8 → no need to rescan stacks during STW
 
 -- When it runs
-- heap exceeds threshold from live set after previous GC (GOGC)
-- GOMEMLIMIT forces GC earlier near memory limit
+- heap has grown to the goal (heap goal) computed from the live heap after the previous GC (GOGC)
+- approaching GOMEMLIMIT forces GC to run earlier
+- forced every 2 minutes if there was no GC for a long time
 - runtime.GC() — force (expensive; tests/debug)
 
 -- GOGC
-- % growth of live heap → next GC; default 100 ≈ ~2× live
+- % of heap growth relative to the live heap before the next GC; default 100
+  * live heap after GC = 100MB, GOGC=100 → next GC at about 200MB
+  * GOGC=200 → fewer GCs, more memory; GOGC=50 → more GCs, less memory, more CPU
 - GOGC=off — only limit/manual GC (dangerous without GOMEMLIMIT)
+- set via env GOGC or debug.SetGCPercent
 
--- GOMEMLIMIT
-- soft limit: runtime tries not to exceed
-- lowers effective GOGC under memory pressure
-- must-have in k8s/docker against OOMKill
+-- GOMEMLIMIT (Go 1.19+)
+- soft limit on the runtime's total memory: GC tries not to exceed it
+- near the limit GC runs more often (effectively lowers GOGC)
+- soft: if live data exceeds the limit, memory still grows (death-spiral protection — GC won't eat more than ~50% CPU)
+- must-have in k8s/docker against OOMKill: the container doesn't know about GC, and GC without a limit doesn't know about the container limit
 
 -- Phases
-- Mark setup (short STW) — write barrier, roots
-- Mark (concurrent) — object graph + mutator assist
-- Mark termination (short STW) — new heap goal
-- Sweep (concurrent) — unmarked spans → allocator
+- Sweep termination + Mark setup (short STW) — finish previous sweep, enable write barrier
+- Mark (concurrent) — traverse the graph from roots; background workers take ~25% CPU (GOMAXPROCS/4)
+  * mutator assist: a goroutine that allocates heavily during mark is forced to help marking
+    (so many allocations → higher request latency)
+- Mark termination (short STW) — disable write barrier, compute the new heap goal
+- Sweep (concurrent) — unmarked objects in spans are marked free for the allocator (lazily, as allocations happen)
+
+-- How to reduce GC load
+- fewer allocations: preallocate slices/maps (make with cap), sync.Pool for buffers, avoid needless heap escapes
+- fewer pointers in big structures (GC scans only objects that contain pointers)
+- tune GOGC/GOMEMLIMIT
 
 -- Practice
 - container: GOMEMLIMIT ≈ 80–90% limit
-- pprof heap + GC metrics on RSS growth
+- pprof heap + GC metrics on RSS growth; GODEBUG=gctrace=1 — a log line per GC cycle

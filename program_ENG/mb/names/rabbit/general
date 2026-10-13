@@ -1,35 +1,45 @@
 --- RabbitMQ
-- classic broker: AMQP, exchanges → bindings → queues → consumers
-- "gigachad-minus": flexible routing, moderately heavy on resources vs NATS/Kafka
+- classic queue broker: AMQP 0-9-1 (+ AMQP 1.0, MQTT, STOMP), written in Erlang
+- "smart broker, dumb consumer" model: the broker routes, delivers, tracks acks and redelivery itself
+- a message is removed from the queue after ack (it's a queue, not a log like Kafka)
+- flexible routing; lighter on resources than Kafka, heavier than NATS
 
 -- Model
 - producer → exchange → binding(routing key/headers) → queue → consumer
-- competing consumers on one queue = concurrent task processing
+- producer writes to an exchange, not to a queue; bindings decide which queues get a copy
+- competing consumers on one queue = concurrent task processing (each message — to one)
+- fan-out (a copy for each service) = each service has its own queue bound to the exchange
+- connection (TCP) → many channels inside (lightweight logical connections); usually a channel per goroutine/thread
 
--- Cluster and queue HA
--- mirrored (classic HA) — for simple/small clusters (aging path)
--- quorum queues — for large/dynamic; Raft, replicated log
-- goal: availability and resilience to node failure; new important queues → quorum
+-- Queue types
+- classic — regular, no replication (one node)
+- quorum — replicated via Raft; for HA and important data (default choice in a cluster)
+- stream (since 3.9) — append-only log like Kafka: not deleted after reading, replay by offset
+- classic mirrored queues (old HA) — deprecated, removed in RabbitMQ 4.0 → quorum only
 
 -- Pros
 - rich routing (fanout/topic/direct/headers)
-- durable queues + disk; page cache helps like log brokers
-- ack/nack/requeue; DLX/TTL/priority — mature patterns
-- at-least-once achievable; transactions exist, but usually worse than publisher confirms
+- ack/nack/requeue; DLX/TTL/priority — mature patterns out of the box
+- per-message ack and redelivery — convenient for task queues
+- at-least-once achievable (publisher confirms + manual ack); transactions exist, but slower than confirms
 - mature ecosystem (clients, shovels, federation, management UI)
+- low latency at moderate load
 
 -- Cons
-- strict global order "for the whole world" — not a strength
-  (1 queue + 1 consumer gives order, but kills scale)
+- lower throughput than Kafka; long queues (millions of messages) are hard on the broker
+- no replay: read and acked messages are gone (except stream queues)
+- strict global order — not a strength
+  (1 queue + 1 consumer gives order, but kills scale; redelivery can also break order)
 - no built-in schema validation like Kafka SR
-- no exactly-once: dedup on consumer (+ careful with tx)
+- no exactly-once: dedup on consumer
 
 -- When to take
-- task queues, complex routing, RPC-ish patterns, classic enterprise AMQP
+- task queues / background jobs, complex routing, RPC-ish patterns, enterprise AMQP
+- need per-message ack, delayed retry, priorities, TTL
 - not as primary infinite event log / replay store (for that Kafka/JetStream)
 
 -- Setup / practice
-- quorum for important; durable + persistent messages deliberately
+- quorum for important; durable queues + persistent messages
 - publisher confirms; consumer manual ack; DLX for poison
 - prefetch by processing; monitor queue depth, unacked, alarms
-- capacity: disks, memory watermarks, separate disk for quorum if needed
+- memory/disk alarms: above the watermark the broker blocks publishers (flow control)

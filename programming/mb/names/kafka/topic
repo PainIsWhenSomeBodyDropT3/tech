@@ -11,18 +11,25 @@
 - topic → N partitions; каждая = append-only log + offset
 - RF копий на разных brokers; leader обслуживает R/W
 
--- cleanup.policy
--- delete — retention.ms/bytes (классический event log)
--- compact — последнее value per key + tombstones
--- compact+delete — оба вместе
+-- cleanup.policy («log vs compact»)
+-- delete (default) — обычный лог событий
+- старые сегменты удаляются по retention.ms (default 7 дней) / retention.bytes
+- пример: поток кликов, логи, события заказов
+-- compact — хранит последнее value по каждому key
+- старые версии одного key удаляются фоном (log cleaner); value=null (tombstone) → key удаляется совсем
+- пример: «текущий профиль пользователя», конфиги, __consumer_offsets
+  * новый consumer прочитал topic с начала → получил актуальное состояние всех ключей (как snapshot таблицы)
+- compaction не мгновенный: какое-то время дубли одного key видны
+-- compact,delete — compaction + удаление слишком старого
 
 -- Конфиги topic-level
-- num.partitions — parallelism (уменьшать почти нельзя)
+- num.partitions — parallelism (уменьшать нельзя)
 - replication.factor, min.insync.replicas
 - retention.ms/bytes, max.message.bytes
 
 -- Настройка
 - naming: domain.entity.event
 - prod: RF=3, min.insync.replicas=2
+- auto.create.topics.enable=false в prod (иначе опечатка в имени → новый topic с дефолтами)
 - partitions ≈ целевой parallelism consumers
 - мониторить UnderReplicatedPartitions, disk, rates

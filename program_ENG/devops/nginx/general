@@ -5,7 +5,7 @@
 -- Why
 - reverse proxy in front of app (hide backend, TLS termination)
 - static files, caching
-- load balancing, rate limiting (nginx plus)
+- load balancing, rate limiting (limit_req / limit_conn — available in open-source nginx)
 - API gateway lite
 
 -- Worker processes / connections
@@ -15,6 +15,7 @@
 - vs Apache prefork: 1 connection ≈ 1 process/thread; nginx: 1 worker holds many connections (epoll/kqueue, non-blocking)
 - worker_processes auto — usually = CPU cores; extra workers on few cores = context switch, not throughput
 - worker_connections — max connections per worker (each = fd)
+  * when proxying, one client = 2 connections (client↔nginx + nginx↔upstream)
 - max clients ≈ worker_processes × worker_connections (also capped by ulimit)
 - async non-blocking I/O — little memory per connection
 - worker_rlimit_nofile — fd limit per worker
@@ -28,14 +29,21 @@
 
 -- location block
 - inside the chosen server: how to handle this URI (static / proxy / health)
-- match URI: = exact, ^~ prefix (skip regex), ~ regex, ~* case-insensitive, / prefix default
-- priority: exact > ^~ > regex (first) > prefix longest
+- match URI: = exact, ^~ prefix (skip regex), ~ regex, ~* case-insensitive regex, /path plain prefix
+- selection algorithm:
+  1. there is `= /uri` and it matches exactly → use it immediately
+  2. find the longest matching prefix; if it has ^~ → use it
+  3. otherwise check regexes in config order — the first match wins
+  4. no regex matched → use the remembered longest prefix
+- example: location /images/ {} and location ~ \.jpg$ {} → /images/a.jpg goes to the regex (unless it's ^~ /images/)
 
 -- proxy_pass
 - nginx does not run business logic — accepts outside, proxies to the app (http://backend or unix socket)
 - client → nginx → backend; app sees nginx, not the public internet
-- trailing slash matters: location /api/ + proxy_pass http://backend/ — strip /api/ (/api/users → /users)
-- without trailing slash on proxy_pass, URI often forwarded as-is; wrong strip → backend 404
+- rule: does proxy_pass have a URI part (even a single `/` after host:port)
+  * proxy_pass http://backend/ (with URI) — the matched location prefix is replaced: location /api/ → /api/users goes as /users
+  * proxy_pass http://backend (no URI) — the path is forwarded as-is: /api/users → /api/users
+  * mixed up → backend gets the wrong path → 404
 - headers: Host, X-Real-IP, X-Forwarded-For, X-Forwarded-Proto — so backend knows real Host/IP/scheme, not nginx IP
 
 -- rewrite
@@ -68,9 +76,11 @@
 - upstream errors, config issues
 
 -- typical errors
-- 502 Bad Gateway — upstream didn't respond / connection refused / upstream crashed
+- 502 Bad Gateway — nginx couldn't get a valid response: connection refused, upstream crashed/closed the connection
 - 504 Gateway Timeout — upstream too slow (proxy_read_timeout)
-- check: upstream alive, proxy_pass URL, firewall, app listen address
+- 499 (nginx-specific) — the client closed the connection before the response
+- 413 Request Entity Too Large — body exceeds client_max_body_size (default 1m)
+- check: upstream alive, proxy_pass URL, firewall, app listen address (127.0.0.1 vs 0.0.0.0)
 
 -- Pros
 - fast, low RAM
@@ -79,5 +89,6 @@
 
 -- Cons
 - complex location matching — easy to get wrong
-- dynamic upstream config needs nginx plus or lua/consul template
+- dynamic upstream config / active health checks need nginx plus or lua/consul template
+- config reload: nginx -t (validate) → nginx -s reload (graceful, no dropped connections)
 - not a full API gateway (auth, rate limit — basic)

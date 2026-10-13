@@ -1,0 +1,113 @@
+--- Concurrency patterns в Go
+- типовые схемы, как организовать goroutines + каналы, чтобы не было гонок, deadlock'ов и утечек
+- база всех паттернов:
+  * канал закрывает тот, кто в него пишет (владелец); читатели узнают о конце через range / ok
+  * у каждой goroutine должен быть понятный способ завершиться (закрытие входа, done-канал или ctx.Done())
+  * goroutine, навсегда заблокированная на канале, = утечка (память + стек не освобождаются никогда)
+  * примеры ниже — для Go 1.22+: переменная цикла создается заново на каждой итерации,
+    поэтому захват i / c в go func() безопасен (до 1.22 нужно было c := c или передавать аргументом)
+
+--- context — отмена и таймауты (основа остальных паттернов)
+- context.Context передается первым аргументом: func Do(ctx context.Context, ...)
+- ctx.Done() — канал, который закрывается при отмене/таймауте; ctx.Err() — причина (Canceled / DeadlineExceeded)
+- context.WithCancel / WithTimeout / WithDeadline → (ctx, cancel); cancel вызывать всегда: defer cancel()
+- отмена идет вниз по дереву: отмена родителя отменяет всех детей, но не наоборот
+- context.WithValue — только для request-scoped данных (trace id, user), не для параметров функций
+- типовой цикл воркера:
+  for {
+      select {
+      case <-ctx.Done(): return ctx.Err()
+      case v, ok := <-in: if !ok { return nil }; process(v)
+      }
+  }
+
+--- worker pool
+- задача: обработать много задач, но ограничить число одновременно работающих goroutines (CPU, лимиты БД/API)
+- N воркеров читают из общего канала jobs, пишут в results; после всех воркеров results закрывается
+  jobs := make(chan Job); results := make(chan Res)
+  var wg sync.WaitGroup
+  for i := 0; i < n; i++ {
+      wg.Add(1)
+      go func() { defer wg.Done(); for j := range jobs { results <- handle(j) } }()
+  }
+  go func() { wg.Wait(); close(results) }()   // закрыть results, когда все воркеры вышли
+- продюсер пишет в jobs и делает close(jobs) → воркеры выходят из range
+- размер пула: CPU-bound ≈ GOMAXPROCS, I/O-bound — больше, по лимиту внешнего ресурса
+
+--- semaphore (ограничение параллелизма без пула)
+- буферизованный канал как счетчик слотов: sem := make(chan struct{}, n)
+  sem <- struct{}{}        // занять слот (блокируется, если занято n)
+  go func() { defer func() { <-sem }(); work() }()
+- альтернативы: golang.org/x/sync/semaphore (взвешенный), errgroup.SetLimit(n)
+
+--- fan-out / fan-in
+- fan-out: один источник → несколько goroutines читают из одного канала (распараллелить тяжелую стадию)
+- fan-in (merge): несколько каналов → один выходной канал
+  func merge(cs ...<-chan int) <-chan int {
+      out := make(chan int); var wg sync.WaitGroup
+      for _, c := range cs {
+          wg.Add(1)
+          go func() { defer wg.Done(); for v := range c { out <- v } }()
+      }
+      go func() { wg.Wait(); close(out) }()
+      return out
+  }
+- порядок элементов после fan-in НЕ сохраняется; если нужен — нумеровать задачи и сортировать/собирать по индексу
+
+--- pipeline
+- цепочка стадий: каждая стадия — goroutine, читает из входного канала, пишет в выходной и закрывает его по окончании
+  gen → square → print:  for v := range square(gen(1, 2, 3)) { fmt.Println(v) }
+- стадии работают одновременно (как конвейер); буферы между стадиями сглаживают разную скорость
+- каждая стадия должна слушать ctx.Done()/done, иначе при раннем выходе потребителя стадии зависнут на send → утечка
+
+--- or-done
+- проблема: в каждом цикле чтения нужен select с done, код раздувается
+- решение: обертка, которая читает из c и одновременно слушает done; снаружи — простой range
+  func orDone(done <-chan struct{}, c <-chan int) <-chan int {
+      out := make(chan int)
+      go func() {
+          defer close(out)
+          for { select {
+              case <-done: return
+              case v, ok := <-c: if !ok { return }
+                  select { case out <- v: case <-done: return }
+          } }
+      }()
+      return out
+  }
+  for v := range orDone(done, c) { ... }
+
+--- tee
+- один входной канал → два (или N) выходных; КАЖДОЕ значение уходит во ВСЕ выходы (как tee в Unix)
+- пример: одни и те же события идут и в обработку, и в лог/метрики
+- отправка в оба выхода блокирующая → самый медленный читатель тормозит всех
+
+--- bridge
+- вход — канал каналов (<-chan <-chan T), выход — один плоский канал <-chan T
+- читает внутренние каналы по очереди, каждый до закрытия → порядок внутри и между каналами сохраняется
+- отличие от fan-in: fan-in читает каналы одновременно и перемешивает, bridge — последовательно
+
+--- stopping short / first response wins
+- запускаем несколько goroutines (например, запрос к нескольким репликам), берем первый результат, остальных отменяем
+- ctx, cancel := context.WithCancel(ctx); результат — из буферизованного канала (cap = числу goroutines,
+  чтобы проигравшие не зависли на send); после первого ответа cancel()
+
+--- errgroup (golang.org/x/sync/errgroup)
+- WaitGroup + ошибки + отмена: g, ctx := errgroup.WithContext(ctx); g.Go(func() error {...}); err := g.Wait()
+- первая ошибка отменяет ctx для остальных, Wait возвращает первую ошибку
+- g.SetLimit(n) — ограничение параллелизма (готовый worker pool)
+
+--- queue (буферизованный канал)
+- make(chan T, n) — очередь фиксированного размера: сглаживает всплески, отправитель блокируется при заполнении (backpressure)
+- неблокирующая отправка через select + default — отбросить/вернуть ошибку при переполнении
+
+--- healthcheck + recover
+- panic в любой goroutine без recover роняет весь процесс → в долгоживущих воркерах ставить defer recover()
+  (логировать + метрика + перезапуск воркера)
+- healthcheck: воркер периодически шлет heartbeat (канал/atomic timestamp), супервизор перезапускает зависший
+
+--- как избежать утечек goroutines (частый вопрос)
+- каждый send/recv должен иметь альтернативу выхода: select с ctx.Done()/done
+- unbuffered канал результата + ушедший потребитель → отправитель висит вечно; лечится буфером 1 или select с ctx
+- time.After в цикле создает новый таймер каждую итерацию → использовать time.NewTimer/Ticker (с Go 1.23 таймеры собираются GC, но лучше явно)
+- проверять: runtime.NumGoroutine(), pprof goroutine profile, в тестах go.uber.org/goleak

@@ -1,7 +1,11 @@
 --- PK / FK (PostgreSQL)
 - Primary Key — unique row identifier
-- Foreign Key — referential integrity to another table (or the same)
-- constraints, not "just indexes", though PK creates an index
+- Foreign Key — referential integrity: a value in the child table must exist in the parent table (or the same table)
+- these are constraints, not "just indexes", though a PK creates an index
+  CREATE TABLE orders (
+    id      bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    user_id bigint NOT NULL REFERENCES users(id) ON DELETE CASCADE
+  );
 
 -- Why
 - forbid entity duplicates (PK/UNIQUE)
@@ -9,43 +13,53 @@
 - cascade lifecycle policies for related rows
 
 -- Primary Key
-- UNIQUE + NOT NULL (composite PK of several columns ok)
-- one PK per table (separately can have several UNIQUE)
-- automatically creates B-tree index
-- table without PK is allowed but inconvenient for ORM/replication/logical decode
-- surrogate (serial/identity/uuid) vs natural key
+- UNIQUE + NOT NULL (composite PK of several columns is ok)
+- one PK per table (plus any number of UNIQUE; unlike PK, UNIQUE allows NULLs — even several)
+- automatically creates a unique B-tree index
+- a table without PK is allowed but inconvenient for ORMs and logical replication (UPDATE/DELETE need REPLICA IDENTITY)
+- surrogate (identity/bigserial/uuid — an "artificial" id) vs natural key (email, tax id — from the domain)
 
 -- Foreign Key
-- child column(s) reference parent UNIQUE/PK
+- child column(s) reference the parent's PK or UNIQUE
 - checked on child INSERT/UPDATE and parent DELETE/UPDATE
-- ON DELETE / ON UPDATE: NO ACTION, RESTRICT, CASCADE, SET NULL, SET DEFAULT
+- NULL in an FK column is allowed and not checked (there's simply no link); to forbid — NOT NULL
+- IMPORTANT: PG does NOT automatically create an index on the child's FK column (only on the parent's PK)
+- ON DELETE / ON UPDATE — what to do with children when the parent is deleted/changed:
+  * NO ACTION (default) — error if children exist; checked at end of statement (can be deferred to COMMIT: DEFERRABLE)
+  * RESTRICT — same, but checked immediately, can't be deferred
+  * CASCADE — delete/update children together with the parent
+  * SET NULL / SET DEFAULT — null the reference / set the default
 
 -- Cascades
 -- CASCADE
 - convenient for owned children (order_items → order)
-- dangerous on wide graphs — "deleted user — wiped half the DB"
+- dangerous on wide graphs — "deleted a user — wiped half the DB"
 
 -- SET NULL / DEFAULT
-- softer, need nullable columns / meaningful default
+- softer, needs nullable columns / a meaningful default
 
 -- Pros
-- integrity at DBMS level, not only app
+- integrity at the DBMS level, not only in the app
 - self-documenting schema
-- PK index speeds lookups
+- PK index speeds up lookups
 
 -- Cons
-- FK checks = write overhead
+- FK checks = write overhead (each child INSERT looks up the parent row and takes a FOR KEY SHARE lock on it)
 - CASCADE surprises in prod
 - composite keys complicate ORM and JOIN
+- FKs don't work across shards/databases
 
 -- Pitfalls
-- FK without index on child column → slow parent DELETE
-- uuid v4 as PK → index fragmentation (often ok, but know the tradeoff)
-- disable FK "for load speed" and forget to re-enable
-- PK from business field that changes (email) — UPDATE pain
+- FK without an index on the child column → every parent DELETE = seq scan of the child, long locks
+- uuid v4 as PK → random inserts all over the B-tree: page splits, worse caching, bigger index
+  (uuid v7 is time-ordered — inserts go to the "end" of the index; PG 18 has built-in uuidv7())
+- disabling FKs "for load speed" and forgetting to re-enable them
+- PK from a business field that changes (email) — painful UPDATE across all FKs
 
 -- Practice
 - almost always: PK + index on FK columns
-- identity/bigserial or uuid v7 by policy
+- identity/bigserial or uuid v7 by policy (identity is the modern replacement for serial)
 - CASCADE only for genuinely owned data
-- in migrations: data first, then ADD CONSTRAINT
+- in migrations on a big table: data first, then
+  ALTER TABLE … ADD CONSTRAINT … FOREIGN KEY … NOT VALID;  -- fast, checks only new rows
+  ALTER TABLE … VALIDATE CONSTRAINT …;                    -- checks old rows without blocking writes

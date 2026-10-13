@@ -1,29 +1,46 @@
--- Upstream 
-- распределяет запросы между серверами в группе, чтобы избежать перегрузки одного сервера
-- backup - используется, если другой сервер недоступен
-- weight - чем больше, тем больше пойдет запросов на этот сервер
+-- Upstream
+- именованная группа backend-серверов; proxy_pass http://<имя_upstream> распределяет запросы между ними
+- зачем: не перегружать один сервер + переживать падение одного из них
+- weight - чем больше, тем больше пойдет запросов на этот сервер (weight=2 → в 2 раза больше, чем weight=1)
+- backup - получает трафик только когда все основные серверы недоступны
+- down - сервер помечен выключенным (для обслуживания)
 
 -- Loadbalance methods
-- Round robin — по очереди (default)
-- least connection — на backend с меньшим числом active conn
-- hash $request_uri — sticky по URI (один URI → один backend)
-- IP hash (ip_hash) — sticky по client IP, session affinity без cookies
-- consistent hash — минимальный reshuffle при добавлении/удалении backend (nginx plus / hash module)
+- Round robin — по очереди с учётом weight (default, ничего писать не надо)
+- least_conn — на backend с меньшим числом активных соединений (хорошо при запросах разной длительности)
+- hash $request_uri — один и тот же ключ → один и тот же backend (полезно для кэша на backend)
+- ip_hash — sticky по client IP, session affinity без cookies
+- hash $key consistent — consistent hashing (ketama): при добавлении/удалении backend перераспределяется
+  только ~1/N ключей, а не почти все (есть в open-source nginx)
+- least_time, sticky cookie, active health checks — только nginx plus
+```
+upstream backend {
+  least_conn;            # или: ip_hash; / hash $request_uri consistent;
+  server app1:8080;
+  server app2:8080;
+}
+```
 
 -- ip_hash / consistent hash — зачем
-- stateful sessions без shared session store
-- ip_hash: один IP → один server; IP сменился (mobile) → другой server
+- stateful sessions без shared session store (сессия в памяти конкретного backend)
+- ip_hash: один IP → один server; IP сменился (mobile) → другой server → сессия потеряна
+- много клиентов за одним NAT → все на один backend → перекос
 - consistent hash: лучше при scaling backend pool, меньше cache miss
-- не помогает если нужен true session — лучше JWT или Redis session
+- не помогает если нужен true session — лучше stateless backend (JWT) или shared store (Redis)
 
 -- Health check
+- в open-source nginx — пассивные проверки: nginx смотрит на ошибки реальных запросов
+- max_fails=3 fail_timeout=3s → 3 неудачи за 3s → сервер исключён на 3s, потом снова пробуем
+- активные проверки (сам периодически дёргает /health) — nginx plus или внешние модули
+- proxy_next_upstream error timeout — при ошибке повторить запрос на следующем сервере
+  (осторожно с неидемпотентными POST)
 upstream backend {
  server backend1.example.com:1234 max_fails=3 fail_timeout=3s;
  server backend2.example.com:1234 max_fails=3 fail_timeout=3s;
 }
 
 -- HTTP load balance
-- location - показывает http endpoint
+- блок http: upstream + server/location с proxy_pass (L7 — видит URL, headers)
 upstream backend {
  server 10.10.12.45:80 weight=1;
  server app.example.com:80 weight=2;
@@ -36,7 +53,8 @@ server {
 }
 
 -- TCP\UDP loadbalance
-- listen - показывает какой порт слушать
+- блок stream (вне http): балансировка L4 — nginx не понимает HTTP, просто гоняет байты (БД, MQTT, DNS)
+- listen - какой порт слушать (для UDP: listen 53 udp;)
 stream {
  upstream mysql_read {
  server read1.example.com:3306 weight=5;

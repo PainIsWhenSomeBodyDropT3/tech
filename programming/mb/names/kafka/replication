@@ -1,47 +1,51 @@
 --- Kafka Replication
 - каждая partition реплицируется на N брокеров (replication factor = RF)
-- один leader + (RF-1) followers на partition
+- один leader + (RF-1) followers на partition; реплики одной partition всегда на разных брокерах
 
 -- Leader / Follower
 -- Leader
 - принимает write от producer
 - обслуживает read consumer (по умолчанию)
 - один leader на partition
-
 -- Follower (replica)
-- pull данных с leader (replicate)
-- не принимает write/read от клиентов (кроме preferred leader election)
-- при падении leader — один follower становится leader
+- сам тянет (fetch) данные с leader-а — pull-репликация
+- не принимает write; read от consumers — только при follower fetching (KIP-392, rack-aware)
+- при падении leader — один follower из ISR становится leader
+- preferred leader = первая реплика в списке; после восстановления брокера лидерство возвращается ей
+  (чтобы leaders снова были равномерно размазаны) — это про балансировку, не про чтение
 
 -- ISR (In-Sync Replicas)
-- replicas которые не отстают от leader больше чем на replica.lag.time.max.ms
-- только ISR members могут стать leader (если unclean.leader.election.enable=false)
-- min.insync.replicas — минимум ISR для acks=all write
+- реплики, которые отстают от leader-а не больше replica.lag.time.max.ms (default 30s)
+- отстала → выкидывается из ISR; догнала → возвращается
+- только ISR members могут стать leader (если unclean.leader.election.enable=false, default)
+- min.insync.replicas — минимум ISR, при котором принимается запись с acks=all
+
+-- High Watermark (HW)
+- HW = offset, до которого запись есть у всех ISR
+- consumers видят только сообщения ниже HW → не прочитают то, что может пропасть при смене leader-а
 
 -- replication factor
 - RF=3 — industry default для prod
 - RF=1 — dev only, потеря брокера = потеря данных
 - RF > brokers count — невозможно
 
--- Producer acks / durability
--- acks=0
-- fire and forget, no guarantee
+-- Пример: RF=3, min.insync.replicas=2, acks=all
+- упал 1 брокер → ISR=2 → запись и чтение работают
+- упало 2 → ISR=1 < 2 → producer получает NotEnoughReplicas, запись стоит; чтение работает
+- итог: переживаем 1 падение без потери данных и без потери записи
 
--- acks=1
-- leader записал → ok; follower может не успеть → потеря при crash leader до replicate
-
--- acks=all (-1)
-- leader + все ISR подтвердили → strongest durability
-- fail если ISR < min.insync.replicas
+-- Producer acks / durability (подробнее в producer)
+- acks=0 — fire and forget; acks=1 — только leader; acks=all — все ISR
+- acks=all fail если ISR < min.insync.replicas
 
 -- Что при падении брокера
-- partitions где брокер был leader → controller elects new leader из ISR
-- partitions где follower → другие replicas продолжают, under-replicated until recovery
-- broker вернулся → catch-up replicate → back in ISR
-- если все ISR lost + unclean election — риск data loss
+- partitions, где брокер был leader → controller выбирает нового leader из ISR
+- partitions, где он был follower → работают дальше, но under-replicated (реплик меньше RF)
+- broker вернулся → догоняет (catch-up) → возвращается в ISR
+- все ISR потеряны: либо ждать их (недоступность), либо unclean election — out-of-sync реплика становится leader → потеря данных
 
 -- Настройка (prod checklist)
 - RF=3, min.insync.replicas=2, acks=all
 - unclean.leader.election.enable=false
-- мониторить under-replicated partitions, offline replicas
-- replica.fetch.max.bytes, num.replica.fetchers tuning
+- broker.rack — реплики в разных AZ/стойках
+- мониторить UnderReplicatedPartitions, OfflinePartitionsCount, ISR shrink/expand

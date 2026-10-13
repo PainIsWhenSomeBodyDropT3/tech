@@ -4,11 +4,14 @@
 
 -- Зачем state
 - без state Terraform не знает, что уже создано (будет пытаться создать заново)
-- хранит sensitive attrs (пароли БД и т.п.) — state = секрет
+- хранит sensitive attrs (пароли БД и т.п.) открытым текстом — state = секрет
+- по умолчанию локальный файл terraform.tfstate в текущей директории (local backend)
 
 -- Drift / ручные изменения
 - ресурс поменяли вне Terraform (размер диска и т.п.)
-- при apply Terraform может захотеть вернуть к конфигу (update/replace)
+- plan/apply делает refresh → видит, что реальность ≠ конфиг → предлагает вернуть к конфигу (update/replace)
+- варианты: откатить ручное изменение через apply; перенести изменение в .tf; или lifecycle ignore_changes
+- обнаружение drift: регулярный plan -detailed-exitcode в CI (exit 2 = есть изменения)
 
 -- Изменения в .tf
 - plan показывает create/update/destroy/replace относительно state
@@ -22,9 +25,22 @@
 -- Best practice: remote state
 -- S3 (типичный AWS)
 - хранить remotely; versioning на bucket
-- locking (DynamoDB / native S3 lock) против параллельных apply
+- locking против параллельных apply: пока один apply держит lock, второй ждёт/падает с ошибкой lock
+  * раньше — DynamoDB table; с Terraform 1.10+ — нативный S3 lock (use_lockfile = true), DynamoDB-вариант deprecated
 - encryption at rest; строгий IAM; отдельные state per env
 - workspaces или 1 state = 1 env (prod никогда вместе с dev)
+```
+terraform {
+  backend "s3" {
+    bucket       = "my-tf-state"
+    key          = "prod/network/terraform.tfstate"
+    region       = "eu-central-1"
+    encrypt      = true
+    use_lockfile = true
+  }
+}
+```
+- данные из чужого state: data "terraform_remote_state" (читать outputs другого стека)
 
 -- Terraform Cloud / Enterprise
 - remote backend: store + lock + versions + encryption + ACL

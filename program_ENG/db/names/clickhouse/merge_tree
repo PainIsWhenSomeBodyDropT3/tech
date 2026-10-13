@@ -19,18 +19,28 @@
 
 -- Primary key / ORDER BY
 - defines data sort order in part and sparse primary index
-- good: frequent filter columns at start of ORDER BY
-- bad: high-cardinality UUID first in key
+- sparse index: one index entry not per row but per granule (8192 rows by default)
+  * the index is tiny and fully in RAM; a query by key reads only granules with a matching range
+  * so a point lookup of one row still reads ~8192 rows — this is not OLTP
+- PRIMARY KEY is NOT unique: two rows with the same key are inserted without complaint
+- good: frequent filter columns at start of ORDER BY, from low to high cardinality: ORDER BY (event_type, user_id, ts)
+- bad: high-cardinality UUID first in key (sorting by the other columns becomes useless)
+- data skipping indexes (minmax, set, bloom_filter) — extra indexes that let skip granules by other columns
 
--- Compression (typical)
--- Dictionary encoding
-- repeated strings → dictionary {Paris:0, London:1} + indexes [0,1,0,…]
--- Run-length (RLE)
-- AAABBBAAA → (A,3)(B,3)(A,3) — great on sorted low-cardinality
+-- Compression
+- each column is compressed separately; similar data side by side + sorting by ORDER BY → several-fold compression
+- general ideas of columnar compression:
+  * dictionary encoding: repeated strings → dictionary {Paris:0, London:1} + indexes [0,1,0,…] (in CH — LowCardinality(String) type)
+  * run-length (RLE): AAABBBAAA → (A,3)(B,3)(A,3) — great on sorted low-cardinality
+- in ClickHouse specifically: LZ4 codec (default) or ZSTD (stronger, slower) + special codecs before them:
+  * Delta / DoubleDelta — store the difference between neighboring values (timestamps, counters)
+  * Gorilla — for float metrics
+  * example: ts DateTime CODEC(DoubleDelta, ZSTD)
 
 -- Family
 - MergeTree — base
-- ReplacingMergeTree — dedup by versions (not instant!)
+- ReplacingMergeTree — keeps the latest version of rows with the same ORDER BY key, but only on merge (not instant!)
+  * exact result right away: SELECT ... FINAL (costlier) or GROUP BY + argMax(value, version)
 - Summing / Aggregating — pre-agg on merge
 - Collapsing / VersionedCollapsing — "deletes" via sign
 - ReplicatedMergeTree — ZooKeeper/Keeper for replicas

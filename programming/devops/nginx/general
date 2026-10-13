@@ -5,7 +5,7 @@
 -- Зачем
 - reverse proxy перед app (скрыть backend, TLS termination)
 - static files, caching
-- load balancing, rate limiting (nginx plus)
+- load balancing, rate limiting (limit_req / limit_conn — есть в open-source nginx)
 - API gateway lite
 
 -- Worker processes / connections
@@ -15,6 +15,7 @@
 - vs Apache prefork: там 1 connection ≈ 1 процесс/thread; nginx: 1 worker держит много connections (epoll/kqueue, non-blocking)
 - worker_processes auto — обычно = CPU cores; лишние workers на мало ядер — context switch, не throughput
 - worker_connections — max соединений на worker (каждое = fd)
+  * при проксировании один клиент = 2 соединения (client↔nginx + nginx↔upstream)
 - max clients ≈ worker_processes × worker_connections (ещё упирается в ulimit)
 - async non-blocking I/O — мало памяти на connection
 - worker_rlimit_nofile — лимит fd на worker
@@ -28,14 +29,21 @@
 
 -- location block
 - внутри выбранного server: какой URI как обработать (static / proxy / health)
-- match URI: = exact, ^~ prefix (regex больше не смотри), ~ regex, ~* case-insensitive, / prefix default
-- приоритет: exact > ^~ > regex (first) > prefix longest
+- match URI: = exact, ^~ prefix (regex больше не смотри), ~ regex, ~* case-insensitive regex, /path обычный prefix
+- алгоритм выбора:
+  1. есть `= /uri` и совпал точно → берём сразу
+  2. ищем самый длинный совпавший prefix; если он с ^~ → берём его
+  3. иначе проверяем regex по порядку в конфиге — первый совпавший побеждает
+  4. ни один regex не совпал → берём запомненный самый длинный prefix
+- пример: location /images/ {} и location ~ \.jpg$ {} → /images/a.jpg уйдёт в regex (если не ^~ /images/)
 
 -- proxy_pass
 - nginx сам не считает бизнес-логику — принимает снаружи, проксирует на app (http://backend или unix socket)
 - клиент → nginx → backend; app видит nginx, не публичный интернет
-- trailing slash matters: location /api/ + proxy_pass http://backend/ — strip /api/ (/api/users → /users)
-- без слэша на конце proxy_pass URI часто уходит как есть; срезал/не срезал не то — бэкенд 404
+- правило: есть ли у proxy_pass URI-часть (хоть один `/` после host:port)
+  * proxy_pass http://backend/ (с URI) — совпавший префикс location заменяется: location /api/ → /api/users уходит как /users
+  * proxy_pass http://backend (без URI) — путь уходит как есть: /api/users → /api/users
+  * перепутал → бэкенд получает не тот путь → 404
 - headers: Host, X-Real-IP, X-Forwarded-For, X-Forwarded-Proto — чтобы бэкенд знал реальный Host/IP/схему, не IP nginx
 
 -- rewrite
@@ -68,9 +76,11 @@
 - upstream errors, config issues
 
 -- типичные ошибки
-- 502 Bad Gateway — upstream не ответил / connection refused / upstream crashed
+- 502 Bad Gateway — nginx не смог получить валидный ответ: connection refused, upstream упал/закрыл соединение
 - 504 Gateway Timeout — upstream слишком долго (proxy_read_timeout)
-- проверять: upstream alive, proxy_pass URL, firewall, app listen address
+- 499 (nginx-специфичный) — клиент сам закрыл соединение, не дождавшись ответа
+- 413 Request Entity Too Large — тело больше client_max_body_size (default 1m)
+- проверять: upstream alive, proxy_pass URL, firewall, app listen address (127.0.0.1 vs 0.0.0.0)
 
 -- Плюсы
 - быстрый, мало RAM
@@ -79,5 +89,6 @@
 
 -- Минусы
 - сложный location matching — легко ошибиться
-- dynamic upstream config нужен nginx plus или lua/consul template
+- dynamic upstream config / active health checks нужен nginx plus или lua/consul template
+- reload конфига: nginx -t (проверка) → nginx -s reload (graceful, без потери соединений)
 - не full API gateway (auth, rate limit — базово)

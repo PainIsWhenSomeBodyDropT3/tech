@@ -1,6 +1,7 @@
 --- Stored procedure (хранимая процедура)
-- именованный набор SQL/PL-команд на стороне СУБД; вызов через CALL / EXEC
+- именованный набор SQL/PL-команд, хранится и выполняется на стороне СУБД; вызов через CALL (PG) / EXEC (MS SQL)
 - «функция без обязательного return»; фокус на side effects (DML, оркестрация)
+- в PG появились в версии 11 (до этого всё делали функциями, RETURNS void)
 
 -- Зачем
 - автоматизация задач рядом с данными (batch jobs, cleanup, audit)
@@ -9,24 +10,39 @@
 - аудит / журналирование изменений централизованно
 
 -- vs Function
-- procedure: CALL; может управлять транзакциями (PG11+: COMMIT внутри)
-- function: значение в выражениях; удобна в SELECT
+- procedure: CALL; нельзя использовать в SELECT; результат — только через OUT/INOUT-параметры;
+  может управлять транзакциями: COMMIT/ROLLBACK внутри (только если CALL вызван не внутри явного BEGIN)
+- function: возвращает значение, удобна в SELECT/WHERE; COMMIT внутри нельзя
 - оба — server-side code; оба = coupling к вендору
 
+-- Пример (PG)
+  CREATE PROCEDURE archive_old_orders(keep_days int) LANGUAGE plpgsql AS $$
+  BEGIN
+    LOOP
+      WITH moved AS (DELETE FROM orders WHERE id IN (
+          SELECT id FROM orders WHERE created_at < now() - make_interval(days => keep_days) LIMIT 10000)
+        RETURNING *)
+      INSERT INTO orders_archive SELECT * FROM moved;
+      EXIT WHEN NOT FOUND;
+      COMMIT;            -- фиксируем пачку, не держим одну гигантскую транзакцию
+    END LOOP;
+  END $$;
+  CALL archive_old_orders(365);
+
 -- Типичное использование
-- миграции данных, nightly recalculation
+- миграции данных, nightly recalculation, архивация пачками
 - audit trail при смене статуса
 - интеграционные «адаптеры» (писать во внешние FDW — осторожно)
 - обёртка сложных multi-statement операций
 
 -- Плюсы
-- план/код на сервере → меньше round-trips и парсинга с клиента
+- код на сервере → меньше round-trips между приложением и БД; PL/pgSQL кэширует планы запросов внутри
 - абстракция над таблицами: меняешь процедуру, клиенты не трогаешь
 - права: EXECUTE без прямого доступа к таблицам
 
 -- Минусы
 - отладка, версионирование, code review хуже чем app
-- бизнес-логика в БД → сложно масштабировать команду и тестировать
+- бизнес-логика в БД → сложно масштабировать команду и тестировать; CPU БД дороже CPU приложений
 - vendor lock-in (T-SQL ≠ PL/pgSQL ≠ PL/SQL)
 - скрытые side effects неочевидны вызывающему
 
@@ -34,4 +50,4 @@
 - CREATE PROCEDURE p(…) LANGUAGE plpgsql AS $$ … $$; CALL p(…);
 - короткие транзакции; явные COMMIT только когда осознанно batch'ите
 - логику домена — в сервисе; в procedure — data-heavy batch/maintenance
-- хранить в миграциях (Flyway/Liquibase), покрывать integration test'ами
+- хранить в миграциях (Flyway/Liquibase/goose), покрывать integration test'ами

@@ -1,15 +1,26 @@
 --- Метрики
-- числовые измерения поведения системы во времени
+- числовые измерения поведения системы во времени (time series: имя + labels + значение + timestamp)
 - основа мониторинга, алертов, capacity planning
+- observability = metrics + logs + traces:
+  * metrics — агрегированные числа: «сколько/как быстро» (дёшево, для алертов и графиков)
+  * logs — отдельные события с деталями: «что именно случилось» в конкретном запросе
+  * traces — путь одного запроса через все сервисы (spans): «где именно тормозит»
 
 -- Зачем
 - видеть деградацию до жалоб пользователей
 - SLI/SLO: latency, error rate, saturation
 - post-incident: что сломалось и когда
 
+-- SLI / SLO / SLA
+- SLI (indicator) — что меряем: % успешных запросов, p99 latency
+- SLO (objective) — внутренняя цель по SLI: 99.9% запросов успешны за 30 дней, p99 < 300ms
+- SLA (agreement) — договор с клиентом с последствиями (штрафы), обычно мягче SLO
+- error budget = 100% − SLO (при 99.9% — ~43 мин простоя в месяц); бюджет кончился → чиним надёжность, а не фичи
+
 -- Что собираем
 - CPU, RAM, disk I/O, network
 - latency (p50/p95/p99), throughput (RPS)
+  * p99 = 300ms → 99% запросов быстрее 300ms, 1% медленнее
 - errors (5xx, app exceptions)
 - business: orders/min, checkout success rate
 - deps: DB connections, broker lag, cache hit ratio
@@ -17,31 +28,39 @@
 
 -- Как собираем
 - exporters / agents (node_exporter, mysqld_exporter, CloudWatch Agent)
-- app instrumentation (Prometheus client, OpenTelemetry)
-- pull (Prometheus scrape) vs push (Pushgateway, CW PutMetricData)
+  * exporter — отдельный процесс, который берёт метрики чужой системы (ОС, MySQL)
+    и отдаёт их в формате Prometheus по HTTP /metrics
+- app instrumentation (Prometheus client, OpenTelemetry) — метрики из кода самого сервиса
+- pull (Prometheus сам ходит и scrape'ит /metrics) vs push (сервис сам отправляет: Pushgateway для
+  короткоживущих batch jobs, CW PutMetricData)
 
--- Типы метрик
-- counter — только растёт (requests_total)
-- gauge — вверх/вниз (queue_depth, goroutines)
-- histogram / summary — распределение latency
+-- Типы метрик (Prometheus)
+- counter — только растёт (requests_total); смотрят скорость: rate(requests_total[5m])
+- gauge — вверх/вниз (queue_depth, goroutines, memory)
+- histogram — считает попадания в buckets (≤0.1s, ≤0.5s, ...); перцентили считаются на сервере
+  (histogram_quantile), можно агрегировать по всем инстансам
+- summary — перцентили считает сам клиент; точнее, но НЕ агрегируются между инстансами
+  (среднее p99 нескольких подов ≠ p99 всего сервиса)
 
 -- Плюсы
 - количественные решения, не «кажется медленно»
 - алерты и auto-scaling на цифрах
 
 -- Минусы
-- cardinality explosion (labels на user_id)
+- cardinality explosion: каждая уникальная комбинация labels = отдельный time series;
+  label user_id с миллионом юзеров = миллион рядов → TSDB падает
 - шум без правильных SLI
 - cost хранения (CW, TSDB)
 
 -- Подводные камни
 - average скрывает spikes — смотреть percentiles
 - нет RED/USE метода → дыры в observability
-- метрики без владельца и runbook
+- метрики без владельца и runbook (инструкции «что делать, если сработал алерт»)
 - путать метрики с логами и traces
 
 -- Практика
-- RED: Rate, Errors, Duration на каждый сервис
-- USE: Utilization, Saturation, Errors на ресурсы
-- алерты на SLO burn, не на каждый CPU spike
+- RED (для сервисов): Rate (RPS), Errors, Duration (latency)
+- USE (для ресурсов: CPU, диск, пул соединений): Utilization, Saturation (очередь ожидания), Errors
+- golden signals (Google SRE): latency, traffic, errors, saturation
+- алерты на SLO burn (как быстро тратим error budget), не на каждый CPU spike
 - dashboards: golden signals + drill-down

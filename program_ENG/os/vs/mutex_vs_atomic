@@ -5,22 +5,40 @@
 - protects a critical section / several resources as one whole
 - thread blocks (sleep or spin→sleep) while lock is held
 - deadlock risk with wrong lock order
-- slower than atomic on short ops due to kernel/futex path under contention
+- slower than atomic on short ops: uncontended lock/unlock = a couple of atomics, under contention — a syscall (futex) and sleeping
 
 -- Atomic
-- atomic operation on one cell (load/store/CAS/add)
+- atomic operation on one cell (load/store/CAS/add), executed as a single CPU instruction
 - thread does not "own" a section — no lock object
 - classic mutex-style deadlock on atomic does not exist (but retry livelock is possible)
 - faster on low-contention simple ops
 
 -- Mutex internals (simplified)
 - atomic flag: locked / unlocked
-- under contest: spin briefly → park in waiter queue (futex)
+- under contention: spin briefly (maybe it's released soon) → park in the waiter queue (futex)
 - unlock → wake waiter
-- unfair vs fair — policy for choosing the next owner
+- unfair vs fair — policy for choosing the next owner (Go: normal mode + starvation mode — [os/starving])
+
+-- Spinlock vs mutex
+- a spinlock loops without sleeping: cheap if the lock is held for nanoseconds, but burns CPU
+- a mutex sleeps: expensive (syscall, context switch) but doesn't waste CPU while waiting
+- in user space you almost always want a mutex (spin→sleep hybrid); pure spinlocks live in the kernel
+
+-- Futex (fast userspace mutex, Linux)
+- uncontended lock is a single CAS in user space, no kernel entry
+- the futex() syscall only to sleep when the lock is busy or to wake waiters
+- pthread_mutex is built on it; Go's sync.Mutex works similarly (atomic fast path + queue) but parks goroutines via runtime semaphores, not threads via futex
+
+-- Monitor
+- mutex + condition variable(s): a thread takes the lock, waits for a condition (releasing the lock), is woken by signal/broadcast
+- Java synchronized + wait/notify; Go — sync.Mutex + sync.Cond
+
+-- RWMutex
+- many readers at once OR one writer
+- pays off when reads >> writes; otherwise more expensive than a plain mutex — [go/vs/mutex_vs_RWmutex]
 
 -- When mutex
-- invariant across several fields
+- invariant across several fields (e.g. balance and history must change together)
 - complex logic, I/O inside the section (better minimize)
 - map + struct updates
 
@@ -31,6 +49,6 @@
 
 -- Comparison (cheat sheet)
 - scope: block/resources vs one variable
-- blocking: yes vs usually no (spin retry)
+- blocking: yes vs no (Add is one instruction; a CAS loop may spin)
 - deadlock: possible vs no (classic)
 - speed: slower vs faster (simple cases)

@@ -1,16 +1,22 @@
 --- DI / IoC / IoC container
 - three related but different concepts: principle (IoC), pattern (DI), infrastructure (container)
+- closely related: DIP (the D in SOLID) — the principle "depend on abstractions"; DI is a technique that helps follow it [principals/solid]
 
 -- IoC — Inversion of Control
 - "Hollywood principle": don't call us, we'll call you
-- lifecycle/call control flow is given to a framework or external orchestrator
+- normally your code decides what to call and when; with IoC control of the flow (lifecycle, calls) is handed to a framework / external orchestrator, and it calls your code
 - examples: callbacks, event loop, template method, DI, plugin host
-- DI — one way to implement IoC for dependencies
+  * Go: http.Handle("/x", h) — you only register the handler; net/http decides when to call h.ServeHTTP
+- library vs framework: you call a library (strings.Split); a framework calls you (handler, hook) — that is IoC
+- DI — one way to implement IoC for dependencies: an object does not create or look up its dependencies — they are given to it
 
 -- DI — Dependency Injection
 - dependencies are not created inside the class via new Concrete, but passed from outside
-- constructor / setter / interface injection
-- goal: loose coupling, testability (swap fake/mock)
+- ways:
+  * constructor injection — via constructor (the main one; in Go — NewService(repo))
+  * setter injection — via a setter/field after creation (for optional deps; risk of a half-initialized object)
+  * interface injection — the dependency arrives through an injector method from an interface the client implements (SetLogger(l)); rare
+- goal: loose coupling, testability (swap in a fake/mock)
 
 -- Idea example
 Service receives Repository from outside:
@@ -18,13 +24,28 @@ constructor(repo Repository) { this.repo = repo }
 perform() { this.repo.save(...) }
 // not new SqlRepository() inside Service
 
+-- In Go
+type UserRepo interface { Save(ctx context.Context, u User) error }
+type Service struct { repo UserRepo }
+func NewService(r UserRepo) *Service { return &Service{repo: r} }
+// main: svc := NewService(postgres.NewRepo(db));  test: NewService(&fakeRepo{})
+- the interface is declared by the consumer (Service), not by the implementation — "accept interfaces, return structs"
+
 -- IoC Container (IoCC)
-- framework that itself resolves the dependency graph and lifetimes
-- you register: interface → implementation, scope (singleton/request/transient)
-- container creates objects and injects them (Spring, Guice, .NET DI, fx/dig in Go)
+- framework that itself resolves the dependency graph (who depends on whom, in which order to create) and lifetimes
+- you register: interface → implementation, scope:
+  * singleton — one instance for the whole app
+  * scoped / request — one instance per request
+  * transient — a new instance every time it is resolved
+- container creates objects and injects them (Spring, Guice, .NET DI; in Go — uber fx/dig (runtime, reflection), google/wire (code generation, errors at compile time))
+- in Go manual wiring in main is more common — the graph is explicit and checked by the compiler
 - automates DI, but doesn't replace boundary design
+
+-- Service Locator (anti-pattern in the DI context)
+- the object pulls its dependency from a global registry itself: repo := locator.Get("repo")
+- cons: dependencies are hidden (not visible in the constructor), errors only at runtime, global state, harder to test
 
 -- Why
 - test domain without DB/HTTP
 - change implementations (Postgres → fake) without editing consumers
-- centralize wiring in composition root
+- centralize wiring in the composition root — one place (usually main) where all implementations are created and wired together

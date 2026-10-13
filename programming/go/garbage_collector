@@ -1,28 +1,54 @@
 --- Garbage collector (Go)
-- concurrent mark-and-sweep (non-generational, non-compacting)
-- цель: низкие STW, приемлемый throughput
-- триггер: рост heap (GOGC) и/или давление GOMEMLIMIT
+- concurrent tri-color mark-and-sweep (non-generational, non-compacting)
+  * concurrent — работает параллельно с программой, останавливает ее (STW) только на короткие паузы (обычно < 1ms)
+  * non-generational — нет деления на молодое/старое поколение
+  * non-compacting — объекты не перемещаются в памяти (указатели стабильны)
+- почему так можно: escape analysis оставляет много короткоживущих объектов на стеке (вместо young generation),
+  а аллокатор с size classes (как tcmalloc) держит фрагментацию низкой (вместо compaction)
+- цель: низкие STW (latency), приемлемый throughput
+- собирает только heap; стек goroutine освобождается сам при возврате из функций
+
+-- Tri-color marking (как помечаются живые объекты)
+- белые — еще не просмотрены (кандидаты на удаление), серые — найдены, но их ссылки не просмотрены, черные — просмотрены полностью
+- старт: roots (глобальные переменные, стеки goroutines, регистры) → серые
+- берем серый → все объекты, на которые он ссылается, делаем серыми → сам становится черным; повторяем, пока серых нет
+- в конце все белые = недостижимые = мусор
+- write barrier: пока идет mark, программа (mutator) меняет указатели; барьер при записи указателя красит объект,
+  чтобы черный не начал ссылаться на белый незаметно для GC (иначе живой объект удалился бы)
+  * в Go — гибридный барьер (Dijkstra + Yuasa) с 1.8 → не нужно повторно сканировать стеки в STW
 
 -- Когда запускается
-- heap превышает порог от live set после прошлого GC (GOGC)
-- GOMEMLIMIT заставляет GC раньше у лимита памяти
+- heap вырос до цели (heap goal), посчитанной от live heap после прошлого GC (GOGC)
+- приближение к GOMEMLIMIT заставляет GC запускаться раньше
+- раз в 2 минуты принудительно, если GC давно не было
 - runtime.GC() — force (дорого; тесты/отладка)
 
 -- GOGC
-- % прироста live heap → следующий GC; default 100 ≈ ~2× live
+- % прироста heap относительно live heap до следующего GC; default 100
+  * live heap после GC = 100MB, GOGC=100 → следующий GC примерно при 200MB
+  * GOGC=200 → реже GC, больше памяти; GOGC=50 → чаще GC, меньше памяти, больше CPU
 - GOGC=off — только limit/ручной GC (опасно без GOMEMLIMIT)
+- задать: env GOGC или debug.SetGCPercent
 
--- GOMEMLIMIT
-- soft limit: runtime старается не превысить
-- снижает эффективный GOGC при memory pressure
-- must-have в k8s/docker против OOMKill
+-- GOMEMLIMIT (Go 1.19+)
+- soft limit всей памяти runtime: GC старается не превысить
+- при приближении к лимиту GC запускается чаще (эффективно снижает GOGC)
+- soft: если live данных больше лимита — память все равно растет (защита от death spiral — GC не съест больше ~50% CPU)
+- must-have в k8s/docker против OOMKill: контейнер не знает про GC, а GC без лимита не знает про лимит контейнера
 
 -- Фазы
-- Mark setup (короткий STW) — write barrier, roots
-- Mark (concurrent) — граф объектов + mutator assist
-- Mark termination (короткий STW) — новый heap goal
-- Sweep (concurrent) — unmarked spans → allocator
+- Sweep termination + Mark setup (короткий STW) — завершение прошлого sweep, включение write barrier
+- Mark (concurrent) — обход графа от roots; фоновые воркеры берут ~25% CPU (GOMAXPROCS/4)
+  * mutator assist: goroutine, которая активно аллоцирует во время mark, принудительно помогает размечать
+    (поэтому много аллокаций → выше latency запросов)
+- Mark termination (короткий STW) — выключение write barrier, расчет нового heap goal
+- Sweep (concurrent) — непомеченные объекты в spans помечаются свободными для аллокатора (лениво, по мере аллокаций)
+
+-- Как уменьшить нагрузку на GC
+- меньше аллокаций: preallocate слайсы/мапы (make с cap), sync.Pool для буферов, избегать лишних escape в heap
+- меньше указателей в больших структурах (GC сканирует только объекты с указателями)
+- настроить GOGC/GOMEMLIMIT
 
 -- Практика
 - контейнер: GOMEMLIMIT ≈ 80–90% limit
-- pprof heap + GC metrics при росте RSS
+- pprof heap + GC metrics при росте RSS; GODEBUG=gctrace=1 — строка в лог на каждый цикл GC

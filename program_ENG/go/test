@@ -3,19 +3,31 @@
 - philosophy: simple table-driven tests in stdlib style, without mandatory heavy framework
 
 -- Runner types
-- *testing.T — unit/functional tests (Error/Fatal/Run)
-- *testing.B — benchmarks (ResetTimer, report allocs)
-- *testing.M — TestMain: setup/teardown for package (once)
-- *testing.F — fuzz (go 1.18+)
+- *testing.T — unit/functional tests: func TestXxx(t *testing.T)
+  * t.Error/Errorf — mark failure and continue; t.Fatal/Fatalf — fail and stop the test
+  * t.Run — subtest, t.Helper — the error line points to the caller, t.Cleanup — teardown, t.TempDir, t.Setenv
+- *testing.B — benchmarks: func BenchmarkXxx(b *testing.B), body in a loop for i := 0; i < b.N; i++ (Go 1.24+: for b.Loop())
+  * b.ResetTimer — don't count setup; b.ReportAllocs / -benchmem — allocations
+- *testing.M — TestMain(m *testing.M): setup/teardown for the package (once), then os.Exit(m.Run())
+- *testing.F — fuzz (go 1.18+): f.Add(seed); f.Fuzz(func(t *testing.T, in string){...}) — generates inputs, looks for crashes
 
 -- Styles
 - table-driven: []struct{ in, want } + t.Run(name, …)
+  tests := []struct{ name string; a, b, want int }{ {"pos", 1, 2, 3}, {"neg", -1, -2, -3} }
+  for _, tc := range tests {
+      t.Run(tc.name, func(t *testing.T) {
+          if got := Sum(tc.a, tc.b); got != tc.want { t.Errorf("got %d, want %d", got, tc.want) }
+      })
+  }
 - subtests: t.Run for isolation and parallel
 - suite: related cases with shared setup via TestMain or helpers (testify/suite — optional)
 
 -- Parallelism
-- t.Parallel() — marks subtest parallel
-- first non-parallel, then parallel within package (simplified)
+- t.Parallel() — marks a test/subtest parallel
+- such a test pauses and continues only after the parent's sequential part has finished;
+  then all parallel tests of one level run together (at most -parallel, GOMAXPROCS by default)
+- before Go 1.22 table-driven + t.Parallel needed tc := tc (otherwise all subtests saw the last tc);
+  since Go 1.22 the loop variable is per-iteration — not needed
 - shared mutable fixture + Parallel = flaky hell
 - go test -parallel N; t.Parallel is not package parallel (-p)
 
@@ -26,7 +38,8 @@
 - copy of prod table for integration — usually bad idea (expensive, dirty)
 
 -- Practice
-- go test ./... -race -count=1
+- go test ./... -race -count=1 (-race — race detector; -count=1 — disable result caching)
+- go test -run 'TestSum/neg' — run a specific (sub)test by regexp; -cover — coverage
 - external deps — behind interface; fake in unit
-- integration: testcontainers + t.Cleanup; build tags integration
+- integration: testcontainers + t.Cleanup; build tag //go:build integration → go test -tags integration
 - benches: -benchmem, compare allocs/op

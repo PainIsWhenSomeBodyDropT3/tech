@@ -1,6 +1,9 @@
 --- Column DB (columnar storage)
 - values of one column sit contiguous on disk/in blocks
 - rows are "transposed" vs row-oriented (Postgres/InnoDB)
+  * row:    [1, Ann, 30] [2, Bob, 25] [3, Eve, 41]
+  * column: id=[1,2,3]  name=[Ann,Bob,Eve]  age=[30,25,41]
+  * SELECT AVG(age) reads only the age column file
 - foundation of ClickHouse, Redshift, BigQuery, Snowflake storage
 
 -- Why
@@ -20,7 +23,8 @@
 -- What speeds up
 - aggregations, GROUP BY, filters on several metrics
 - compression ratio → less I/O
-- late materialization in engines
+- late materialization: first filter on the needed columns, read the other columns
+  only for rows that passed the filter
 
 -- What slows down
 - SELECT of many columns / SELECT *

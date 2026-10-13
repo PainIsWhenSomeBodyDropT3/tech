@@ -9,6 +9,7 @@
 -- Components
 - source exchange; destination queue|exchange
 - routing/binding key (direct/topic) or headers match
+    ch.QueueBind("billing.orders", "order.*.eu", "events", false, nil) // queue, key, exchange
 
 -- By exchange type
 -- direct — exact key match

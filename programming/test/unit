@@ -1,6 +1,6 @@
 --- Unit tests
 - тесты одного куска кода (функция, метод, класс) в изоляции
-- зависимости (БД, сеть, другие сервисы) — mock/fake/stub
+- зависимости (БД, сеть, другие сервисы) — заменяются test doubles: mock/fake/stub (см. ниже)
 
 -- Зачем
 - быстрый feedback при разработке
@@ -9,5 +9,59 @@
 
 -- Что тестируем
 - pure functions, domain logic, validators
-- error paths, граничные значения
+- error paths, граничные значения (0, пусто, nil, max, отрицательные)
 - НЕ: реальную БД, HTTP, файловую систему (это integration)
+
+-- Свойства хорошего unit-теста (FIRST)
+- Fast — миллисекунды
+- Independent — не зависит от других тестов и порядка запуска
+- Repeatable — одинаковый результат везде (нет зависимости от времени, сети, random без seed)
+- Self-validating — сам говорит pass/fail через assert, без ручного чтения логов
+- Timely — пишется вместе с кодом (или до него — TDD) [test/tdd]
+
+-- Структура: AAA (Arrange-Act-Assert)
+- Arrange — подготовить данные и doubles; Act — вызвать тестируемый код; Assert — проверить результат
+- то же, что Given-When-Then в BDD
+
+-- Test doubles (заменители зависимостей)
+- dummy — передаётся, но не используется (просто заполнить параметр)
+- stub — возвращает заранее заданные ответы (GetUser → User{ID: 1}); проверяем результат кода, а не вызовы
+- fake — рабочая упрощённая реализация (in-memory repo на map вместо Postgres)
+- spy — stub, который запоминает вызовы (сколько раз, с какими аргументами); проверяем после Act
+- mock — заранее заданы ожидания вызовов (EXPECT().Save(order).Times(1)); тест падает, если ожидания не выполнены
+- stub/fake → state-based проверка (что получилось); mock → interaction-based (что и как вызвали)
+- перебор с mock'ами → хрупкие тесты, завязанные на реализацию [test/tdd]
+
+-- Doubles в Go
+- зависимость прячется за интерфейсом → в тесте подставляем свою реализацию [principals/di_ioc_iocc]
+- ручной fake: type fakeRepo struct{ users map[int]User } — часто проще и читаемее сгенерированного мока
+- генерация моков по интерфейсу: mockery, gomock (go.uber.org/mock); проверки: testify/assert, testify/require (require останавливает тест)
+- HTTP: httptest.NewRecorder (тест handler'а) / httptest.NewServer (фейковый внешний API) — без реальной сети
+- время: передавать clock / now func() time.Time вместо прямого time.Now() — иначе тест не repeatable
+
+-- Table-driven тесты (Go)
+func TestAbs(t *testing.T) {
+    tests := []struct{ name string; in, want int }{
+        {"positive", 5, 5}, {"negative", -5, 5}, {"zero", 0, 0},
+    }
+    for _, tt := range tests {
+        t.Run(tt.name, func(t *testing.T) {
+            if got := Abs(tt.in); got != tt.want { t.Errorf("Abs(%d) = %d, want %d", tt.in, got, tt.want) }
+        })
+    }
+}
+- новый кейс = одна строка в таблице; t.Run даёт имя подтесту, можно запустить один: go test -run 'TestAbs/zero' [go/test]
+
+-- Coverage
+- go test -cover ./...;  go test -coverprofile=c.out && go tool cover -html=c.out
+- показывает, какие строки выполнились во время тестов, а НЕ что их результат проверен assert'ами
+- высокий % ≠ качество; низкий % — сигнал, что ветки (особенно error paths) не тестируются
+- разумная цель — покрыть бизнес-логику и ветки ошибок, а не гнаться за 100% (getters, main, сгенерированный код)
+
+-- Пирамида тестов
+- много unit (быстрые, дешёвые) → меньше integration → мало e2e (медленные, хрупкие) [test/integration, test/e2e]
+- «перевёрнутая пирамида» (всё проверяется через e2e/вручную) → медленный и flaky CI
+
+-- Где в CI/CD
+- на каждый commit/PR, первым job'ом: go test ./... -race -count=1 (-count=1 отключает кэш результатов)
+- красные unit → merge заблокирован

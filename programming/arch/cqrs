@@ -1,10 +1,13 @@
---- CQRS (Command query resource segregation)
+--- CQRS (Command Query Responsibility Segregation)
 - разделение модели записи (commands) и чтения (queries)
-- хорошо сочетается с event sourcing
-- решает проблему запроса ресурса с разных сервисов
+- корни: CQS (Bertrand Meyer) на уровне методов — метод либо меняет состояние (command),
+  либо возвращает данные (query), но не оба; CQRS — то же самое на уровне архитектуры/моделей
+- хорошо сочетается с event sourcing (но не требует его)
+- в микросервисах решает проблему запроса данных, разбросанных по разным сервисам:
+  отдельный CQRS view-сервис держит у себя готовую денормализованную копию для чтения
 - это будет еще один доп сервис, который нужно администрировать
-- везде где можно лучше исп. объединение API(просто опрашиваем нужные сервисы),
-если неэффективно в виду задержки - то пишем CQRS service
+- везде где можно лучше исп. API composition (просто опрашиваем нужные сервисы и склеиваем ответ),
+если неэффективно в виду задержки / нужны join'ы и фильтры по данным нескольких сервисов - то пишем CQRS service
 
 -- Command vs Query
 -- Command
@@ -12,39 +15,45 @@
 - side effects, validation, business rules
 - write model / write DB
 - может emit domain events
+- обычно возвращает минимум (ok/ошибка, id), а не данные для экрана
 
 -- Query
 - только чтение: GetOrderById, SearchOrders
-- no side effects, idempotent
+- no side effects, idempotent (повтор не меняет систему)
 - read model / read DB (может быть denormalized)
 
 -- Write / Read models
-- write model — normalized, aggregate-centric, source of truth
-- read model — denormalized под конкретные экраны/отчёты
-- sync: events → projections обновляют read DB (eventual consistency)
+- write model — normalized, aggregate-centric, source of truth (источник истины)
+- read model — denormalized под конкретные экраны/отчёты (готовые «таблицы под запрос», без join'ов)
+- sync: events → projections (обработчики, обновляющие read DB) (eventual consistency)
+- read DB может быть другого типа: Postgres для записи, Elasticsearch/Redis для поиска/чтения
 
 -- Плюсы
-- read/write scale independently (read replicas, different DB)
+- read/write scale independently (read replicas, different DB) — чтений обычно в разы больше
 - оптимизированные read models под UI
 - чёткое разделение ответственности
 
 -- Минусы
-- eventual consistency на read side
+- eventual consistency на read side: после команды read model обновится не сразу
+  * проблема read-your-writes: юзер создал заказ, обновил страницу — заказа нет
+  * лечат: вернуть данные из команды, ждать версию проекции, optimistic UI, читать «свежее» из write DB
 - сложность: 2 models, sync, projections
 - overkill для простого CRUD
 
 -- Отличие от «просто разделённого API»
-- CQRS = разные models и часто разные storage
-- REST GET/POST split без separate read DB — это не CQRS, это normal API
+- CQRS = разные models (разные структуры/хендлеры для записи и чтения) и часто разные storage
+- отдельная read DB — частый, но не обязательный шаг; можно одна БД, но разные модели
+  (запись через aggregate, чтение — прямой SQL/view в DTO)
+- REST GET/POST endpoints над одной и той же ORM-сущностью — это не CQRS, это normal API
 
--- Реализация
+-- Реализация (CQRS view-сервис в микросервисах)
 - подписываемся на события сервисов, которые неэффективно дают нам запрошенные ресурсы
-- сохраняем эти ресурсы в базе CQRS сервиса
-- делим базу на writer and slave readers(не обязательно должны быть такого же типа как master) базы
+- сохраняем эти ресурсы в базе CQRS сервиса (projection)
+- делим базу на writer и slave readers (реплики; не обязательно должны быть такого же типа как master)
 - во writer попадают данные из других сервисов, на события которых мы подписаны
-- затем writer синхронизирует свои записи со slave(синхронно или асинхронно)
-- read db - можно масштабировать
+- затем writer синхронизирует свои записи со slave (синхронно или асинхронно)
+- read db - можно масштабировать горизонтально
 - сложно все это реализовать
-- отставание реплик
+- отставание реплик (replication lag)
 - доп администрирование
-
+- обработчики событий должны быть идемпотентны (см. arch/outbox_inbox)

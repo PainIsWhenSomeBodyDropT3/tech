@@ -1,16 +1,29 @@
 --- Concurrency vs Parallelism
-- often confused; these are orthogonal concepts
+- often confused; these are different concepts
+- Rob Pike: concurrency is about *dealing with* lots of things at once; parallelism is about *doing* lots of things at once
 
 -- Concurrency
 - structure: many tasks "in progress" at once from the program's point of view
-- can be on 1 core: interleaving / time-slicing
+- can be on 1 core: interleaving / time-slicing (switching between tasks)
 - there is shared resource / coordination (locks, channels, queues)
 - about design: how to decompose work and synchronization
+- example: a web server on 1 core serves 1000 connections — while one waits for the network, another runs
 
 -- Parallelism
 - execution: several tasks truly simultaneous on different cores/CPUs
 - requires hardware (multi-core) or distributed nodes
 - about throughput / latency via simultaneous compute
+- example: process 8 parts of a big file on 8 cores
+
+-- Combinations
+- concurrency without parallelism: 1 core, many goroutines
+- parallelism without concurrency: SIMD — one instruction over many data items
+- a concurrent program becomes parallel when free cores are available
+
+-- In Go
+- a goroutine is the unit of concurrency; at most GOMAXPROCS goroutines run in parallel (number of Ps)
+- GOMAXPROCS defaults to the number of CPUs (since Go 1.25 it respects the container's cgroup CPU limit)
+- I/O-bound work benefits from concurrency even on 1 core; CPU-bound — only from parallelism
 
 -- Threads vs Processes (roughly)
 -- Threads
@@ -19,4 +32,4 @@
 
 -- Processes
 - stronger isolation; parallel via IPC
-- more often "own" address space
+- own address space

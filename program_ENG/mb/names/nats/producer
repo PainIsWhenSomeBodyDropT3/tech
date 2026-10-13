@@ -7,23 +7,27 @@
 - with JetStream + PubAck → at-least-once publish
 
 -- Core NATS publish
-- nc.Publish — fire-and-forget, no store-ack
+- nc.Publish — fire-and-forget, the server confirms nothing
 - no interest (subscribers) → message dropped
 - max speed, min guarantees
 
 -- JetStream publish
-- js.Publish / PublishAsync → wait for PubAck (stream, seq, duplicate)
-- Nats-Msg-Id → dedup window (exactly-once publish)
-- subject must match stream subjects
+    ack, err := js.Publish(ctx, "orders.created", data, jetstream.WithMsgID(orderID))
+- js.Publish (sync) / PublishAsync → wait for PubAck {stream, seq, duplicate}
+  * PubAck = message stored in the stream (with replicas>1 — by quorum)
+- Nats-Msg-Id → a retry with the same id within the duplicate window (default 2 min) isn't stored twice
+- subject must match some stream's subjects, otherwise publish returns an error (no response from stream)
 
 -- Request-Reply
 - nc.Request(subject, data, timeout) — sync RPC over NATS
+- under the hood: a unique reply inbox; the responder publishes the answer there
+- no responders at all → immediate "no responders" error (no waiting for timeout)
 
 -- Semantics
 - at-most-once: Core or JS without waiting for ack
 - at-least-once: JetStream + await PubAck + retry
-- exactly-once publish: unique Nats-Msg-Id
+- exactly-once publish: retry with the same unique Nats-Msg-Id (within the dedup window)
 
 -- Setup
 - prod events: JetStream + PubAck + Msg-Id
-- reconnect handlers; monitor publish errors / stream full
+- reconnect handlers (during reconnect the client buffers publishes); monitor publish errors / stream full

@@ -1,15 +1,21 @@
 --- DI / IoC / IoC-контейнер
 - три связанных, но разных понятия: принцип (IoC), паттерн (DI), инфраструктура (container)
+- рядом стоит DIP (буква D в SOLID) — принцип «зависеть от абстракций»; DI — техника, которая помогает его соблюдать [principals/solid]
 
 -- IoC — Inversion of Control
 - «голливудский принцип»: don't call us, we'll call you
-- поток управления жизненным циклом/вызовами отдаётся фреймворку или внешнему оркестратору
+- обычно твой код сам решает, что и когда вызвать; при IoC управление потоком (жизненный цикл, вызовы) отдаётся фреймворку / внешнему оркестратору, и уже он вызывает твой код
 - примеры: callbacks, event loop, template method, DI, plugin host
-- DI — один из способов реализовать IoC для зависимостей
+  * Go: http.Handle("/x", h) — ты только регистрируешь handler, а net/http сам решает, когда вызвать h.ServeHTTP
+- library vs framework: библиотеку вызываешь ты (strings.Split); фреймворк вызывает тебя (handler, hook) — это и есть IoC
+- DI — один из способов реализовать IoC для зависимостей: объект не создаёт и не ищет свои зависимости сам — их ему дают
 
 -- DI — Dependency Injection
 - зависимости не создаются внутри класса через new Concrete, а передаются извне
-- конструктор / setter / interface injection
+- способы:
+  * constructor injection — через конструктор (основной; в Go — NewService(repo))
+  * setter injection — через сеттер/поле после создания (для опциональных deps; риск «полусобранного» объекта)
+  * interface injection — зависимость приходит через метод-инжектор из интерфейса, который реализует клиент (SetLogger(l)); редко
 - цель: слабая связанность, тестируемость (подмена fake/mock)
 
 -- Пример идеи
@@ -18,13 +24,28 @@ constructor(repo Repository) { this.repo = repo }
 perform() { this.repo.save(...) }
 // не new SqlRepository() внутри Service
 
+-- В Go
+type UserRepo interface { Save(ctx context.Context, u User) error }
+type Service struct { repo UserRepo }
+func NewService(r UserRepo) *Service { return &Service{repo: r} }
+// main: svc := NewService(postgres.NewRepo(db));  тест: NewService(&fakeRepo{})
+- интерфейс объявляет потребитель (Service), а не реализация — «accept interfaces, return structs»
+
 -- IoC Container (IoCC)
-- фреймворк, который сам резолвит граф зависимостей и lifetimes
-- регистрируешь: interface → implementation, scope (singleton/request/transient)
-- контейнер создаёт объекты и инжектит их (Spring, Guice, .NET DI, fx/dig в Go)
+- фреймворк, который сам резолвит граф зависимостей (кто от кого зависит, в каком порядке создавать) и lifetimes
+- регистрируешь: interface → implementation, scope:
+  * singleton — один экземпляр на всё приложение
+  * scoped / request — один экземпляр на запрос
+  * transient — новый экземпляр при каждом запросе к контейнеру
+- контейнер создаёт объекты и инжектит их (Spring, Guice, .NET DI; в Go — uber fx/dig (runtime, reflection), google/wire (кодогенерация, ошибки на компиляции))
+- в Go чаще ручной wiring в main — граф явный и проверяется компилятором
 - автоматизирует DI, но не заменяет дизайн границ
+
+-- Service Locator (антипаттерн в контексте DI)
+- объект сам достаёт зависимость из глобального реестра: repo := locator.Get("repo")
+- минусы: зависимости скрыты (не видны в конструкторе), ошибки только в runtime, глобальное состояние, сложнее тестировать
 
 -- Зачем
 - тестировать домен без БД/HTTP
 - менять реализации (Postgres → fake) без правки потребителей
-- централизовать wiring в composition root
+- централизовать wiring в composition root — одно место (обычно main), где создаются все реализации и связываются друг с другом

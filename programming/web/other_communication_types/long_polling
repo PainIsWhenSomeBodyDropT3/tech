@@ -1,11 +1,13 @@
 --- Long polling
-- клиент шлёт request; сервер ДЕРЖИТ его, пока нет события или timeout
+- клиент шлёт request; сервер ДЕРЖИТ его открытым, пока нет события или timeout
 - после ответа клиент сразу открывает следующий long poll
+- эффект: сервер «пушит» событие почти сразу, хотя технически это обычный HTTP request/response
 
 -- Как выглядит
-- GET /events → server waits → event → 200 + payload
+- GET /events?cursor=105 → server waits → event → 200 + payload (+ новый cursor)
 - клиент reconnect immediately
-- idle timeout (например 30–60s) → empty/304 → клиент снова
+- idle timeout (например 30–60s) → 204 No Content / пустой ответ → клиент снова
+- cursor/last id в запросе: события, пришедшие между двумя poll'ами, не теряются — сервер отдаст всё после cursor
 
 -- Плюсы
 - почти realtime без WebSocket
@@ -13,19 +15,22 @@
 - работает там, где только «обычный HTTP» разрешён
 
 -- Минусы
-- сервер держит много открытых HTTP (память, FD, threads/async)
+- сервер держит много открытых HTTP (память, FD, threads/async; в Go — горутина на запрос, это дёшево)
 - нужен механизм wake: pubsub / in-memory waiters
 - LB idle timeouts должны быть > server hold
 - сложнее, чем short poll; слабее, чем WS для двусторонности
+- на каждое событие — новый request с заголовками (overhead больше, чем у SSE/WS)
 
 -- Когда используют
 - чаты / уведомления в legacy стеках
 - переходный шаг до WS/SSE
 - корпоративные прокси, ломающие Upgrade
+- известные примеры: Telegram Bot API getUpdates (с timeout), consul/etcd watch-запросы
 
 -- Реализация (идея)
 - request id → channel/waiter map
 - publisher: найти waiters → respond
+- в Go: select { case ev := <-ch: write; case <-time.After(30s): 204; case <-r.Context().Done(): return }
 - horizontal scale: sticky или shared bus (Redis)
 
 -- vs Short poll / SSE / WS

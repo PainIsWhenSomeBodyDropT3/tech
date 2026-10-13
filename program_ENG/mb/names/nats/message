@@ -1,21 +1,21 @@
 --- NATS Message
 - transfer unit: subject + payload + optional headers/reply
-- lightweight: no mandatory schema, no offset like Kafka
+- lightweight: no mandatory schema, no offset like Kafka (JetStream has a stream sequence instead)
 
 -- Why understand structure
 - subject = routing; reply = request-reply
-- headers for metadata; message_id → idempotency (JetStream)
+- headers for metadata; Nats-Msg-Id → deduplication (JetStream)
 
 -- Fields
 -- subject — where we publish (full path, no wildcards)
--- payload — raw bytes (JSON/protobuf/…); limit ~1MB default
--- reply — inbox for response; empty = fire-and-forget
--- headers — Content-Type, Nats-Msg-Id, trace (NATS 2.2+)
--- JetStream meta — sequence, timestamp on receive (for ack)
+-- payload — raw bytes (JSON/protobuf/…); max_payload 1MB default (configurable)
+-- reply — inbox subject where a response is expected (request-reply); empty = no response needed
+-- headers — Content-Type, Nats-Msg-Id, trace (since NATS 2.2+)
+-- JetStream meta — stream sequence, consumer sequence, delivery count, timestamp (needed for ack/redelivery)
 
 -- Core vs JetStream
 - Core: ephemeral, at-most-once; no subscriber → drop
-- JetStream: durable, ack, replay; Msg-Id → dedup window
+- JetStream: durable, ack, replay; Nats-Msg-Id → dedup window (default 2 min)
 
 -- Practice
 - schema_version + Content-Type in headers

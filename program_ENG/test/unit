@@ -1,6 +1,6 @@
 --- Unit tests
 - tests of one piece of code (function, method, class) in isolation
-- dependencies (DB, network, other services) — mock/fake/stub
+- dependencies (DB, network, other services) — replaced with test doubles: mock/fake/stub (see below)
 
 -- Why
 - fast feedback during development
@@ -9,5 +9,59 @@
 
 -- What we test
 - pure functions, domain logic, validators
-- error paths, boundary values
+- error paths, boundary values (0, empty, nil, max, negative)
 - NOT: real DB, HTTP, filesystem (that's integration)
+
+-- Properties of a good unit test (FIRST)
+- Fast — milliseconds
+- Independent — does not depend on other tests or run order
+- Repeatable — same result everywhere (no dependency on time, network, random without seed)
+- Self-validating — reports pass/fail via assert, no manual log reading
+- Timely — written together with the code (or before it — TDD) [test/tdd]
+
+-- Structure: AAA (Arrange-Act-Assert)
+- Arrange — prepare data and doubles; Act — call the code under test; Assert — check the result
+- same as Given-When-Then in BDD
+
+-- Test doubles (dependency stand-ins)
+- dummy — passed but never used (just fills a parameter)
+- stub — returns canned answers (GetUser → User{ID: 1}); we check the code's result, not the calls
+- fake — a working simplified implementation (in-memory repo on a map instead of Postgres)
+- spy — a stub that records calls (how many times, with which args); checked after Act
+- mock — call expectations are set up front (EXPECT().Save(order).Times(1)); the test fails if they are not met
+- stub/fake → state-based verification (what came out); mock → interaction-based (what was called and how)
+- too many mocks → fragile tests tied to the implementation [test/tdd]
+
+-- Doubles in Go
+- the dependency hides behind an interface → in tests we pass our own implementation [principals/di_ioc_iocc]
+- hand-written fake: type fakeRepo struct{ users map[int]User } — often simpler and more readable than a generated mock
+- mock generation from an interface: mockery, gomock (go.uber.org/mock); assertions: testify/assert, testify/require (require stops the test)
+- HTTP: httptest.NewRecorder (test a handler) / httptest.NewServer (fake external API) — no real network
+- time: pass a clock / now func() time.Time instead of calling time.Now() directly — otherwise the test is not repeatable
+
+-- Table-driven tests (Go)
+func TestAbs(t *testing.T) {
+    tests := []struct{ name string; in, want int }{
+        {"positive", 5, 5}, {"negative", -5, 5}, {"zero", 0, 0},
+    }
+    for _, tt := range tests {
+        t.Run(tt.name, func(t *testing.T) {
+            if got := Abs(tt.in); got != tt.want { t.Errorf("Abs(%d) = %d, want %d", tt.in, got, tt.want) }
+        })
+    }
+}
+- new case = one row in the table; t.Run gives the subtest a name, you can run just one: go test -run 'TestAbs/zero' [go/test]
+
+-- Coverage
+- go test -cover ./...;  go test -coverprofile=c.out && go tool cover -html=c.out
+- shows which lines were executed during tests, NOT that their result was checked by asserts
+- high % ≠ quality; low % — a signal that branches (especially error paths) are untested
+- a sensible goal — cover business logic and error branches, not chase 100% (getters, main, generated code)
+
+-- Test pyramid
+- many unit (fast, cheap) → fewer integration → few e2e (slow, fragile) [test/integration, test/e2e]
+- "inverted pyramid" (everything verified via e2e/manually) → slow and flaky CI
+
+-- Where in CI/CD
+- on every commit/PR, as the first job: go test ./... -race -count=1 (-count=1 disables the test result cache)
+- red unit tests → merge blocked

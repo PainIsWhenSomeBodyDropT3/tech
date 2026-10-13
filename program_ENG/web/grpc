@@ -1,0 +1,67 @@
+--- gRPC
+- RPC framework from Google: call a remote service method like a local function (client.GetUser(ctx, req))
+- transport — HTTP/2, default serialization — Protocol Buffers (binary format)
+- the contract is described in .proto → protoc generates the client (stub) and the server interface for many languages
+- typical use: synchronous communication between microservices inside the network (see arch/microservice_rpc)
+
+-- .proto example
+syntax = "proto3";
+service UserService {
+  rpc GetUser(GetUserRequest) returns (User);
+  rpc Watch(WatchRequest) returns (stream Event);
+}
+message GetUserRequest { int64 id = 1; }
+message User { int64 id = 1; string name = 2; }
+- = 1, = 2 — field numbers: numbers go over the wire, not names → never change/reuse a number
+  (compatibility details — arch/schema_types)
+
+-- Why faster than REST+JSON
+- protobuf is more compact and faster to parse than JSON (no field names, varint numbers)
+- HTTP/2: one long-lived connection, multiplexing, header compression (HPACK)
+- codegen: no manual serialization/type validation
+
+--- 4 RPC types
+- unary — 1 request → 1 response (like a normal REST call)
+- server streaming — 1 request → a stream of responses (event subscription, exporting a large list)
+- client streaming — a stream of requests → 1 response (file upload in chunks, metrics batch)
+- bidirectional streaming — both send streams independently (chat, realtime sync)
+- streams run on top of HTTP/2 streams
+
+--- Key mechanisms
+-- Deadlines / timeouts
+- the client sets a deadline via context (context.WithTimeout) → passed to the server in the grpc-timeout header
+- the server sees ctx.Done() and stops working; the deadline propagates along the call chain
+- rule: always set a deadline, otherwise a hung service hangs the whole chain
+
+-- Status codes (its own, not HTTP)
+- OK, INVALID_ARGUMENT, NOT_FOUND, ALREADY_EXISTS, PERMISSION_DENIED, UNAUTHENTICATED,
+  RESOURCE_EXHAUSTED (rate limit), DEADLINE_EXCEEDED, UNAVAILABLE (retryable), INTERNAL
+- in Go: return nil, status.Error(codes.NotFound, "user not found"); on the client status.Code(err)
+- the HTTP status is almost always 200, the real code is in the grpc-status trailer
+
+-- Metadata
+- analogue of HTTP headers: key-value (auth token, request-id, trace-id)
+- in Go: metadata.NewOutgoingContext / metadata.FromIncomingContext
+
+-- Interceptors
+- middleware for gRPC: logging, auth, metrics, tracing, panic recovery, retries
+- unary and stream interceptors, on the client and on the server
+
+-- Other
+- health checking protocol (grpc.health.v1) — for k8s probes and LBs
+- server reflection — clients (grpcurl, Postman) discover the schema without .proto
+- retries / hedging are configured in the client service config
+- auth: TLS / mTLS between services + token in metadata
+
+--- Problems / limitations
+- browsers cannot do "pure" gRPC (no control over HTTP/2 frames and trailers)
+  → gRPC-Web + proxy (Envoy), or grpc-gateway (generates a REST/JSON API from .proto), or Connect
+- binary protocol → harder to debug (need grpcurl, reflection)
+- load balancing: an L4 LB (k8s Service) balances connections, not requests → all load on one pod
+  → client-side LB (headless Service + round_robin) or L7 proxy / service mesh (see devops/k8s/tips/grpc+loadbalance)
+- needs .proto discipline: shared repo/schema registry, breaking change checks (buf breaking)
+
+--- gRPC vs REST vs GraphQL (when to use what)
+- gRPC: service↔service inside the network, low latency, strict contract, streaming
+- REST: public APIs, browser, simplicity, HTTP caching, understood by everyone
+- GraphQL: frontend/mobile clients with different data needs, aggregating many sources

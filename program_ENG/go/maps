@@ -1,51 +1,86 @@
 --- MAP
-- Go hash table
-- elements are unordered
-- delete() - removes key from map
+- Go hash table: key → value, lookup/insert/delete O(1) on average
+- elements are unordered: range order is random and deliberately randomized by the runtime
+  (fmt.Println prints a map sorted — that's a fmt feature, not a map one)
+- v := m[k] — if the key is missing, returns the zero value; v, ok := m[k] — ok=false if the key is missing
+- delete(m, k) - removes key from map (missing key — no-op)
 - len() - returns number of keys in map
-- cap() - not applicable to map
+- cap() - not applicable to map (but make(map[K]V, n) takes a size hint — fewer reallocations)
+- clear(m) (Go 1.21+) — removes all keys
+- a map variable is a pointer to a runtime structure:
+  * assignment m2 := m does NOT copy the data — both variables refer to the same map
+  * passing to a function — changes are visible outside
+  * copy only by iteration (for k, v := range m) or maps.Clone(m) (Go 1.21+, shallow copy)
+  * built-in copy() does NOT work for maps (slices only)
 
---- internal struct
+--- internal struct (up to and including Go 1.23 — classic hmap)
 
---- *header
-- count - number of keys
-- log2B - logarithm base 2 of number of buckets
-- salt - addition to hash function
+-- hmap (header)
+- count - number of keys (what len returns)
+- B - log2 of the number of buckets (buckets = 2^B)
+- hash0 (seed/salt) - random hash seed per map: HashDoS protection + different iteration order
+- buckets - current bucket array
+- oldbuckets - old bucket array while evacuation (growth) is in progress; nil after the move
 
--- *newBucket - new buckets, filled during evacuation
-- same as bucket
+-- bucket (bmap) — 8 key/value pairs each
+- [8] tophash - top 8 bits of each key's hash (HOB): a quick filter before the full key comparison
+- low-order B bits of the hash (LOB) select the bucket number
+- [8] keys - array of keys, [8] values - array of values (separate to avoid padding)
+- overflow - pointer to next overflow bucket
 
--- *bucket - current buckets
-- [8] topHash - array of HOB for key search in bucket (LOB used as bucket number where value should be written)
-- [8] keys - array of keys 
-- [8] values - array of values
-- *overflowBucket - pointer to next overflow bucket
-
--- overflowBucket 
-- appears when collision occurs and bucket has no space left
+-- overflowBucket
+- appears when all 8 slots of the bucket are taken and another key lands in it (collision)
 
 -- collision resolution
-- separate chaining method - through overflow buckets
+- separate chaining method — bucket + chain of overflow buckets
+
+-- evacuation (growth)
+- process of increasing the number of buckets and gradually moving pairs from oldbuckets to buckets
+- triggers:
+  * load factor > 6.5 (average keys per bucket) → bucket count ×2
+  * too many overflow buckets (after many deletes) → same-size grow: repacking without growth
+- the move is incremental: each write/delete during growth moves 1–2 old buckets
+  (no single long pause to copy the whole map)
+- write during evacuation: the old bucket the key maps to is moved first, then the write goes to the new buckets
+- read during evacuation: if the needed old bucket hasn't been moved yet — look in oldbuckets
+
+--- Go 1.24+: Swiss Tables (new default implementation)
+- open addressing instead of chaining: no overflow buckets
+- data is stored in groups of 8 slots + a control word: 1 metadata byte per slot (empty / deleted / full + 7 hash bits)
+- the hash is split into H1 (upper 57 bits — where to start probing) and H2 (lower 7 bits — stored in the control byte)
+- lookup: H2 is compared with all 8 control bytes of a group at once (SIMD/bit tricks), the full key compare happens only for matches;
+  if not found in the group — quadratic probing of the next groups
+- max load factor 7/8; the map is a directory of tables of up to 1024 slots, growth splits one table, not the whole map
+  → growth also has no long pauses
+- result: faster lookup/insert, less memory; external behavior (API, random order, rules) is unchanged
+- at an interview: know both — the classic one (buckets/overflow/evacuation) and that 1.24 switched to Swiss Tables
 
 -- map key cannot be
-- map, func, slice and structures containing them
+- the key must be comparable (support ==)
+- not allowed: slice, map, func and structs/arrays containing them → compile error
+- an interface key is allowed, but if the dynamic type is not comparable (e.g. a slice) → runtime panic
+- a nil key is possible only for types that have nil (pointer, interface, chan); a string is never nil
 
 -- what you cannot do with map
-- write concurrently - will panic
-- cannot take pointer to element - compiler won't allow
-- pointer type keys can be nil, but for most types (e.g. string) nil is not allowed
-- cannot rely on it being copied when assigned to another variable (copying only through copy or iteration)
+- write concurrently (or write + read at the same time) — fatal error: concurrent map writes / concurrent map read and map write
+  * this is not a regular panic: recover does NOT catch it, the process dies
+  * the detector is best-effort, not guaranteed → use a mutex or sync.Map (see vs/map+mutex_vs_sync.map)
+  * concurrent reads ONLY from several goroutines are safe
+- take a pointer to an element: &m[k] — compile error, because elements move in memory on growth
+- modify a field of a struct value directly: m[k].Field = 1 — compile error
+  * fix: v := m[k]; v.Field = 1; m[k] = v, or store pointers map[K]*T
+- rely on iteration order
 
---- evacuation
-- process of increasing number of buckets and gradual transfer to newBucket
-- at load bucket factor = 6.5
-- transfer happens when accessing map
--- if adding element during evacuation it will be written 
-- to new bucket if old bucket was already transferred
-- to old bucket if old bucket hasn't been transferred yet
+-- range and modifying the map
+- delete during range — safe (a deleted not-yet-visited key won't be visited)
+- adding during range — allowed, but the new key may or may not be visited
 
--- nil & default map
-- write to nil = panic
-- read from nil = default
-- write to default = normal
-- read from default = normal 
+-- memory
+- a map does not shrink after delete: buckets/tables stay allocated
+- if a map grew a lot and became empty — recreate it (copy into a new one) to free memory
+
+-- nil & initialized map
+- var m map[string]int → nil map (zero value)
+- read from nil = zero value (no panic), len = 0, range — 0 iterations, delete — no-op
+- write to nil = panic: assignment to entry in nil map
+- initialized (make(map[K]V) or literal map[K]V{}) — read and write are fine

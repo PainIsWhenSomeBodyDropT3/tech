@@ -1,11 +1,13 @@
 --- Long polling
-- client sends a request; server HOLDS it until an event or timeout
+- client sends a request; server HOLDS it open until an event or timeout
 - after the response the client immediately opens the next long poll
+- effect: the server "pushes" an event almost instantly, though technically it is a plain HTTP request/response
 
 -- How it looks
-- GET /events → server waits → event → 200 + payload
+- GET /events?cursor=105 → server waits → event → 200 + payload (+ new cursor)
 - client reconnects immediately
-- idle timeout (e.g. 30–60s) → empty/304 → client again
+- idle timeout (e.g. 30–60s) → 204 No Content / empty response → client again
+- cursor/last id in the request: events that arrive between two polls are not lost — the server returns everything after the cursor
 
 -- Pros
 - almost realtime without WebSocket
@@ -13,19 +15,22 @@
 - works where only "plain HTTP" is allowed
 
 -- Cons
-- server holds many open HTTP (memory, FD, threads/async)
+- server holds many open HTTP requests (memory, FDs, threads/async; in Go — a goroutine per request, which is cheap)
 - need a wake mechanism: pubsub / in-memory waiters
 - LB idle timeouts must be > server hold
 - more complex than short poll; weaker than WS for bidirectionality
+- each event costs a new request with headers (more overhead than SSE/WS)
 
 -- When used
 - chats / notifications in legacy stacks
 - transitional step before WS/SSE
 - corporate proxies that break Upgrade
+- well-known examples: Telegram Bot API getUpdates (with timeout), consul/etcd watch requests
 
 -- Implementation (idea)
 - request id → channel/waiter map
 - publisher: find waiters → respond
+- in Go: select { case ev := <-ch: write; case <-time.After(30s): 204; case <-r.Context().Done(): return }
 - horizontal scale: sticky or shared bus (Redis)
 
 -- vs Short poll / SSE / WS

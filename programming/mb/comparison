@@ -1,0 +1,86 @@
+--- Kafka vs RabbitMQ vs NATS (+ Pub/Sub) — что когда брать
+- частый вопрос на собеседовании: ждут не «что лучше», а модель хранения + гарантии + сценарий
+
+--- Главное отличие — модель
+- Kafka — распределённый лог: сообщения хранятся по retention, consumer сам двигает offset, можно перечитать
+  * «dumb broker, smart consumer»
+- RabbitMQ — очередь с маршрутизацией: брокер раскладывает по queues, удаляет после ack
+  * «smart broker, dumb consumer»
+- NATS core — «нервная система»: pub/sub в памяти, нет подписчика → сообщения нет
+- NATS JetStream — лёгкий персистентный слой поверх NATS: streams + consumers (что-то среднее между Kafka и Rabbit)
+- GCP Pub/Sub — managed pub/sub с ack на сообщение, без ops
+
+--- Сравнение по пунктам
+-- Хранение / replay
+- Kafka: да, по retention (дни/недели/бесконечно), replay с любого offset
+- Rabbit: нет, удаляется после ack (кроме stream queues)
+- NATS core: нет; JetStream: да (limits retention), replay по sequence/времени
+-- Доставка к consumer
+- Kafka: pull (poll)
+- Rabbit: push (basic.consume) + prefetch
+- NATS: core — push; JetStream — pull (рекомендуется) или push
+-- Подтверждение обработки
+- Kafka: commit offset (на позицию в partition, не на сообщение)
+- Rabbit: ack/nack на каждое сообщение
+- NATS JetStream: ack/nak/term/in-progress на каждое сообщение
+-- Порядок
+- Kafka: строго внутри partition (per key)
+- Rabbit: FIFO внутри queue, но ломается при нескольких consumers и requeue
+- NATS: от одного publisher-а; в JetStream — по sequence стрима
+-- Маршрутизация
+- Kafka: только topic (+ key → partition); фильтрация на consumer
+- Rabbit: самая гибкая — exchanges direct/topic/fanout/headers
+- NATS: subject + wildcards * и > (гибко и без конфигов)
+-- Масштабирование consumers
+- Kafka: consumer group, параллелизм ≤ числа partitions
+- Rabbit: competing consumers на queue — добавь consumer, без ограничения partitions
+- NATS: queue groups / несколько инстансов на один pull consumer
+-- Гарантии
+- Kafka: at-least-once; exactly-once внутри Kafka (idempotent producer + transactions)
+- Rabbit: at-least-once (confirms + manual ack), дедуп на consumer
+- NATS core: at-most-once; JetStream: at-least-once, «exactly-once» через Msg-Id + double ack
+-- Throughput / latency
+- Kafka: максимальный throughput (сотни MB/s – GB/s на кластер), latency — миллисекунды-десятки мс
+- Rabbit: умеренный throughput, низкая latency пока очереди короткие
+- NATS core: очень низкая latency (sub-ms), миллионы msg/s; JetStream — медленнее core, но легче Kafka
+-- Ops / ресурсы
+- Kafka: самый тяжёлый (диски, RAM, KRaft-кворум, тюнинг partitions)
+- Rabbit: средне (Erlang, quorum queues, memory/disk alarms)
+- NATS: один Go-бинарник, минимальный ops
+- Pub/Sub: ops нет вообще, но платишь и привязан к GCP
+-- Фичи «очереди»
+- Rabbit: DLX, TTL, priority, delayed retry — из коробки
+- NATS JetStream: MaxDeliver, Nak с задержкой, workqueue retention
+- Kafka: ничего такого нет (DLQ/retry — руками через отдельные topics)
+
+--- Когда что брать
+-- Kafka
+- event streaming / event sourcing, лог событий как источник правды
+- много независимых consumers одного потока + replay (аналитика, новый сервис читает историю)
+- CDC (Debezium), data pipelines, интеграция с data lake, очень высокий throughput
+- нужен порядок per key (все события заказа по порядку)
+-- RabbitMQ
+- task queues / фоновые задачи (отправить email, сгенерировать PDF)
+- сложная маршрутизация (по типу, региону, headers)
+- нужны per-message ack, retry с задержкой, приоритеты, TTL, RPC через reply_to
+- умеренная нагрузка, сообщения живут недолго
+-- NATS
+- микросервисы: быстрый request-reply и pub/sub внутри системы, low-latency сигналы
+- IoT/edge (leaf nodes), multi-region (supercluster)
+- JetStream — когда нужна персистентность/очередь задач, но Kafka избыточна; бонус — KV store
+-- GCP Pub/Sub
+- уже в GCP, нужен pub/sub без ops: события между Cloud Run/Functions, ingest в BigQuery
+
+--- Типичные ловушки в ответе
+- «Kafka — очередь»: нет, это лог; нет per-message ack, параллелизм ограничен partitions
+- «Rabbit не масштабируется»: масштабируется для task queues, но не как хранилище событий
+- «NATS теряет сообщения»: только core; JetStream даёт at-least-once
+- exactly-once без оговорок: end-to-end всё равно нужен idempotent consumer
+
+--- Пример ответа на «что выберешь?»
+- сервис заказов публикует OrderCreated, его читают billing, notifications, analytics, а через месяц добавится ещё сервис
+  * Kafka: каждый — своя consumer group, новый сервис прочитает историю с начала
+- воркеры генерации отчётов, задачи по 30с, нужно ретраить упавшие с задержкой
+  * RabbitMQ (или JetStream workqueue): competing consumers, manual ack, DLX/retry
+- сервисы общаются request-reply с latency < 1ms, потеря сигнала не критична
+  * NATS core

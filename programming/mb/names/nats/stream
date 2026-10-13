@@ -1,21 +1,29 @@
 --- NATS JetStream Stream
 - именованное хранилище сообщений, захваченных по subject(s)
+  * stream ORDERS со subjects ["orders.>"] сохраняет всё, что публикуют в orders.*
 - persistence + replay; фундамент at-least-once в JetStream
 - Consumer читает из Stream (push/pull), не «напрямую из void pub/sub»
 
 -- Зачем
-- пережить offline consumers; репроцесс; work queue / event log soft
+- пережить offline consumers; репроцесс; work queue / event log
 - ограничить retention и репликацию явно
 
--- Репликация
-- R=1..N; выбор leader через Raft при replicas>1
-- запись (и обычно чтение с лидера) согласованы quorum’ом
-- follower’ы синхронизируют лог; failover при падении leader
+-- Storage
+- file (на диск, для важного) или memory (быстрее, теряется при рестарте)
 
--- Retention
-- limits: max bytes / max age / max msgs
-- interest / workqueue политики (семантика удаления после delivery)
-- при лимите — удаление старых (с конца/по политике), не «безлимитный Kafka по умолчанию»
+-- Репликация
+- replicas R=1..5 (обычно 1 или 3); при R>1 выбор leader через Raft
+- запись подтверждается (PubAck), когда её сохранило большинство реплик (кворум)
+- followers синхронизируют лог; failover при падении leader
+
+-- Retention policy (когда сообщение удаляется)
+- limits (default) — хранится, пока не упрётся в лимиты (max msgs / bytes / age); ack не влияет (как Kafka)
+- interest — удаляется, когда ВСЕ consumers стрима его ack-нули
+- workqueue — удаляется после первого ack; consumers не могут пересекаться по subjects → каждое сообщение достаётся одному (очередь задач)
+
+-- Discard policy (что делать при достижении лимита)
+- old (default) — удалить самые старые сообщения
+- new — отклонять новые publish-ы (producer получит ошибку)
 
 -- Consumers на Stream
 - durable/ephemeral; ack wait, max deliver, filter subjects
@@ -24,5 +32,6 @@
 -- Настройка / практика
 - subjects явные; storage file для важных данных
 - replicas 3 для критичного; лимиты bytes/age с алертами disk
+- duplicate_window под ретраи producer-ов
 - отдельный Consumer per workload; мониторить pending/ack/redeliveries
 - именование stream = домен/границы владения

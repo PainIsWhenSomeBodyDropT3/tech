@@ -1,31 +1,51 @@
 --- StatefulSet
 - контроллер для stateful: стабильный network identity + storage per pod
-- pod имена ordinal: app-0, app-1, app-2
+- pod имена ordinal (порядковый номер): app-0, app-1, app-2
 
 -- Зачем
 - databases, queues, consensus (ZK, etcd members), когда нужен sticky disk + DNS
 - не для stateless API — там Deployment проще
 
 -- Гарантии
-- стабильный hostname: app-0.svc.ns.svc.cluster.local
-- отдельный PVC на каждый ordinal (volumeClaimTemplates)
-- ordered deploy/scale (по умолчанию): 0 → 1 → 2
-- ordered terminate при scale down: N → … → 0
+- стабильное имя: pod app-1 пересоздан (даже на другой ноде) → снова app-1, с тем же PVC и DNS
+- стабильный DNS: app-0.<headless-svc>.<ns>.svc.cluster.local
+- отдельный PVC на каждый ordinal (volumeClaimTemplates → data-app-0, data-app-1)
+- ordered deploy/scale up (по умолчанию): 0 → 1 → 2, следующий только после Ready предыдущего
+- ordered terminate при scale down: с конца N-1 → … → 0
+
+-- StatefulSet vs Deployment
+- Deployment: pod'ы взаимозаменяемы, случайные имена (api-7d9c8f-x2k4q), общий или никакой диск
+- StatefulSet: у каждого pod своя «личность» (имя, DNS, диск), которая сохраняется после пересоздания
 
 -- Headless Service
-- обязательный паттерн: clusterIP None
-- DNS A-записи на каждый pod — peer discovery
+- обязательный паттерн: clusterIP: None, указывается в spec.serviceName
+- DNS A-записи на каждый pod — peer discovery (реплики находят друг друга по именам)
+
+-- Master-slave (primary-replica) + headless
+- пример Postgres/MySQL/Redis: app-0 — primary, app-1..N — replicas
+- реплика при старте подключается к primary по стабильному имени app-0.app-hl (не по IP)
+- init script по ordinal из hostname: «я -0 → стартую как primary, иначе — реплика от app-0»
+- для клиентов 2 обычных Service:
+  * write → только primary (selector по label role=primary)
+  * read → все реплики
+- failover (primary умер → повысить реплику, переключить label) StatefulSet сам не делает →
+  оператор (CloudNativePG, Patroni) или Sentinel у Redis
 
 -- Update strategies
-- RollingUpdate (partition для canary по ordinal)
-- OnDelete — обновление только после ручного delete pod
+- RollingUpdate (default): обновляет по одному в обратном порядке N-1 → 0, ждёт Ready
+  * partition: N — обновляются только pod'ы с ordinal ≥ N (canary: partition=2 → обновится только app-2)
+- OnDelete — обновление только после ручного delete pod (полный контроль, напр. для БД)
 
 -- podManagementPolicy
 - OrderedReady (default) — по одному, ждёт Ready
-- Parallel — быстрее, меньше гарантий порядка
+- Parallel — запуск/удаление всех сразу, без порядка (на rolling update не влияет)
 
--- persistentVolumeClaimRetentionPolicy
-- когда удалять PVC при delete/scale StatefulSet
-- default historically: PVC остаются (данные живы)
+-- persistentVolumeClaimRetentionPolicy (GA 1.32)
+- что делать с PVC: whenDeleted (удалили StatefulSet) / whenScaled (scale down)
+- значения: Retain (default — PVC и данные остаются) | Delete
+- default Retain: scale 3 → 1 → 3 — app-1, app-2 вернутся со своими старыми данными
 
-
+-- Подводные камни
+- RWO диск привязан к AZ → pod может стартовать только на ноде в той же зоне
+- нода умерла → pod не пересоздаётся автоматически на другой ноде, пока старый не удалён
+  (гарантия «не больше одного app-0») — иногда нужен ручной force delete

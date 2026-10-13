@@ -1,16 +1,29 @@
 --- Concurrency vs Parallelism
-- часто путают; это ортогональные понятия
+- часто путают; это разные понятия
+- Rob Pike: concurrency — про то, как *иметь дело* со многими вещами сразу; parallelism — как *делать* много вещей сразу
 
 -- Concurrency (конкурентность)
 - структура: много задач «в прогрессе» одновременно с точки зрения программы
-- может быть на 1 ядре: interleaving / time-slicing
+- может быть на 1 ядре: interleaving / time-slicing (переключение между задачами)
 - есть shared resource / coordination (locks, channels, queues)
 - про дизайн: как декомпозировать работу и синхронизацию
+- пример: веб-сервер на 1 ядре обслуживает 1000 соединений — пока одно ждёт сеть, работает другое
 
 -- Parallelism (параллелизм)
 - исполнение: несколько задач реально одновременно на разных cores/CPUs
 - требует hardware (multi-core) или distributed nodes
 - про throughput / latency за счёт одновременного compute
+- пример: обработать 8 частей большого файла на 8 ядрах
+
+-- Комбинации
+- concurrency без parallelism: 1 ядро, много goroutine
+- parallelism без concurrency: SIMD — одна инструкция над многими данными
+- concurrent программа становится параллельной, если есть свободные ядра
+
+-- В Go
+- goroutine — единица concurrency; параллельно выполняется максимум GOMAXPROCS goroutine (число P)
+- GOMAXPROCS по умолчанию = число CPU (с Go 1.25 учитывает CPU limit cgroup в контейнере)
+- I/O-bound задачи выигрывают от concurrency даже на 1 ядре; CPU-bound — только от parallelism
 
 -- Threads vs Processes (грубо)
 -- Threads
@@ -19,4 +32,4 @@
 
 -- Processes
 - сильнее isolation; parallel через IPC
-- чаще «своё» адресное пространство
+- своё адресное пространство

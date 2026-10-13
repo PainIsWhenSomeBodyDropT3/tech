@@ -9,18 +9,25 @@
 -- Partitioning
 - logical/physical table split inside one DB/cluster
 - usually one query planner sees the whole table
-- key: RANGE (dates), LIST, HASH, COMPOSITE
-- goal: prune partitions, vacuum/archive by pieces, ILM
+- key: RANGE (dates), LIST (by a list of values: country IN ('RU','BY')), HASH, COMPOSITE
+- example (PG):
+  CREATE TABLE orders (...) PARTITION BY RANGE (created_at);
+  CREATE TABLE orders_2024_01 PARTITION OF orders FOR VALUES FROM ('2024-01-01') TO ('2024-02-01');
+- goal:
+  * partition pruning — the planner reads only partitions matching WHERE (for January → one partition)
+  * vacuum/indexes/archive by pieces; delete an old month = DROP a partition instead of a huge DELETE
+  * ILM (data lifecycle: fresh data on fast disks, old — to archive/delete)
+- this is horizontal partitioning (by rows); vertical — moving rare/heavy columns to a separate table
 
 -- Sharding
 - horizontal split across several independent nodes/DBs
 - each shard — separate store (+ often separate connection)
-- routing: app, proxy (ProxySQL, Vitess), coordinator (Citus)
+- routing (who decides which shard to go to): app, proxy (ProxySQL, Vitess), coordinator (Citus)
 - goal: scale write/storage beyond one machine
 
 -- Key difference
 -- Partitioning
-- one machine/one instance (or shared-nothing inside one product)
+- one machine/one instance
 - SQL stays "one table" for the client
 
 -- Sharding
@@ -51,13 +58,13 @@
 
 -- Pros sharding
 - linear(ish) scale write/storage
-- smaller blast radius on node failure
+- smaller blast radius: a node failure affects only part of the users
 
 -- Cons sharding
 - cross-shard queries, rebalancing, hot keys
 - operational hell without mature tooling
 
 -- Pitfalls
-- hash shard without hotspot analysis (celebrity key)
+- hash shard without hotspot analysis (celebrity key — one very popular key overloads its shard)
 - partitions "every day forever" without retention
-- treating FDW+partitions as full managed sharding
+- treating FDW+partitions as full managed sharding (FDW — foreign data wrapper: a PG table whose data lives on another server)

@@ -1,21 +1,22 @@
 --- Session
 - server-side state of a dialog with the client (session id → data)
+- the client stores only a random unpredictable session id (usually in a cookie), the data lives on the server
 - server is no longer purely stateless: holds a session store
 
 -- Why
 - do not send credentials/profile on every request in full
 - convenient server-side cart / login / CSRF token binding
-- control of invalidation (logout all devices)
+- control of invalidation (logout on all devices = delete the user's sessions from the store)
 
 -- How it works (typically)
-- login → server creates session → Set-Cookie: session_id
-- each request: cookie → lookup store → user context
-- TTL / sliding expiration / absolute timeout
+- login → server creates session → Set-Cookie: session_id=abc; HttpOnly; Secure; SameSite=Lax
+- each request: the browser sends the cookie automatically → lookup store → user context
+- TTL / sliding expiration (extended on activity) / absolute timeout (max lifetime regardless of activity)
 
 -- Sticky session
-- LB pins the client to one instance
+- LB pins the client to one instance (by cookie or IP hash)
 - plus: local in-memory sessions work
-- minus: bad balance, pain on rolling deploy / crash node
+- minus: bad balance, pain on rolling deploy / crash node (sessions on the dead node are lost)
 
 -- Alternatives
 -- JWT / signed token
@@ -25,12 +26,16 @@
 
 -- External session store
 - Redis / DB — shared across instances
-- sticky not required
+- sticky not required; instances stay stateless
 
 -- Security
-- HttpOnly + Secure + SameSite cookie
-- rotate session id after login (fix fixation)
+- cookie attributes:
+  * HttpOnly — JS cannot read the cookie → XSS cannot steal the session id
+  * Secure — HTTPS only
+  * SameSite=Lax/Strict — browser does not send the cookie on cross-site requests (Lax: except top-level GET navigation) → CSRF protection
+- rotate session id after login — protection from session fixation
+  (attacker plants a session id they know into the victim's browser; after the victim logs in, the attacker would be logged in too)
 - do not put secrets in a client-visible token without need
 
 -- Pitfalls
-- in-memory sessions + multi-instance = "random logouts"
+- in-memory sessions + multi-instance without sticky = "random logouts"

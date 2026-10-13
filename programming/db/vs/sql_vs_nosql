@@ -11,16 +11,17 @@
 -- NoSQL — общая идея
 - гибкая / эволюционирующая схема (часто schema-on-read)
 - разные query API (не единый SQL, хотя NewSQL/«SQL on NoSQL» есть)
-- чаще BASE / tunable consistency, ограниченные multi-document tx
+- чаще BASE / tunable consistency, ограниченные multi-document tx (MongoDB умеет ACID-транзакции с 4.0, но дороже)
 - нет классических JOIN → денормализация и дубли
 - горизонтальный scale-out заложена в дизайн многих систем
 
 -- Типы NoSQL
-- key-value / in-memory: Redis, DynamoDB (часть)
+- key-value / in-memory: Redis, DynamoDB (key-value + document)
 - document: MongoDB, Couchbase
 - wide-column: Cassandra, Scylla
 - column-OLAP: ClickHouse (аналитика, не «классический NoSQL», но non-relational)
 - graph: Neo4j, Neptune
+- NewSQL / distributed SQL: CockroachDB, Spanner, YugabyteDB — SQL + ACID + горизонтальный scale (ценой latency)
 
 -- Когда SQL
 - деньги, инвентарь, сложные инварианты, ad-hoc JOIN-отчёты
@@ -30,7 +31,7 @@
 -- Когда NoSQL
 - огромный write/scale, простые access patterns по ключу
 - гибкие документы, графовые обходы, кэш/сессии
-- query-first дизайн (Cassandra) известен заранее
+- query-first дизайн (Cassandra): запросы известны заранее, таблицы строятся под каждый запрос
 
 -- Плюсы / минусы коротко
 -- SQL+: целостность, SQL, mature tooling | SQL−: scale-out JOIN/tx, rigid schema cost

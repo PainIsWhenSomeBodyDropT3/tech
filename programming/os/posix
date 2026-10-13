@@ -1,29 +1,43 @@
 --- POSIX
 - Portable Operating System Interface — стандарт API для Unix-like OS
 - «минимум системных вызовов / библиотек», чтобы код переносился
-- Linux, macOS, *BSD — в основном POSIX-compatible (с оговорками)
+- Linux, macOS, *BSD — в основном POSIX-compatible (с оговорками); Windows — нет (есть WSL)
 
 -- Зачем
 - один код на fork/exec, pipes, signals, pthread — на разных OS
 - контракт: поведение описано стандартом, не vendor docs
 
+-- User mode vs kernel mode
+- CPU работает в двух режимах: user mode (приложения) — нет прямого доступа к железу и чужой памяти; kernel mode (ядро) — можно всё
+- приложение не может само прочитать диск или отправить пакет — просит ядро через system call
+
 -- System call
-- переход user space → kernel: создать процесс, файл, сокет, mmap…
-- дорого относительно обычного call (context switch / trap)
+- переход user space → kernel: создать процесс, открыть файл/сокет, mmap, read/write…
+- специальная инструкция (syscall на x86-64) → CPU переключается в kernel mode → обработчик ядра → возврат в user mode
+- дороже обычного вызова функции (смена режима, проверки аргументов, защита от Spectre) — ~сотни ns
+- это НЕ полный context switch: поток тот же, просто временно выполняет код ядра (но блокирующий syscall может вызвать переключение на другой поток)
+- поэтому мелкие read/write батчат: буферизованный I/O (bufio в Go)
+- Go: поток (M), застрявший в blocking syscall, отдаёт P другому M, чтобы goroutine продолжали работать — [go/scheduler]
 
 -- Типичные POSIX области
 - process: fork, exec, wait, exit, getpid
 - files: open, read, write, close, lseek, stat
 - IPC: pipe, fifo, shm, sem, mq (часть optional)
-- threads: pthread_* (POSIX Threads)
+- threads: pthread_* (POSIX Threads: mutex, condition variable, create/join)
 - signals: kill, sigaction, sigprocmask
 
 -- Interrupts vs syscalls
 -- Hardware interrupt
-- устройство сигналит CPU → kernel handler
+- устройство сигналит CPU (пришёл пакет, диск дочитал, нажата клавиша) → CPU прерывает текущий код → kernel handler
+- timer interrupt — основа вытесняющей многозадачности: по нему ядро снимает поток с CPU
 
 -- Software interrupt / trap
-- программа сама вызывает kernel (syscall)
+- программа сама вызывает kernel (syscall) или происходит исключение (деление на 0, page fault)
 
 -- Signal
-- async уведомление процессу (SIGINT, SIGTERM, SIGCHLD…)
+- async уведомление процессу от ядра или другого процесса
+- SIGINT — Ctrl+C; SIGTERM — вежливая просьба завершиться (можно перехватить и сделать graceful shutdown)
+- SIGKILL (kill -9) и SIGSTOP — нельзя перехватить или игнорировать
+- SIGCHLD — ребёнок завершился; SIGSEGV — недопустимый доступ к памяти
+- k8s/Docker при остановке шлёт SIGTERM, через grace period (по умолчанию 30 с) — SIGKILL
+- Go: signal.NotifyContext(ctx, syscall.SIGTERM) → по сигналу отменить ctx и корректно закрыть сервер

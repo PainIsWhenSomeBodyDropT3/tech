@@ -1,32 +1,47 @@
 --- go.mod / go.sum
-- module mode: dependencies and versions
-- go.mod — declaration; go.sum — checksums (integrity)
+- module mode (Go modules): dependencies and versions are described in the repo, no GOPATH
+- go.mod — declaration (which module and which versions are needed); go.sum — checksums (integrity)
+- versions are semver git tags: v1.4.2; without a tag — pseudo-version v0.0.0-20240101120000-abcdef123456
 
 -- go.mod
-- module — import path prefix
-- go — min language version / toolchain hint
-- require — deps + versions (direct and // indirect)
-- replace — path/version substitution (local fork)
-- exclude — ban a version; retract — revoke your own (for authors)
-- toolchain — pin toolchain
+- module — import path prefix (github.com/org/app)
+- go — minimum Go version for the module (since Go 1.21 — a hard requirement: an older toolchain refuses/downloads a newer one);
+  also enables that version's language semantics (e.g. per-iteration loop variable with go 1.22)
+- toolchain — which toolchain to prefer (go1.23.4)
+- require — deps + versions (direct and // indirect — needed transitively but not imported directly)
+- replace — path/version substitution (local fork): replace x => ../x
+- exclude — ban a specific dependency version; retract — a module author marks own versions as withdrawn
+- tool (Go 1.24+) — tool dependencies (go tool <name>), instead of tools.go
 
 -- MVS / indirect
-- Minimal Version Selection — minimally sufficient versions
-- go mod tidy syncs go.mod/sum with real imports
+- Minimal Version Selection: among all requirements on a module in the graph, the MAXIMUM of the minimum required versions is taken,
+  not the latest published one
+  * A requires X v1.2, B requires X v1.4 → v1.4 is used, even if v1.9 exists
+- so the build is reproducible without a separate lock file; upgrades happen only explicitly (go get)
+- go mod tidy syncs go.mod/sum with real imports (adds missing, removes unused)
+
+-- major versions
+- v2+ is a different import path: module github.com/org/lib/v2, import "github.com/org/lib/v2"
+- so v1 and v2 of the same library can coexist in one build
 
 -- go.sum
-- module + version + hash (+ sometimes /go.mod hash)
-- integrity check of downloaded module
-- commit to VCS mandatory for apps
+- lines: module + version + content hash (h1:...), plus a separate hash of its go.mod (/go.mod)
+- integrity check of downloaded module: code changed under the same tag → error
+- hashes are checked against the public database sum.golang.org (GOSUMDB); for private ones — GOPRIVATE/GONOSUMDB
+- it's not a lock file (versions are chosen by go.mod + MVS), only verification
+- commit to VCS always (both apps and libs)
 
 -- Commands
 - go get pkg@ver | go mod tidy | download | verify
-- go list -m all — module tree
+- go list -m all — all modules in the build; go mod graph / go mod why — where a dependency comes from
+- go mod vendor — copy dependencies into vendor/ (offline/audit)
+- go work (1.18+) — workspace: develop several modules at once without replace
 
 -- replace
-- replace x => ../x — local; don't drag into published libs without need
+- replace x => ../x — local; don't drag into published libs without need (replace is ignored for the library's consumers)
 - don't confuse with exclude
 
 -- Practice
-- tidy before PR; CI: verify + build
-- apps: commit go.mod + go.sum
+- tidy before PR; CI: go mod verify + build + check that tidy changes nothing
+- commit go.mod + go.sum
+- GOPROXY (proxy.golang.org) — module cache; for private repos — GOPRIVATE

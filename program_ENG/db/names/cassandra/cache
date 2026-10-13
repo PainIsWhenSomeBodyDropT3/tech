@@ -8,15 +8,17 @@
 - tunability for read-heavy workload
 
 -- Row Cache
-- stores fully deserialized partition/row (or part — depends on version/settings)
+- stores the partition rows themselves in RAM (off-heap): whole or first N rows (rows_per_partition)
+- disabled by default, enabled per table
 - hit → response without reading SSTable data
-- expensive on memory, stale risk on frequent updates (invalidate/refresh)
+- expensive on memory; any write to a partition invalidates it in the cache → with frequent updates the cache keeps getting dropped and is useless
 - useful for small hot partitions that rarely change
 
 -- Key Cache
 - caches location: partition key → offset in SSTable (index position)
 - hit → skip Index.db seek, still read Data (but faster)
-- compact, often enabled by default / wide hit rate
+- compact, enabled by default, high hit rate
+- in Cassandra 5 with the new SSTable format (BTI, trie index) the key cache is not needed and not used
 - safer for update-heavy than full row cache
 
 -- Chunk Cache / OS page cache (context)
@@ -48,6 +50,6 @@
 - confusing with Memtable (fresh writes) and OS cache
 
 -- Tuning
-- key_cache_size_in_mb / save period
+- key_cache_size_in_mb (key_cache_size in 4.1+) / save period (cache is saved to disk → faster warm-up after restart)
 - row_cache only pointwise on tables with proven hot set
 - metrics: hit rate, capacity, eviction; watch together with SSTable reads

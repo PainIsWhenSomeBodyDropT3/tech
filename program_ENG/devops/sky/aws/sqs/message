@@ -3,12 +3,12 @@
 - body format is free (JSON/bytes/string) — no schema validation
 
 -- Body
-- main content up to 256 KB (together with attributes within request limit)
+- main content up to 1 MiB (before Aug 2025 — 256 KB), attributes count toward the same limit
 - any format: JSON, protobuf, plain text
 - for large data: S3 object + link/key in body (claim check)
 
 -- Message attributes
-- key-value metadata (String / Number / Binary)
+- key-value metadata (String / Number / Binary), up to 10 per message
 - convenient for filtering, routing without parsing body
 - don't confuse with message system attributes (ApproximateReceiveCount etc.)
 
@@ -31,5 +31,5 @@
 
 -- Cons
 - no validation → breaking changes silently break consumers
-- 256 KB — hard ceiling without S3 pattern
+- size limit (1 MiB) — hard ceiling without S3 pattern
 - binary/compressed body complicates debugging in console

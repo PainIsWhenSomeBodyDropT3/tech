@@ -1,22 +1,28 @@
 --- RabbitMQ Exchange
 - publish entry point: producer sends to exchange, not directly to queue
-- by bindings decides which queues to copy the message into
+- stores nothing itself; by bindings decides which queues get a copy of the message
+- no binding matched → message is unroutable → silently dropped (unless mandatory/AE)
 
 -- Why exchange
 - decouple publishers and consumers
-- different routing patterns without changing consumer code
+- different routing patterns without changing producer/consumer code
 - one publish → many queues (fanout/topic)
 
 -- Types
 -- direct — routing key == binding key (commands/work)
--- fanout — broadcast to all bound queues
--- topic — * / # patterns (order.created, order.*.eu)
--- headers — x-match by headers (rarer, heavier ops)
--- default (nameless) — routing key = queue name; only for simple cases
+  * publish key=pdf → into the queue bound with key=pdf
+-- fanout — broadcast to all bound queues, routing key ignored
+-- topic — dot-separated word patterns: * = exactly one word, # = zero or more
+  * binding order.*.eu → matches order.created.eu, doesn't match order.eu
+  * binding order.# → matches order, order.created, order.created.eu
+-- headers — x-match all/any by headers (routing key ignored; rarer, slower)
+-- default (nameless "") — direct exchange to which every queue is bound by its own name
+  * publish("", "my_queue") = put straight into my_queue
 
 -- Properties
-- durable / auto-delete / internal (E2E)
-- alternate-exchange — where to send unroutable
+- durable — survives restart; auto-delete — deleted when the last queue is unbound
+- internal — clients can't publish to it directly, only via exchange-to-exchange binding
+- alternate-exchange (AE) — where to send unroutable
 
 -- Setup
 - explicit name + type + durable=true in IaC

@@ -4,7 +4,7 @@
 
 -- Causes
 - low priority + high-priority work is always present
-- unfair lock: one thread constantly wins acquire
+- unfair lock: one thread constantly wins acquire (the thread that just released is "hot" and grabs it again)
 - writer starvation under RW-lock (readers never stop)
 - scheduling policy without aging
 
@@ -23,6 +23,15 @@
 - priority rises with wait time
 - classic antidote to priority starvation
 
+-- Priority inversion (related problem)
+- a low-priority thread holds a lock, a high-priority one waits for it, and a medium-priority one preempts the low → high is stuck indefinitely
+- fix: priority inheritance — the lock holder temporarily gets the waiter's priority
+
+-- In Go
+- sync.Mutex: if a goroutine waits for the lock > 1 ms, the mutex switches to starvation mode — the lock is handed to waiters strictly in order (FIFO)
+- sync.RWMutex: a waiting writer blocks new readers → the writer doesn't starve
+- select with several ready channels picks randomly — so no case starves
+
 -- Where it shows up in practice
 - thread pool: long tasks block short ones
 - DB: long transactions hold locks
@@ -30,4 +39,4 @@
 
 -- How to detect
 - metrics: wait time, queue age, lock hold time
-- "task never completes" under load, but CPU is not 100% idle
+- "task never completes" under load, although the CPU is not idle

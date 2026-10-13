@@ -1,0 +1,36 @@
+--- DRY / KISS / YAGNI and other principles
+- heuristics for simple and maintainable code; often asked together with SOLID [principals/solid]
+
+-- DRY — Don't Repeat Yourself
+- every piece of knowledge (business rule, constant, schema) should have one authoritative place
+- otherwise: you change the rule in one place, forget the second → bug
+- it's about duplicated KNOWLEDGE, not characters: two identical pieces of code that change for different reasons are not a violation
+- overdoing it: a premature shared abstraction for "similar" code couples unrelated modules
+  * rule of three — extract the common part when the repetition shows up ~3 times
+  * Go proverb: "a little copying is better than a little dependency"
+
+-- KISS — Keep It Simple, Stupid
+- choose the simplest solution that solves the problem
+- simple code is easier to read, review and debug; extra complexity is the main source of bugs
+- example: a plain map + mutex instead of a hand-written lock-free cache until profiling shows a problem
+
+-- YAGNI — You Aren't Gonna Need It
+- don't implement what "might be needed later" — only what is needed now
+- speculative code costs money right away (write, test, maintain) and may never be needed
+- example: a plugin system and a strategy factory for a single payment provider
+- not the same as not thinking ahead: extension points belong where changes are actually expected
+
+-- Composition over inheritance
+- build behavior from small components (has-a), not through deep inheritance hierarchies (is-a)
+- inheritance problems: fragile base class (changing the base breaks children), rigid hierarchy, a child drags along methods it doesn't need
+- Go has no inheritance: struct embedding + interfaces [go/OOP]
+  type Service struct { *Logger; repo Repo }  // Logger methods are promoted to Service, but Service does not become a Logger type
+
+-- Low coupling / High cohesion
+- coupling — how much modules depend on each other; lower → changes stay local
+- cohesion — how much a module's contents belong to one task; higher → the module is easier to understand
+
+-- Separation of Concerns / Law of Demeter
+- SoC — split code by area of responsibility: transport (HTTP) / business logic / storage
+- Law of Demeter ("don't talk to strangers"): an object talks only to its immediate neighbors
+  * order.Customer().Address().City() — the code knows the internals of three objects → extra coupling

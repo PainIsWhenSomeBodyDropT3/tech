@@ -1,38 +1,60 @@
 --- Cassandra — wide-column NoSQL
-- distributed OLTP-oriented DB (AP/BASE per CAP)
-- CQL language ≈ SQL in syntax, but different model (no JOIN/FK/triggers)
-- design from queries (query-first), not from normalization
+- distributed OLTP-oriented DB (AP/BASE per CAP), built for a huge write stream
+- CQL language ≈ SQL in syntax, but different model (no JOIN/FK, limited WHERE/GROUP BY)
+- design from queries (query-first), not from normalization: one table per query, data is duplicated
+
+-- Architecture
+- masterless: all nodes are equal, any can coordinate a request → no single point of failure
+- ring (token ring): hash(partition key) → token → node that owns this range (consistent hashing, vnodes)
+- RF (replication factor) — how many copies of a partition are stored on different nodes (usually 3)
+- gossip — nodes exchange "who is alive" state peer-to-peer
 
 -- Data model
 - keyspace → table → partition key (+ clustering columns)
-- wide-row: many cells under one partition key
-- primary key defines both uniqueness and physical placement (hash partition)
+- partition key — defines which node holds the data (hash partition)
+- clustering columns — sort order of rows INSIDE a partition on disk
+- example: PRIMARY KEY ((user_id), created_at) → all user's messages in one partition, sorted by time
+  * fast: WHERE user_id = ? AND created_at > ?
+  * not efficient: WHERE created_at > ? without user_id (would have to scan the whole cluster)
+- wide-row: many rows (cells) under one partition key
+- primary key defines both uniqueness and physical placement
+- INSERT and UPDATE are both upserts (no read before write): a repeated INSERT silently overwrites the row
 
 -- Consistency / transactions
-- BASE + tunable consistency: ONE / LOCAL_ONE / QUORUM / ALL on R and W
+- BASE + tunable consistency: ONE / LOCAL_ONE / QUORUM / LOCAL_QUORUM / ALL on R and W
+- QUORUM = RF/2 + 1; R + W > RF → a read sees the latest write (QUORUM+QUORUM with RF=3)
+- conflicts are resolved by LWW using the write timestamp
 - no classic multi-row ACID; LWT (lightweight transactions) = Paxos on partition
-- LWT is expensive — only for rare critical paths (unique username)
+  * example: INSERT INTO users (name) VALUES ('bob') IF NOT EXISTS; UPDATE ... IF balance = 100
+- LWT is expensive (several round-trips) — only for rare critical paths (unique username)
+
+-- How replicas catch up
+- hinted handoff — the coordinator keeps a write for a down replica and delivers it when it's back
+- read repair — a read found a mismatch between replicas → it gets fixed
+- anti-entropy repair (nodetool repair) — regular full comparison of replicas; must run more often than gc_grace_seconds
 
 -- Why fast writes
-- append to commit log + write to memtable (memory)
+- append to commit log + write to memtable (memory) — no reads and no random I/O
 - SSTable immutable: write = new file, not update-in-place
 - no heavy secondary indexes on every write (secondary — separate pain)
 - old versions cleaned by compaction
 
 -- Read path (simplified)
-- row cache → key cache (where key is in SSTable)
-- memtable
-- bloom filter / index summary → needed SSTable → merge by timestamp
+- row cache (if enabled) → memtable
+- for each SSTable: bloom filter ("key definitely absent?") → key cache / partition index → data
+- merge versions from memtable and SSTables by timestamp (the newest wins)
+- that's why reads are more expensive than writes
 
 -- Pros
 - linear scale-out, high write throughput
 - multi-DC replication out of the box
 - tunable consistency for SLA
+- no master → no failover downtime
 
 -- Cons
 - no JOIN → denormalization and duplication
 - hot partitions (one partition key for the whole world)
-- secondary indexes / ALLOW FILTERING — antipatterns
+- secondary indexes / ALLOW FILTERING (allow a query without the key = cluster scan) — antipatterns
 - repair / compaction / tombstones need ops
 
 -- Pitfalls
@@ -42,5 +64,5 @@
 
 -- Setup / practice
 - RF=3, LOCAL_QUORUM in multi-AZ
-- partition key with good cardinality; avoid unbounded wide rows
+- partition key with good cardinality; avoid unbounded wide rows (bound the partition, e.g. (user_id, month))
 - monitor pending compaction, tombstone warnings, read latency

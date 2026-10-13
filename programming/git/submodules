@@ -3,6 +3,7 @@
 - в parent репозитории есть ссылка на коммит саб модуля
 - .gitmodules file (in the parent repo) lists all submodules along with their URLs and local paths.
 - у каждого саб модуля есть свой .git (поэтому для него доступны все операции как с обычным git)
+  * в современном git это файл-ссылка, а сами данные лежат в parent/.git/modules/<name>
 
 -- Submodule vs Subtree vs Vendoring
 -- Submodule
@@ -23,12 +24,14 @@
 - git submodule add <url> path — добавить
 - git submodule deinit -f path && git rm path — удалить
 - .gitmodules: path, url, branch (optional)
-- parent commit фиксирует SHA submodule — reproducible builds
+- parent commit фиксирует SHA submodule (специальная запись gitlink в дереве) — reproducible builds
 
 -- Working with submodules
 -- clone
 - git clone --recurse-submodules
 - или: git submodule init && git submodule update
+- одной командой для уже склонированного: git submodule update --init --recursive (--recursive — для вложенных сабмодулей)
+- git config submodule.recurse true — pull/checkout/switch будут сами обновлять сабмодули
 
 -- pull/update
 - git submodule update --remote — взять latest commit tracked branch
@@ -46,7 +49,7 @@
 
 -- merge conflicts
 - conflict в parent когда две ветки обновили submodule на разные SHA
-- resolve: выбрать нужный SHA, cd submodule && git checkout <sha>
+- resolve: выбрать нужный SHA, cd submodule && git checkout <sha>, затем в parent: git add submodule_path && git commit
 - не merge'ить .git/modules вручную
 
 -- типичные проблемы

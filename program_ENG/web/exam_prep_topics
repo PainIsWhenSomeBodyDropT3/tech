@@ -1,51 +1,105 @@
 --- Exam topics (web)
-- see notes in web
+- each question = what you can really be asked in an interview
+- notes on the topic — path in [brackets] next to the block header; if the answer is in another file, the path is next to the question
 
---- HTTP
-- versions 1.0 / 1.1 / 2 / 3 (TCP vs QUIC, multiplexing, HOL)
-- methods GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS, TRACE
-- codes 1xx–5xx
-- main request/response headers
+--- HTTP  [web/http]
+? How do HTTP/1.1, HTTP/2 and HTTP/3 differ?
+? What is head-of-line blocking and does HTTP/2 solve it?
+? Why does HTTP/3 run over UDP instead of TCP?
+? Does HTTP/2 require encryption?
+? List the HTTP methods. Which are safe and which are idempotent?
+? How does PUT differ from PATCH and from POST?
+? What is the difference between 401 and 403? 502 and 504? 301 and 302?
+? Which code to return on resource creation? On successful deletion? On rate limit?
+? How does a conditional GET / ETag caching work?
 
---- REST
-- constraints (client-server, cache, uniform interface, layered system, code on demand)
-- RESTful vs REST-like
+--- REST  [web/rest]
+? What is REST? Name its constraints.
+? What does stateless mean and why is it needed?
+? What are uniform interface and HATEOAS?
+? How does RESTful differ from REST-like? What is the Richardson Maturity Model?
+? Design URLs for "user's orders", "cancel an order", "list with pagination".
+? How to version an API and what counts as a breaking change?
 
---- Method idempotency
+--- Idempotency  [web/idempotent]
+? What is idempotency and how does it differ from safe?
+? A repeated DELETE returns 404, the first one 204. So DELETE is not idempotent?
+? How to make payment creation safe to retry?
+? Why must queue consumers be idempotent?
 
---- JWT
-- header, payload, signature
-- pros/cons, TTL
+--- JWT  [web/JWT]
+? What does a JWT consist of and how does the server verify it?
+? Is the JWT payload encrypted? Can you put a password there?
+? How does HS256 differ from RS256 and which to pick for microservices?
+? How to log out / revoke a JWT before it expires?
+? Where to store tokens in the browser?
+? What are the alg=none and alg confusion attacks?
 
---- Session
-- state on server, sticky sessions
+--- Session  [web/session]
+? How does session-based authentication work?
+? Session vs JWT: pros and cons, when to use which?
+? What are sticky sessions and why are they bad?
+? Which cookie attributes does a session id need and why?
 
---- CORS
-- preflight OPTIONS, Allow-* headers
-- CSRF: essence, protection (Origin, SameSite)
+--- CORS and CSRF  [web/cors]
+? What are the Same-Origin Policy and CORS? What is an origin?
+? When does the browser send a preflight and what does it look like?
+? Why is Access-Control-Allow-Origin: * not allowed together with credentials?
+? Does CORS protect against CSRF? Does it protect an API from curl?
+? What is CSRF and how to defend against it?
 
---- GraphQL
-- query, mutation, subscription
-- SDL: scalar, object, interface, union, enum, input
-- pros/cons, N+1
+--- GraphQL  [web/graphQL]
+? What is GraphQL and how does it differ from REST?
+? Which types exist in SDL? How does an interface differ from a union?
+? What do ! and [Post!]! mean?
+? What is the N+1 problem in GraphQL and how is it solved?
+? Why is caching harder in GraphQL than in REST?
+? What are GraphQL's security risks?
+? When to choose GraphQL, and when REST / gRPC?
 
---- CDN
-- pull vs push, cache, invalidation, DDoS
+--- gRPC  [web/grpc]
+? What is gRPC and why is it faster than REST+JSON?
+? What are the 4 RPC types in gRPC? An example for each.
+? What is a deadline in gRPC and why should you always set it?
+? Why is gRPC poorly balanced by a regular k8s Service?
+? Why must you not change field numbers in .proto?
+? Can you call gRPC from a browser?
 
---- WebSocket
-- Upgrade 101, TCP, frames, FIN
+--- CDN  [web/cdn]
+? What is a CDN and which problems does it solve?
+? Pull vs push CDN — the difference and when to use which?
+? How to update cached JS/CSS after a release (invalidation)?
+? What is a cache stampede on the origin and how to avoid it?
+? How does a CDN help against DDoS and what must not be cached on it?
 
---- WebRTC
-- media, SRTP, scaling
+--- WebSocket  [web/web_sockets]
+? How is a WebSocket connection established?
+? What are a frame, opcode, FIN and masking?
+? How to authenticate a WebSocket from the browser?
+? How to scale a WebSocket server to several instances?
+? WebSocket vs SSE vs long polling — when to use which?
 
---- OAuth 2.0
-- Resource Owner, Client, Authorization Server, Resource Server
-- grant: authorization code, implicit, client credentials
-- access vs refresh token
-- OAuth vs authentication; OpenID Connect, id token
+--- WebRTC  [web/web_rtc]
+? What is WebRTC and how does it differ from WebSocket?
+? Why are signaling, STUN, TURN and ICE needed?
+? How is media encrypted in WebRTC?
+? How to build a video conference for 50 people?
 
---- Delivering updates to the client
-- polling
-- long polling
-- SSE (EventSource, one-way)
-- chunked streaming
+--- OAuth 2.0 and OpenID Connect  [web/oauth/oauth 2, web/oauth/OAuth 2.md]
+? What roles exist in OAuth 2.0?
+? Describe the Authorization Code flow step by step.
+? What is PKCE and what does it protect against?
+? Why is the Implicit grant deprecated and what replaced it?
+? Which grant to use for service↔service without a user?
+? How does an access token differ from a refresh token?
+? Is OAuth authentication? What does OpenID Connect add?
+? Why do we need state, nonce and PKCE — don't they duplicate each other?
+? How does a confidential client differ from a public one?
+
+--- Delivering updates to the client  [web/other_communication_types/*]
+? Compare short polling, long polling, SSE, WebSocket.
+? How does long polling work and what are its pitfalls?
+? How does SSE recover after a disconnect?
+? Why is SSE awkward with JWT?
+? What is chunked transfer encoding and does it exist in HTTP/2?
+? A user starts a long report (5 minutes). How to notify them when it is ready?

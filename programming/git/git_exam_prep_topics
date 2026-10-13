@@ -1,0 +1,26 @@
+--- Темы к экзамену (git)
+- каждый вопрос = то, что реально могут спросить на собеседовании
+- конспект по теме — путь в [скобках] у заголовка блока; если ответ в другом файле — путь указан у вопроса
+
+--- Основы  [git/basics]
+? Что такое commit, branch и HEAD в git?
+? Чем git fetch отличается от git pull?
+? В чём разница между merge и rebase? Когда что использовать?
+? Почему нельзя rebase'ить общую (запушенную) ветку?
+? Что такое fast-forward merge?
+? Чем git push --force-with-lease лучше --force?
+? Что делает git cherry-pick и когда он нужен?
+? Чем git reset отличается от git revert?
+? Чем отличаются reset --soft, --mixed и --hard?
+? Как разрешить конфликт при merge/rebase?
+? Что такое git stash, git bisect, git blame?
+? Что такое detached HEAD и чем он опасен?
+? Какие бывают branching strategies?
+
+--- Submodules  [git/submodules]
+? Что такое git submodule и как parent хранит ссылку на него?
+? Чем submodule отличается от subtree и vendoring?
+? Почему после clone папка сабмодуля пустая и как это исправить?
+? Как обновить сабмодуль и закоммитить это в parent?
+? Почему внутри сабмодуля часто detached HEAD?
+? Плюсы и минусы сабмодулей?

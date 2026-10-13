@@ -10,7 +10,12 @@
 -- Composition instead of inheritance
 - embedding: type S struct { T }; T methods promoted onto S (promotion)
 - this is not an is-a hierarchy; more has-a + delegation
-- method name conflict on double embed — explicit choice
+- method name conflict on double embed (same depth) — compile error on use, need an explicit choice: s.A.Close()
+- S can "override" a method of T by declaring its own with the same name; but these are not virtual methods:
+  if a method of T calls t.Name() inside, T's Name is called, not S's
+- S can't be passed where T is expected (they are different types); a common type — only via an interface
+  type Animal struct{}; func (Animal) Sound() string { return "..." }
+  type Dog struct{ Animal }   // Dog{}.Sound() works via promotion, but Dog is not an Animal
 
 -- Polymorphism
 - interfaces + implicit implementation (duck typing)
@@ -19,8 +24,12 @@
 
 -- Constructors
 - no special ctor syntax; convention: NewT(…) (*T, error)
+- why: validate arguments, fill unexported fields, return an error
+- it's good when the type's zero value is usable too (like sync.Mutex, bytes.Buffer) — then a constructor is optional
 
 -- Practice
 - package = design unit
 - small types; behavior via methods with pointer/value receiver deliberately
+  * pointer receiver (*T) — if the method mutates state, the struct is big, or it contains a mutex
+  * value receiver (T) — for small immutable values; don't mix without a reason
 - tests via interfaces at the consumer

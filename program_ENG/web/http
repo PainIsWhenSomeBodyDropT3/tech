@@ -1,68 +1,97 @@
 --- HTTP
-- application layer protocol for client-server interaction
+- application layer protocol for client-server interaction (request → response)
+- stateless: each request is independent; "state" (login etc.) is carried via cookies/tokens
+- HTTPS = HTTP over TLS (encryption + server verified by certificate), port 443
 
 --- versions
 -- 1.0
 - text format
-- connection break after each request
+- by default a new TCP connection per request (expensive: TCP+TLS handshake every time)
 
 -- 1.1
 - text format
-- doesn't break connection after each request, but reuses it
-- caching support
-- pipeline request (sending multiple requests without waiting for response) 
-- head of line blocking problem
+- persistent connections (keep-alive by default): one TCP connection is reused for many requests
+- Host header is mandatory → many sites on one IP (virtual hosting)
+- Transfer-Encoding: chunked — response in pieces, without Content-Length known upfront
+- richer caching: Cache-Control, ETag/If-None-Match (1.0 had only Expires/Last-Modified)
+- pipelining (sending several requests without waiting for responses) — browsers disabled it in practice
+- head of line blocking (HOL) problem: responses go strictly in order,
+  a slow first response blocks the rest → browsers open ~6 connections per domain
 
 -- 2.0
-- binary format
-- header compression
-- multiplexing - sending multiple requests within one connection, works through TCP
-- head of line blocking problem solved through multiplexing
-- built-in encryption (works only with https)
+- binary format (frames), over a single TCP connection
+- header compression (HPACK) — repeated headers are not resent in full
+- multiplexing: many parallel requests (streams) in one connection, responses in any order
+- HOL solved only at the HTTP level; at the TCP level it remains: one lost packet stalls all streams
+- server push — was in the spec, but browsers removed it (Chrome dropped it), not used in practice
+- the spec does not require TLS (h2c — HTTP/2 without encryption, used inside networks, e.g. gRPC),
+  but browsers support HTTP/2 only over HTTPS
 
 -- 3.0
-- binary format
-- header compression
-- multiplexing - sending multiple requests within one connection, works through QUIC
-- head of line blocking problem solved through multiplexing
-- built on QUIC protocol (Quick UDP Internet Connections) - which already includes TLS by default
-- built-in encryption and all data transmitted only in encrypted form
-- instead of tcp -> udp
-- used in tiktok, google
+- binary format, header compression (QPACK)
+- runs over QUIC (Quick UDP Internet Connections) = UDP instead of TCP
+- QUIC implements reliability and streams itself → a lost packet stalls only its own stream (HOL fully solved)
+- TLS 1.3 is built into QUIC: encryption is mandatory, faster handshake (1-RTT, 0-RTT on resume)
+- connection migration: connection lives by connection ID, not IP:port → Wi-Fi→4G switch without a break
+- supported by all major browsers and CDNs (Google, Cloudflare, Meta, etc.)
 
 --- Methods
-- GET 
-- POST 
-- PUT 
-- DELETE
-- PATCH (partial PUT)
-- HEAD (return only set of headers)
-- OPTIONS (info about available methods\resources)
-- TRACE (for debug)
+- GET — fetch a resource; no body; safe + idempotent; cacheable
+- POST — create / perform an action; not idempotent
+- PUT — replace the resource entirely (or create at a known URL); idempotent
+- DELETE — delete; idempotent
+- PATCH — partial update; idempotency depends on semantics
+- HEAD — like GET but headers only (check size/existence/modification)
+- OPTIONS — which methods are available; used by the browser for CORS preflight
+- TRACE — echoes the request for debug; usually disabled (XST attack risk)
+- safe = does not change server state; idempotent = repeating gives the same effect (see idempotent)
 
 --- HTTP response status codes
-- 1xx - informational
+- 1xx - informational (101 Switching Protocols — upgrade to WebSocket)
 - 2xx - successful
 - 3xx - redirection
-- 4xx - client error
-- 5xx - server error
+- 4xx - client error (repeating the same request will not help)
+- 5xx - server error (can be retried if the method is idempotent)
+
+-- Common codes (often asked)
+- 200 OK; 201 Created (+Location of the new resource); 204 No Content (success, no body)
+- 301 / 308 — permanent redirect; 302 / 307 — temporary (307/308 keep the method and body)
+- 304 Not Modified — client cache is still valid (reply to If-None-Match / If-Modified-Since)
+- 400 Bad Request — invalid request
+- 401 Unauthorized — not authenticated (missing/bad token)
+- 403 Forbidden — authenticated but no permission
+- 404 Not Found; 405 Method Not Allowed; 409 Conflict (version conflict/duplicate)
+- 422 Unprocessable Content — syntax ok, but validation failed
+- 429 Too Many Requests — rate limit (+Retry-After)
+- 500 Internal Server Error — bug/panic on the server
+- 502 Bad Gateway — proxy/LB got a bad response from upstream (crashed, connection dropped)
+- 503 Service Unavailable — overload / maintenance (+Retry-After)
+- 504 Gateway Timeout — proxy did not get a response from upstream in time
 
 --- Headers 
 
 -- For request
-- accept
-- accept-encoding
+- accept — which response formats the client understands (application/json)
+- accept-encoding — which compression it understands (gzip, br)
 - accept-language
+- authorization — credentials: Bearer <token>, Basic ...
 - cache-control
-- cookie
-- host
-- if-modified-since
+- content-type — format of the request body
+- cookie — cookies previously set by the server
+- host — domain (mandatory in 1.1)
+- if-modified-since / if-none-match — conditional request: "send only if changed" → otherwise 304
+- user-agent
+- origin — where the page came from (for CORS)
 
 -- For response
-- allow (related to cors)
-- cache-control
+- allow — methods supported by the resource (in a 405 response / on OPTIONS); not directly CORS,
+  CORS uses Access-Control-Allow-*
+- cache-control — caching rules (max-age, no-store, private/public)
+- etag — resource "version" for conditional requests
 - connection
-- content-encoding
+- content-encoding — how the body is compressed
 - content-language
 - content-length
-- content-type 
+- content-type
+- location — redirect target / URL of the created resource (201)
+- set-cookie — set a cookie (attributes HttpOnly, Secure, SameSite)

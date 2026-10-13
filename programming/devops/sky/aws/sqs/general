@@ -1,5 +1,6 @@
 --- Amazon SQS (Simple Queue Service)
-- managed queue в AWS: decouple producer/consumer
+- managed queue в AWS: decouple producer/consumer (отправитель не ждёт и не знает получателя)
+- pull-модель: consumer сам забирает сообщения (ReceiveMessage), обрабатывает и удаляет (DeleteMessage)
 - буфер нагрузки, async, retry через visibility + DLQ
 
 -- Зачем
@@ -8,20 +9,26 @@
 
 -- Типы очередей
 -- Standard
-- высокий throughput; at-least-once; порядок best-effort; дубли возможны
+- почти неограниченный throughput; at-least-once; порядок best-effort; дубли возможны
 
 -- FIFO
 - порядок per MessageGroupId; exactly-once в рамках dedup
-- ниже TPS (batch / high-throughput mode помогают)
+- ниже TPS: 300 вызовов API/с на действие (с batch по 10 — 3000 msg/s); high-throughput mode — в разы больше
+- имя очереди обязано заканчиваться на .fifo; Standard ↔ FIFO нельзя сконвертировать — только новая очередь
 
 -- Ключевые настройки
 - Retention: 1 мин … 14 дней (default 4 дня)
-- Visibility Timeout: 0 … 12 часов
-- Redrive → DLQ после maxReceiveCount
-- Delay; SSE (SQS-managed / KMS)
+- Visibility Timeout: 0 … 12 часов (default 30 с) — сколько сообщение скрыто от других после получения
+- Redrive → DLQ после maxReceiveCount неудачных получений; DLQ redrive — вернуть сообщения обратно после фикса
+- Delay: 0 … 15 мин; Long polling: WaitTimeSeconds до 20 с; SSE (SQS-managed / KMS)
+- размер сообщения: до 1 MiB (до августа 2025 — 256 KB)
 
 -- Интеграции
 - Lambda event source, SNS→SQS, EventBridge Pipes
+- Lambda + SQS: Lambda сама поллит очередь и вызывает функцию батчами
+  * ошибка функции → весь batch вернётся в очередь; ReportBatchItemFailures — вернуть только упавшие сообщения
+  * visibility timeout очереди ≥ 6 × timeout функции (рекомендация AWS), иначе дубли во время ретраев
+- fan-out (одно событие → несколько потребителей): SNS topic → несколько SQS очередей
 - IAM на queue ARN; CloudWatch: messages*, AgeOfOldest
 
 
@@ -31,7 +38,9 @@
 - проще ops чем self-hosted broker для простых кейсов
 
 -- Минусы
-- 256 KB; нет схемы; нет настоящих consumer groups
+- лимит размера сообщения (1 MiB, раньше 256 KB); нет схемы
+- нет consumer groups как в Kafka: сообщение получает один consumer и после delete оно исчезает для всех
+  → нельзя, чтобы два разных сервиса читали одну очередь независимо (для этого SNS → N очередей)
 - «exactly-once» только в FIFO-смысле AWS, не магия всей системы
 
 -- Подводные камни
@@ -39,7 +48,7 @@
 - DLQ без алерта = тихая помойка
 - короткий visibility → duplicate storm
 - retention истёк → данные исчезли
-- путать с Kafka (нет long retention replay как primary model)
+- путать с Kafka: SQS — очередь задач (обработал → удалил, replay нет); Kafka — лог (хранит, можно перечитать с offset)
 
 -- Настройка
 - queue (+ FIFO?) + DLQ; IAM least privilege

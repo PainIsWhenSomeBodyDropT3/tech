@@ -1,7 +1,8 @@
 --- CAS (Compare-And-Swap)
-- атомарная CPU-операция: «если значение == expected → заменить на new»
+- атомарная CPU-операция: «если значение == expected → заменить на new», возвращает успех/неуспех
+- атомарная = другой поток не может вклиниться между сравнением и записью
 - база lock-free / optimistic concurrency
-- в HW: CMPXCHG (x86), LL/SC (ARM) и аналоги
+- в HW: LOCK CMPXCHG (x86), LL/SC (ARM) и аналоги
 
 -- Алгоритм (типичный retry loop)
 - read current → old
@@ -10,18 +11,30 @@
 - success → done
 - fail → другой поток успел раньше → retry
 
--- Пример: increment counter
-- old = load(counter)
-- CAS(counter, old, old+1) until success
+-- Пример: increment counter (Go)
+  for {
+      old := atomic.LoadInt64(&counter)
+      if atomic.CompareAndSwapInt64(&counter, old, old+1) {
+          break
+      }
+  }
 - без mutex на весь critical section
+- (для простого счётчика проще atomic.AddInt64 — одна инструкция, без цикла)
 
 -- Свойства
-- атомарность одной ячейки памяти (word/pointer-sized обычно)
-- не блокирует поток в kernel sense (но может spin retry)
-- ABA problem: A→B→A — CAS «успешен», логика сломана
+- атомарность одной ячейки памяти (word/pointer-sized обычно); обновить 2 поля атомарно нельзя → mutex
+- не блокирует поток в kernel sense (поток не засыпает), но может крутиться в retry
+- при высокой конкуренции много неудачных retry → может работать хуже mutex
+- lock-free ≠ wait-free: система в целом прогрессирует, но конкретный поток может долго проигрывать
+
+-- ABA problem
+- поток прочитал A и «уснул»; другие поменяли A → B → A (напр. узел удалили, а память переиспользовали под новый узел)
+- CAS видит A и успешно пишет, хотя структура уже другая → сломанный lock-free стек/очередь
+- решения: версия/счётчик рядом со значением (tagged pointer), hazard pointers
+- в языках с GC (Go, Java) проблема реже: память не переиспользуется, пока на неё есть ссылка
 
 -- Где используется
 - lock-free queues, stacks
 - atomic counters, flags
-- реализация mutex внутри (flag + wait queue)
-- sync/atomic, java.util.concurrent.atomic
+- реализация mutex внутри (атомарный flag + очередь ожидающих)
+- sync/atomic в Go, java.util.concurrent.atomic

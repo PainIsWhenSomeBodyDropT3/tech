@@ -12,7 +12,8 @@
 - column-oriented storage (see column_db)
 - MergeTree family — main engine
 - sharding + replication (ZooKeeper/ClickHouse Keeper)
-- weak transactions: no full ACID multi-row like in PG
+- weak transactions: no full ACID multi-row like in PG (inserting one block is atomic; transactions are experimental)
+- replication is asynchronous → replicas can briefly lag
 - no classic FK / rich CONSTRAINT like in OLTP
 
 -- Data
@@ -39,7 +40,9 @@
 - SQL familiar to analysts
 
 -- Cons
-- mutations and UPDATE/DELETE — not a strong side
+- mutations and UPDATE/DELETE — not a strong side:
+  * ALTER TABLE ... UPDATE/DELETE = mutation, asynchronously rewrites whole parts
+  * lightweight DELETE FROM ... WHERE — marks rows hidden, physically removed during merge
 - JOINs of large tables need discipline (dict, pre-join)
 - ops: parts, merges, ZooKeeper/Keeper
 
@@ -51,5 +54,5 @@
 
 -- Tuning (base)
 - MergeTree + PARTITION BY date + ORDER BY query-pattern
-- batch inserts (thousands+ rows)
+- batch inserts (thousands+ rows) or async_insert=1 (the server buffers small inserts itself)
 - replication via ReplicatedMergeTree + Keeper

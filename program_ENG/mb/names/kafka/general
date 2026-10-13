@@ -1,51 +1,74 @@
 --- Kafka
-- gigachad among brokers, can be complex to feed
-
---- Kafka connect 
-- for integration with external data sources (databases, clouds, etc)
-- auto-scaling
-
---- Kafka client
-- this is producer and consumer (basically direct interaction with kafka)
+- distributed append-only event log (commit log) — not a "queue" but a journal you can re-read
+- gigachad among brokers: huge throughput, but can be hard to feed (resources, ops)
+- model: "dumb broker, smart consumer" — the broker just stores the log, the consumer tracks where it reads (offset)
+- messages are NOT deleted after reading; they are removed by retention (time/size) or compaction
+  * so many independent consumer groups and replay (re-read from the beginning) come for free
 
 --- Kafka cluster
-- consists of brokers
-- must have controller
-- kraft or zookeeper - solutions
+- consists of brokers (servers); topic → partitions → spread across brokers
+- there is always a controller — watches brokers, elects partition leaders, stores metadata
+- metadata: previously ZooKeeper, now KRaft (Raft inside Kafka itself)
+  * KRaft production-ready since 3.3; in Kafka 4.0 (2025) ZooKeeper was removed completely
+  * KRaft: several controller nodes form a Raft quorum; simpler ops, faster failover, more partitions
 
---- Kafka streams
-- for real-time data processing (transformation, aggregation, filtering etc)
-- consumer and producer DO NOT WRITE AND READ FROM RAM - in RAM only processing, reading and writing goes to partitions
-- works through RAM, i.e. takes data from partition, processes it in RAM and writes back to partition
+--- Kafka client
+- producer and consumer (+ admin client) — what the app uses to talk to Kafka directly
+- in Go: franz-go, confluent-kafka-go (librdkafka wrapper), segmentio/kafka-go, sarama
+
+--- Kafka Connect
+- framework for integrating with external systems without writing code (DBs, S3, Elastic, clouds)
+- source connector: external system → Kafka (e.g. Debezium CDC from Postgres)
+- sink connector: Kafka → external system
+- distributed mode: cluster of workers; tasks are distributed and rebalanced when a worker fails
+  * scaling = adding workers/tasks (not "auto-scaling" by itself)
+
+--- Kafka Streams
+- Java library (not a separate cluster) for stream processing: map/filter/join/aggregate/window
+- reads from a topic → processes inside the app → writes the result to a topic
+- state (aggregates, joins) is stored locally (RocksDB) + backed up to a changelog topic in Kafka
+  * when an instance dies, state is restored from the changelog
+- supports exactly-once (processing.guarantee=exactly_once_v2)
+- no out-of-the-box Go equivalent (goka etc.); alternatives — Flink, ksqlDB
+
+--- Why Kafka is fast (frequently asked)
+- sequential append to disk (sequential writes beat random I/O even on HDD)
+- OS page cache instead of its own cache in JVM heap: fresh data is read from RAM
+- zero-copy (sendfile): data goes from page cache to socket without copying into user space
+- batching + batch-level compression
+- partitioning → horizontal parallelism
 
 --- Tips for tuning
--- how to properly choose number of partitions
-- Load: Volume and speed of incoming messages.
-- Scalability: Need to increase throughput.
-- Fault tolerance: Number of replicas to ensure high availability.
-- Consumer reading speed: Consumer ability to process messages.
-- Memory volume: Memory available for data storage and buffers.
--- Tune computer parameters
-- Reduce page swapping: Set page swapping level to minimum (e.g., 1%).
-- Rare dirty page flushes: Reduce frequency of dirty page flushes to disk for performance improvement.
-- Increase number of handlers: To improve connection handling and increase throughput.
-- Increase socket buffer size: To improve network throughput and reduce latency.
+-- how to choose the number of partitions
+- load: target throughput / throughput of one partition (both produce and consume)
+- consumer parallelism: partitions ≥ max number of consumers in a group
+- headroom for growth: partitions can only be increased, and that breaks key→partition mapping
+- not too many: each partition = files, memory, failover time
+-- Tune OS parameters
+- reduce swapping: vm.swappiness=1 (JVM in swap → pauses)
+- dirty pages: flush to disk less often / in bigger chunks (vm.dirty_ratio / dirty_background_ratio)
+- more broker threads: num.network.threads, num.io.threads
+- bigger socket buffers (socket.send/receive.buffer.bytes) — for high RTT/throughput
 
 --- kafka pros
-- scalability
-- fault tolerance
-- exactly once semantic + delivery guarantee without duplicates
-- message validation schema support
-- normal transaction support thanks to Transaction Coordinator - all messages within one transaction don't require confirmation
-after getting to broker (in rabbit need confirmation after each message and therefore transactions there are performance pain)
-- doesn't store data in RAM (flushes to disk), but uses page cache for fast reading of records (that were recently read)
+- horizontal scalability (partitions + brokers), huge throughput
+- fault tolerance via replication (RF, ISR)
+- storage + replay: history can be re-read, new consumers can read from the beginning
+- many independent consumer groups without copying data
+- exactly-once inside Kafka (idempotent producer + transactions + read_committed)
+- transactions: atomic write to several partitions/topics + offset commit as one operation
+  * in RabbitMQ AMQP tx are synchronous and very slow → publisher confirms are used instead
+- ecosystem: Connect, Streams, Schema Registry (Confluent, a separate service — not part of Kafka itself)
 
 --- kafka cons
-- consumes a lot of resources
-- not suitable for systems requiring strict message order (this can be achieved in kafka using one partition per topic and 1 consumer
-but it's clearly not worth it)
-- if transmitted message takes more than 1mb, it will cause very large delays due to serialization\deserialization
-and also page cache problems (because frequent loading\unloading of other data pages will occur and this will increase latency)
-- since kafka doesn't automatically clean its partition (with log topic), need to do unloading or partition cleanup, need to
-configure retention policy
-- doesn't support flexible routing (like in rabbit) 
+- heavy: resources (disk, RAM for page cache), complex ops
+- order only within a partition; global order per topic = 1 partition (kills parallelism)
+  * per-key order is usually enough: same key → same partition
+- large messages (> ~1MB, the default message.max.bytes limit) are bad: memory/page cache pressure, latency
+  * solution: claim-check (payload in S3, a link in Kafka)
+- disk space: data accumulates until retention (default 7 days, retention.ms) — must be planned
+- no flexible routing like Rabbit (exchange/bindings): a consumer subscribes to the whole topic
+  * filtering — on the consumer side or via separate topics
+- no per-message ack, delayed/priority messages, "one message — one consumer" like a queue
+  * Kafka 4.x adds share groups (KIP-932, "Queues for Kafka") — queue semantics with per-message ack
+- consumer group rebalance — processing pauses

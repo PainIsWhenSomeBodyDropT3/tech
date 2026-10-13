@@ -1,46 +1,65 @@
 --- Raft
 - consensus algorithm for consistency of a replicated log in distributed systems
+- consensus — several nodes agree on one sequence of values even if some nodes fail
 - goal: one replicated state machine; majority (quorum) decides
-- used in etcd, Consul, quorum queues Rabbit, NATS JetStream, etc.
+  * all nodes apply the same commands in the same order → end up with the same state
+- quorum = N/2 + 1 (integer division); the cluster survives the failure of (N-1)/2 nodes: 3 nodes → 1, 5 → 2
+- used in etcd (and therefore k8s), Consul, CockroachDB, TiKV, Kafka KRaft (replaces ZooKeeper),
+  quorum queues Rabbit, NATS JetStream, etc.
+
+-- Term
+- logical "epochs" of time, the number only grows; at most one leader per term
+- a node that sees a higher term updates its own term and becomes a follower
 
 -- Roles
 -- Leader
 - one per term; accepts client writes
 - replicates log entries to Followers; commit after majority
+- sends heartbeats (empty AppendEntries) to followers so they know it's alive
 
 -- Follower
 - passive: accepts AppendEntries / votes
 - if it "doesn't hear" leader (election timeout) → Candidate
 
 -- Candidate
-- starts election: RequestVote, term++
+- starts election: term++, votes for itself, sends RequestVote to the others
 - wins with majority of votes → becomes Leader
+- receives a heartbeat from a leader with term ≥ its own → goes back to Follower
 
 -- Elections
-- one vote per node per term; vote only if log is "not behind" (up-to-date check)
-- multiple candidates → split vote → new round (randomized timeouts)
+- one vote per node per term (first come, first served); vote only if the candidate's log is "not behind"
+  (up-to-date check: compare the term of the last entry, then its index) → the leader always has all committed entries
+- multiple candidates → split vote (nobody got a majority) → new round
+- randomized election timeouts (e.g. 150–300ms) — nodes wake up at different times, so split votes are unlikely
 - leader heartbeat resets election timer on followers
 
 -- Log replication
-- client → leader → append local → replicate → commit index
+- client → leader → append local → replicate (AppendEntries) → majority acknowledged → commit index
 - followers apply committed entries to state machine
-- log matching: divergences fixed by overwrite from divergence point
+- a committed entry will never be lost
+- log matching: divergences are fixed by overwriting the follower's log from the divergence point (the leader wins)
 
--- Split brain
-- network splits: minority leader won't get majority → won't commit
-- after healing, one leader with newer term wins; old entries without quorum are discarded
-- Raft doesn't "magically merge" conflicting committed data — quorum protects from dual-write commit
+-- Split brain (and why Raft doesn't allow it)
+- split brain — two parts of the cluster both consider themselves primary and both accept writes → data diverges
+- the network splits 5 nodes → 3 + 2:
+  * the side with 3 (majority) elects a new leader with term+1 and keeps working
+  * the old leader in the minority (2) can't get a majority → doesn't commit, clients get timeouts
+- after healing the old leader sees a higher term → becomes a follower; its uncommitted entries are overwritten
+- two leaders can briefly exist in different terms, but only the one with a majority can commit
+- Raft doesn't "magically merge" conflicting data — the quorum simply doesn't let both sides commit
 
 -- Pros
-- clearer than Paxos for engineers; strong consistency with majority
+- clearer than Paxos for engineers (designed to be understandable); strong consistency with majority
 - leader simplifies client write protocol
 
 -- Cons
 - writes bottleneck on leader (hotspot); latency RTT to majority
-- with frequent partitions — availability suffers (CAP: CP bias)
-- wrong cluster size (even N) → weak quorum design
+- with frequent partitions — availability suffers (CAP: CP)
+- an even N gives no benefit: 4 nodes survive 1 failure, same as 3, but the quorum is bigger (3 of 4)
+  and on a 2/2 split nobody gets a majority
 
 -- Setup / practice
 - odd number of voting members (3/5); separate learners if needed
-- monitor term changes, commit lag, leader elections
+  (learner — a non-voting node that catches up on the log and may later become a voter; doesn't affect the quorum)
+- monitor term changes, commit lag, leader elections (frequent elections = network/disk problems)
 - stable network/disk matters more than "one more replica for show"

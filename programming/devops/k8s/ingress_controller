@@ -1,34 +1,42 @@
 --- Ingress Controller
-- реальный reverse proxy/LB, который читает Ingress объекты и конфигурирует себя
-- без controller Ingress — просто CRD/API запись в etcd
+- реальный reverse proxy/LB (nginx, Envoy, HAProxy…), который читает Ingress объекты и конфигурирует себя
+- без controller Ingress — просто запись в API/etcd, трафик никуда не идёт
+- не входит в k8s «из коробки» — ставится отдельно (обычно Deployment/DaemonSet + Service)
 
 -- Зачем
 - реализовать правила Ingress (routing, TLS, rewrites)
 - дать кластеру единый HTTP edge
 
 -- Популярные
-- ingress-nginx (Kubernetes community)
-- Traefik, HAProxy, Contour
-- cloud: AWS ALB Ingress Controller, GCE Ingress
-- Gateway API — следующий стандарт (Gateway/HTTPRoute), постепенно заменяет Ingress
+- ingress-nginx (проект Kubernetes community) — retired: поддержка прекращена в марте 2026,
+  обновлений и security-фиксов больше нет → для новых кластеров не брать, мигрировать
+- F5 NGINX Ingress Controller (другой продукт, не путать), Traefik, HAProxy, Contour, Kong
+- cloud: AWS Load Balancer Controller (ALB), GKE Ingress — создают облачный L7 LB вместо pod-прокси
+- Gateway API — следующий стандарт (Gateway/HTTPRoute), реализации: Envoy Gateway, Istio, Cilium, NGINX Gateway Fabric
 
 -- Как работает
-- controller watch Ingress (+ Secrets, Endpoints)
-- генерит nginx.conf / dynamic config
+- controller watch Ingress (+ Secrets с TLS, EndpointSlices backend'ов)
+- генерит конфиг прокси (nginx.conf / Envoy xDS) и применяет без рестарта
+- обычно шлёт трафик прямо на pod IP из EndpointSlice (минуя kube-proxy) — для sticky sessions, retries
 - Service type LoadBalancer (или NodePort + external LB) перед controller pods
 - IngressClass связывает Ingress ↔ конкретный controller
 
 -- IngressClass
-- ingressClassName в Ingress
+- ingressClassName в Ingress (старый способ — annotation kubernetes.io/ingress.class)
 - несколько controllers в одном кластере (internal vs public)
+- одна IngressClass может быть default (annotation is-default-class) — для Ingress без класса
 
 -- Плюсы
 - один внешний IP / LB на много apps
 - богатые L7 фичи (rate limit, auth, WAF — зависит от реализации)
 
+-- Минусы
+- ещё один критичный компонент: упал controller = упал весь входящий HTTP
+- фичи и annotations у каждого свои → миграция между controllers болезненна
+
 -- Настройка (типично)
-- helm install ingress-nginx
-- Service LoadBalancer → EXTERNAL-IP
-- IngressClass nginx
-- Ingress с ingressClassName: nginx + TLS
-- replicas ≥ 2, PDB, resources
+- helm install выбранного controller (Traefik / Envoy Gateway / F5 NGINX…)
+- Service LoadBalancer → EXTERNAL-IP → DNS запись на него
+- IngressClass
+- Ingress с ingressClassName + TLS
+- replicas ≥ 2, PDB, resources, anti-affinity по нодам/зонам

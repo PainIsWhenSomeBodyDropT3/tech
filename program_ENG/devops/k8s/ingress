@@ -1,11 +1,12 @@
 --- Ingress
-- API object: HTTP/HTTPS routing rules from outside → Service
-- by itself listens to nothing — needs an Ingress Controller
+- built-in API object (networking.k8s.io/v1): HTTP/HTTPS routing rules from outside → Service
+- by itself listens to nothing — needs an Ingress Controller (see ingress_controller)
+- request path: client → cloud LB → ingress controller pod (nginx/envoy) → backend Service pods
 
 -- Why
 - one entrypoint (LB/IP) for many services
-- host-based and path-based routing
-- TLS termination at the edge
+- host-based and path-based routing (L7 — looks at the Host header and URL)
+- TLS termination at the edge (HTTPS outside, HTTP inside the cluster)
 
 -- Rules
 -- host-based
@@ -15,20 +16,44 @@
 -- path-based
 - /api → api-svc
 - / → frontend-svc
-- pathType: Exact | Prefix | ImplementationSpecific
+- pathType:
+  * Exact — exact path only (/api, but not /api/)
+  * Prefix — by path elements: /api matches /api and /api/users, but not /apiv2
+  * ImplementationSpecific — up to the controller
+- with several matches the longest path wins
+
+-- Example
+  apiVersion: networking.k8s.io/v1
+  kind: Ingress
+  spec:
+    ingressClassName: nginx
+    tls: [{hosts: [api.example.com], secretName: api-tls}]
+    rules:
+    - host: api.example.com
+      http:
+        paths:
+        - path: /v1
+          pathType: Prefix
+          backend: {service: {name: api-svc, port: {number: 80}}}
 
 -- TLS
-- secretName with tls.crt / tls.key (type tls)
-- SNI: one IP — many certificates
-- cert-manager often issues cert automatically
+- secretName → Secret of type kubernetes.io/tls with keys tls.crt / tls.key
+- SNI (the client sends the hostname in the TLS handshake): one IP — many certificates
+- cert-manager often issues certs automatically (Let's Encrypt) and renews them
 
 -- What Ingress does NOT do
 - not L4 TCP/UDP routing (exceptions exist for some controllers / Gateway API)
-- does not replace Service inside the cluster
+- does not replace Service inside the cluster — Ingress points to a Service
 
 -- Ingress vs Service LoadBalancer
 - LB per Service = expensive / many IPs
 - Ingress = one LB + virtual hosts
+
+-- Ingress vs Gateway API
+- the Ingress API is frozen (not evolving, but not deprecated); anything non-standard goes via controller annotations
+- Gateway API — the successor: GatewayClass / Gateway (who listens on a port, owned by the infra team)
+  / HTTPRoute, GRPCRoute, TCPRoute (routes, owned by service teams)
+- Gateway API has standard weight-based canary, header matching, L4 — without vendor annotations
 
 -- Pros
 - centralized HTTP edge
@@ -39,7 +64,7 @@
 - complex L7 features → vendor lock on controller
 
 -- Setup
-- Ingress resource + IngressClassName
+- Ingress resource + ingressClassName
 - TLS secret or cert-manager Certificate
 - backend: Service name + port
 - see also ingress_controller

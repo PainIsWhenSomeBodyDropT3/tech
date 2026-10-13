@@ -1,42 +1,56 @@
 --- Cursor in SQL / PostgreSQL
-- named pointer to query result; iterate rows sequentially (FETCH)
+- named server-side pointer to a query result; rows are fetched in portions (FETCH)
 - not "speed magic" — a way of streaming processing without loading the whole result set into the client
+  BEGIN;
+  DECLARE cur CURSOR FOR SELECT * FROM big_table;
+  FETCH 1000 FROM cur;   -- repeat until it returns 0 rows
+  CLOSE cur;
+  COMMIT;
 
 -- Why
-- process huge selections row-by-row (migrations, ETL, reports)
-- when app/procedure can't hold millions of rows in RAM
-- server procedures with DECLARE … CURSOR / FETCH
+- process huge result sets in portions (migrations, ETL, reports)
+- when the app/procedure can't hold millions of rows in RAM
+- server procedures with DECLARE … CURSOR / FETCH; in PL/pgSQL a FOR row IN SELECT … loop uses a cursor under the hood
 
 -- Types (conceptually)
-- forward-only — cheaper on resources
-- bidirectional (scroll) — SCROLL; can BACKWARD (more expensive)
-- static / snapshot — sees a snapshot; outer changes not reflected
-- dynamic / sensitive — sees current data (depends on DBMS/mode)
-- WITH HOLD — lives after COMMIT of transaction (while session)
-- FOR UPDATE — cursor with ability to update current row
+- forward-only (NO SCROLL) — only FETCH NEXT; cheaper on resources
+- scrollable (SCROLL) — FETCH PRIOR / BACKWARD / ABSOLUTE n possible (more expensive: may need materialization)
+- static / insensitive — sees a snapshot as of opening; outside changes are not reflected
+- dynamic / sensitive — sees current changes (exists in SQL Server etc.)
+  * in PG all cursors are effectively insensitive: they work on the snapshot taken at opening
+- WITH HOLD — survives the transaction COMMIT (until CLOSE or end of session)
+  * cost: on COMMIT the whole remaining result is materialized (into temporary storage)
+- FOR UPDATE — a cursor that locks rows; allows UPDATE … WHERE CURRENT OF cur
 
 -- Lifecycle (PG)
 - BEGIN → DECLARE cur CURSOR FOR SELECT … → FETCH n FROM cur → CLOSE cur → COMMIT
-- client-side: driver cursors / server-side portals (libpq cursor name)
+- without WITH HOLD a cursor exists only inside a transaction (outside BEGIN — error)
+- client-side: a driver may emulate a cursor / use server-side portals (in pgx/libpq — by batch size)
+
+-- Cursor ≠ cursor-based pagination (common confusion)
+- cursor-based (keyset) pagination in an API is not an SQL cursor but WHERE id > :last_id ORDER BY id LIMIT 100
+- it's stateless and doesn't hold a transaction; an SQL cursor is a stateful server-side object
 
 -- Pros
-- controlled memory consumption on client
-- convenient for batch migration with row transform
+- controlled memory consumption on the client
+- convenient for batch migration with row transformation
 - can FETCH in small batches
 
 -- Cons
-- usually slower than set-based SQL (engine optimizes FETCH loop worse)
-- long open cursor holds snapshot / resources → bloat, locks, idle-in-transaction
-- easy to hit deadlock with FOR UPDATE + long processing
+- usually slower than set-based SQL (row-by-row processing instead of one UPDATE … WHERE)
+- a long-open cursor holds the transaction and snapshot → bloat (vacuum can't clean), idle-in-transaction
+- easy to hit deadlocks / long locks with FOR UPDATE + long processing
 
 -- Pitfalls
-- hold cursor for hours in a transaction → VACUUM can't clean, table bloat
-- process one row at a time what one UPDATE … WHERE does
-- forget CLOSE / roll back transaction
+- holding a cursor for hours in a transaction → VACUUM can't clean, table bloat
+- processing row by row what one UPDATE … WHERE does
+- forgetting CLOSE / to roll back the transaction
 - SCROLL + huge result without need
+- via pgBouncer in transaction mode WITH HOLD cursors don't survive a connection switch between transactions
 
 -- Practice / setup
 - short transactions; FETCH 100–1000; process; COMMIT in batches
-- for read-only heavy exports: DECLARE … WITH HOLD outside long lock
-- prefer set-based / COPY / batch SQL, cursor — when set-based is inconvenient
+- for read-only heavy exports: WITH HOLD (result materialized at COMMIT, no transaction/snapshot left hanging)
+  or keyset pagination
+- prefer set-based / COPY / batch SQL; cursor — when set-based is inconvenient
 - monitor idle_in_transaction_session_timeout

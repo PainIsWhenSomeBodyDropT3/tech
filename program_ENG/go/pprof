@@ -4,10 +4,12 @@
 - find hot paths, leaks, contention, compare before/after
 
 -- Kinds
-- cpu — where CPU time
-- heap — live memory; allocs — cumulative allocations
-- goroutine — G stacks
-- mutex/block — contention (need fraction/settings)
+- cpu — where CPU time is spent (sampled ~100 times/sec, profile for 30 sec by default)
+- heap — memory: inuse_space — what is alive now (leaks), alloc_space — how much was allocated in total (GC pressure)
+- allocs — the same over all allocations since program start
+- goroutine — stacks of all G (finding goroutine leaks: thousands of G stuck in one place)
+- mutex — where goroutines waited for a mutex to be released; block — where they waited on channels/select/locks
+  * disabled by default: runtime.SetMutexProfileFraction(n), runtime.SetBlockProfileRate(n)
 
 -- Sampling
 - runtime samples stacks / alloc sites
@@ -18,3 +20,8 @@
 - import _ "net/http/pprof" → /debug/pprof/
 - runtime/pprof to file; go test -cpuprofile/-memprofile
 - go tool pprof URL or file; top/list/web; -diff_base
+  * go tool pprof http://localhost:6060/debug/pprof/profile?seconds=30
+  * top — functions with the most time (flat — in the function itself, cum — including callees); list Func — per source line
+  * -http=:8080 — web UI with a flame graph
+- don't expose /debug/pprof publicly (separate internal port): leaks internals + adds load
+- continuous profiling (Pyroscope, Parca) — profiles from prod all the time

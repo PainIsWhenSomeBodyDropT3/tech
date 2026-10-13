@@ -1,38 +1,49 @@
 --- VIEW (PostgreSQL)
-- named saved query (virtual table)
-- ordinary view doesn't store data — substitutes SQL on access
-- interface to schema complexity and security boundary
+- a named stored query (virtual table)
+- a regular view stores no data — on access its SQL is substituted into the query (rewriter) and executed
+- an interface over schema complexity and a security boundary
 
 -- Why
-- simplify complex JOIN/filters for clients
-- hide extra columns (minimal data API)
+- simplify complex JOINs/filters for clients
+- hide extra columns/rows (minimal data API): GRANT SELECT on the view without access to the table
 - stable contract when refactoring tables (within reason)
 
 -- Kinds
 -- Ordinary VIEW
-- CREATE VIEW … AS SELECT …
-- always current = recompute underlying query
-- can be updatable under simple rules (one table, key etc.)
+- CREATE VIEW active_users AS SELECT id, email FROM users WHERE deleted_at IS NULL;
+- always current = the underlying query runs every time
+- doesn't speed anything up by itself: substituted as a subquery, the optimizer can push outer WHEREs inside
+- updatable view (INSERT/UPDATE/DELETE through it) — automatic if: one table in FROM,
+  no GROUP BY/DISTINCT/aggregates/LIMIT/UNION; otherwise — an INSTEAD OF trigger
+  * WITH CHECK OPTION — forbids inserting through the view a row the view wouldn't show
 
 -- Materialized VIEW
-- result materialized on disk as a table
-- needs REFRESH MATERIALIZED VIEW [CONCURRENTLY]
-- for heavy reports with rare source updates
+- the query result is stored on disk as a table → fast reads, indexes can be built on it
+- data is NOT refreshed automatically — REFRESH MATERIALIZED VIEW is needed
+  * plain REFRESH takes an ACCESS EXCLUSIVE lock → the matview can't be read while it's rebuilt
+  * REFRESH … CONCURRENTLY — reads allowed, but needs a UNIQUE index on the matview and is slower (diffs old vs new)
+- for heavy reports/aggregates where slightly stale data is acceptable
+
+-- Security
+- by default a view runs with the view OWNER's rights (not the caller's) → base table RLS is checked for the owner
+- PG 15+: WITH (security_invoker = true) — check the caller's rights
+- security_barrier — prevents leaking rows through "tricky" functions in WHERE (for views that filter rows by permissions)
 
 -- Pros
 - DRY SQL, readability for BI/reports
-- limit data surface
-- matview — cache of expensive query
+- limits the data surface
+- matview — cache of an expensive query
 
 -- Cons
-- ordinary view doesn't speed up by itself (may even hinder optimization by nesting)
-- matview — stale data until refresh; CONCURRENTLY needs unique index
-- complex view stacks — debug hell
+- an ordinary view doesn't speed things up; stacks of views on views → bulky plan, extra JOINs
+- matview — stale data until refresh; CONCURRENTLY needs a unique index
+- complex view stacks — debug hell; ALTER of a base table column is blocked by dependent views
 
 -- Pitfalls
 - SELECT * FROM view_of_views → unpredictable plan
-- matview without refresh schedule → "fake analytics"
+- matview without a refresh schedule → "fake analytics"
+- SELECT * in a view definition: columns are fixed at CREATE VIEW time, new table columns won't appear
 
 -- Practice
-- thin views for API; heavy logic — CTE/functions deliberately
+- thin views for APIs; heavy logic — CTE/functions deliberately
 - matview + cron/pg_cron + CONCURRENTLY

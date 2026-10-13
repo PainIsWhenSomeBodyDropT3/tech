@@ -1,6 +1,6 @@
 --- SQS Batch
 - batch API: до 10 сообщений за один запрос Send/Receive/Delete
-- суммарный размер batch до 256 KB
+- суммарный размер batch — в пределах того же лимита, что и одно сообщение (1 MiB, раньше 256 KB)
 - снижает latency и cost (меньше API calls), повышает throughput
 
 -- Зачем
@@ -22,6 +22,11 @@
 - после успешной обработки — batch delete по ReceiptHandle
 - partial failure: retry только failed handles
 - неудалённые → снова видимы после timeout → дубли обработки
+
+-- Lambda + SQS batch
+- Lambda получает до 10 сообщений (Standard — до 10000 с batching window)
+- по умолчанию упала одна → весь batch возвращается → успешные обработаются повторно
+- ReportBatchItemFailures: функция возвращает batchItemFailures с id упавших → вернутся только они
 
 -- Подводные камни
 - игнорировать failed entries в batch response

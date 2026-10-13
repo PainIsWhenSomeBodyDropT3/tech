@@ -3,16 +3,18 @@
 - OS thread (M) — kernel thread; many G on fewer M (GMP)
 
 -- OS thread
-- heavy: large fixed stack (often MB)
-- create/switch via kernel — expensive
+- heavy: large fixed stack (often 1–8 MB, set at creation)
+- create/switch via kernel — expensive (switch ~microseconds: syscall, saving all registers, cache/TLB effects)
 - scheduled by OS scheduler
 
 -- Goroutine
-- light: small dynamic stack (~KB, grows)
-- switch in user-space — without syscall in typical case
+- light: small dynamic stack (starts at 2 KB, grows by copying up to 1 GB)
+- switch in user-space — without syscall in typical case (~hundreds of nanoseconds, only a few registers are saved)
+- no ID, no priorities and no way to "kill" it from outside: it can only finish cooperatively (context, closed channel)
 - scheduled by Go scheduler (GOMAXPROCS P); N:M model
 
 -- Stack / switch
 - thread: const large → limit on thread count
 - G: grow/shrink → cheaper to spawn
 - blocking syscall: G occupies M → runtime may add M
+- bottom line: 1M goroutines ≈ a few GB of memory and feasible; 1M OS threads — not

@@ -3,19 +3,31 @@
 - философия: простые table-driven тесты в stdlib-стиле, без обязательного тяжёлого фреймворка
 
 -- Типы раннеров
-- *testing.T — unit/functional тесты (Error/Fatal/Run)
-- *testing.B — бенчмарки (ResetTimer, report allocs)
-- *testing.M — TestMain: setup/teardown на пакет (один раз)
-- *testing.F — fuzz (go 1.18+)
+- *testing.T — unit/functional тесты: func TestXxx(t *testing.T)
+  * t.Error/Errorf — пометить провал и продолжить; t.Fatal/Fatalf — провал и остановить тест
+  * t.Run — subtest, t.Helper — строка ошибки указывает на вызывающего, t.Cleanup — teardown, t.TempDir, t.Setenv
+- *testing.B — бенчмарки: func BenchmarkXxx(b *testing.B), тело в цикле for i := 0; i < b.N; i++ (Go 1.24+: for b.Loop())
+  * b.ResetTimer — не считать setup; b.ReportAllocs / -benchmem — аллокации
+- *testing.M — TestMain(m *testing.M): setup/teardown на пакет (один раз), затем os.Exit(m.Run())
+- *testing.F — fuzz (go 1.18+): f.Add(seed); f.Fuzz(func(t *testing.T, in string){...}) — генерирует входы, ищет падения
 
 -- Стили
 - table-driven: []struct{ in, want } + t.Run(name, …)
+  tests := []struct{ name string; a, b, want int }{ {"pos", 1, 2, 3}, {"neg", -1, -2, -3} }
+  for _, tc := range tests {
+      t.Run(tc.name, func(t *testing.T) {
+          if got := Sum(tc.a, tc.b); got != tc.want { t.Errorf("got %d, want %d", got, tc.want) }
+      })
+  }
 - subtests: t.Run для изоляции и параллели
 - suite: связанные кейсы с общим setup через TestMain или helper'ы (testify/suite — опционально)
 
 -- Параллелизм
-- t.Parallel() — помечает subtest параллельным
-- сначала не-parallel, потом parallel в рамках пакета (упрощённо)
+- t.Parallel() — помечает тест/subtest параллельным
+- такой тест приостанавливается и продолжается только когда последовательная часть родителя завершилась;
+  затем все parallel-тесты одного уровня идут одновременно (не больше -parallel, по умолчанию GOMAXPROCS)
+- до Go 1.22 в table-driven + t.Parallel нужен был tc := tc (иначе все subtests видели последний tc);
+  с Go 1.22 переменная цикла своя на каждой итерации — не нужно
 - общая mutable fixture + Parallel = flaky hell
 - go test -parallel N; t.Parallel не равен параллели пакетов (-p)
 
@@ -26,7 +38,8 @@
 - копия прод-таблицы для integration — обычно плохая идея (дорого, dirty)
 
 -- Практика
-- go test ./... -race -count=1
+- go test ./... -race -count=1 (-race — детектор гонок; -count=1 — отключить кэш результатов)
+- go test -run 'TestSum/neg' — запустить конкретный (sub)test по regexp; -cover — покрытие
 - внешние зависимости — за интерфейсом; fake в unit
-- integration: testcontainers + t.Cleanup; теги build integration
+- integration: testcontainers + t.Cleanup; build tag //go:build integration → go test -tags integration
 - бенчи: -benchmem, сравнивай allocs/op

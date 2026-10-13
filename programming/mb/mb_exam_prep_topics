@@ -1,49 +1,89 @@
 --- Темы к экзамену (message brokers)
-- смотри конспекты в mb
+- каждый вопрос = то, что реально могут спросить на собеседовании
+- конспект по теме — путь в [скобках] у заголовка блока; если ответ в другом файле — путь указан у вопроса
 
---- Семантики доставки
-- at most once, at least once, exactly once
-- дедупликация, идемпотентность producer
+--- Семантики доставки  [mb/semantics]
+? Что такое at-most-once, at-least-once, exactly-once? Приведи пример каждой.
+? Как consumer получает at-most-once или at-least-once — от чего это зависит?
+? Почему «exactly-once» на практике = at-least-once + идемпотентность?
+? Как сделать идемпотентный consumer?
+? Что такое idempotent producer и какую проблему решает?
+? Сервис сохраняет заказ в Postgres и шлёт событие в брокер. Что может пойти не так и как решить?
+? Что такое DLQ и poison message?
 
---- Kafka (общее)
-- брокеры, controller, KRaft / ZooKeeper
-- Kafka Connect, Kafka Streams
-- page cache, retention, плюсы/минусы
-- маршрутизация vs Rabbit
+--- Сравнение брокеров  [mb/comparison]
+? Kafka vs RabbitMQ vs NATS: в чём принципиальная разница?
+? Что выберешь для: (а) событие OrderCreated читают 5 сервисов + replay; (б) фоновые задачи с retry; (в) low-latency request-reply между сервисами?
+? Чем отличается маршрутизация в Kafka и RabbitMQ?
+? «smart broker / dumb consumer» vs «dumb broker / smart consumer» — о чём это?
+? Pull vs push доставка: плюсы и минусы?
 
---- Kafka: topic, partition, replication
-- compact vs log, реплика
-- leader/follower, ISR, RF
-- acks 0/1/all, min.insync.replicas
-- падение брокера, under-replicated partitions
+--- Kafka (общее)  [mb/names/kafka/general]
+? Из чего состоит Kafka-кластер и что делает controller?
+? ZooKeeper vs KRaft?
+? Почему Kafka быстрая?
+? Удаляются ли сообщения после чтения? Как Kafka чистит место?
+? Что такое Kafka Connect и Kafka Streams?
+? Плюсы и минусы Kafka?
+? Как выбрать число partitions?
 
---- Kafka: message, producer, consumer
-- key/value, сериализация
-- acks 0 / 1 / all
-- consumer group, offset, ребаланс
-- read_committed / read_uncommitted
+--- Kafka: topic, partition, replication  [mb/names/kafka/topic, partition, replication]
+? Что такое partition и какие гарантии порядка даёт Kafka?
+? cleanup.policy delete vs compact — разница и примеры?
+? Leader и follower: кто что делает?
+? Что такое ISR, RF, min.insync.replicas?
+? Что такое high watermark?
+? acks=0 / 1 / all — что гарантирует каждый?
+? RF=3, min.insync.replicas=2, acks=all. Упал 1 брокер? А 2?
+? Что происходит при падении брокера? Что такое under-replicated partitions?
+? Что такое unclean leader election и почему его выключают?
 
---- Kafka: batch, schema
-- batch, сжатие, fail всего batch
-- Schema Registry, Avro vs JSON vs Protobuf
-- backward / forward / full compatibility
+--- Kafka: message, producer, consumer  [mb/names/kafka/message, producer, consumer]
+? Из чего состоит record и зачем key?
+? Что будет с порядком per key, если увеличить число partitions?
+? Кто отвечает за сериализацию?
+? Как работает enable.idempotence и что даёт transactional.id?
+? Что такое consumer group? Что будет, если consumers больше, чем partitions?
+? Где хранится offset и когда его коммитить?
+? Что такое auto.offset.reset?
+? Что такое rebalance, когда он происходит и чем опасен?
+? Что такое consumer lag?
+? read_committed vs read_uncommitted?
 
---- RabbitMQ
-- classic vs quorum queue, зеркалирование
-- exchange: direct, fanout, topic, headers
-- binding, queue типы (durable, priority, DLQ)
-- push consumer, auto-ack vs manual-ack
-- плюсы/минусы, транзакции vs ack
+--- Kafka: batch, schema  [mb/names/kafka/batch, schema]
+? Зачем producer батчит и какими параметрами это управляется?
+? Что значит «fail всего batch» и как это влияет на порядок?
+? Что такое Schema Registry и как consumer узнаёт схему?
+? Avro vs JSON vs Protobuf?
+? BACKWARD / FORWARD / FULL compatibility — что можно менять и в каком порядке деплоить?
 
---- NATS
-- standalone / cluster / super cluster
-- JetStream vs core NATS
-- subject, wildcards * и >
-- at most once без JetStream; at least once с JetStream
-- push vs pull, consumer group, ack
-- stream, retention, Raft
+--- RabbitMQ  [mb/names/rabbit/*]
+? Опиши путь сообщения в RabbitMQ.
+? Типы exchange и пример использования каждого?
+? Что такое binding и что будет с сообщением, если ни один binding не подошёл?
+? Classic vs quorum queue; что стало с mirrored queues?
+? Свойства очередей: durable, persistent, exclusive, auto-delete, TTL, priority?
+? Что такое DLX/DLQ и когда сообщение туда попадает? Как сделать retry с задержкой?
+? auto-ack vs manual ack — разница и риски?
+? Что такое prefetch (basic.qos) и как выбрать?
+? Транзакции vs publisher confirms?
+? Плюсы и минусы RabbitMQ?
 
---- GCP Pub/Sub
-- topic, message, subscriber
-- pull vs push
-- плюсы/минусы
+--- NATS  [mb/names/nats/*]
+? Режимы развёртывания NATS?
+? Core NATS vs JetStream?
+? Как устроены subjects и wildcards * и >?
+? Что такое queue group в core NATS?
+? Какие гарантии без JetStream и с ним? Как получить «exactly-once»?
+? Push vs pull consumer в JetStream?
+? Какие бывают ack в JetStream и что такое AckWait/MaxDeliver?
+? Как сделать «consumer group» в JetStream?
+? Что такое stream и какие retention policy бывают?
+? Как реплицируется stream?
+
+--- GCP Pub/Sub  [mb/names/gcpPUB.SUB]
+? Topic vs subscription vs subscriber?
+? Pull vs push subscription — когда что?
+? Что будет, если subscriber не подтвердил сообщение?
+? Гарантии порядка и доставки в Pub/Sub?
+? Плюсы и минусы Pub/Sub vs self-hosted Kafka?

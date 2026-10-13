@@ -1,0 +1,57 @@
+--- Git: interview basics
+- distributed VCS: everyone has a full copy of the history; commit — snapshot of the whole tree + link to parent(s), id = SHA
+- branch — just a movable pointer (ref) to a commit; HEAD — pointer to the current branch (or commit)
+- three areas: working tree (files) → staging/index (git add) → repository (git commit)
+
+-- fetch vs pull
+- git fetch — download new commits from the remote into origin/*, local branches untouched
+- git pull = fetch + merge (or fetch + rebase with git pull --rebase / pull.rebase=true)
+
+-- merge vs rebase
+- merge — joins branches, keeping history as it is
+  * fast-forward: if the target branch hasn't moved ahead — the pointer just moves, no new commit
+  * otherwise 3-way merge → merge commit with two parents
+  * + honest history, safe for shared branches; − "noisy" graph of merge commits
+- rebase — moves your commits on top of another branch (recreates them with new SHAs)
+  * git switch feature && git rebase main
+  * + linear history; − rewrites history
+- golden rule: don't rebase branches that are already pushed and used by others → colleagues' history diverges
+- after rebasing your own pushed feature branch: git push --force-with-lease (unlike --force it won't overwrite others' commits if the remote has changed)
+- interactive rebase: git rebase -i HEAD~3 — squash/fixup/reword/drop/reorder commits before a PR
+- squash merge (button in GitHub/GitLab) — the whole branch lands in main as one commit
+
+-- Conflicts
+- happen when both branches changed the same lines (or one deleted a file the other changed)
+- git status → fix files with markers <<<<<<< ======= >>>>>>> → git add → git commit (merge) / git rebase --continue
+- abort: git merge --abort / git rebase --abort
+- during rebase conflicts are resolved one commit at a time (may come up several times)
+
+-- cherry-pick
+- git cherry-pick <sha> — apply the changes of one commit to the current branch (a new commit with a new SHA)
+- example: a hotfix committed to main → cherry-pick into release/1.2
+- downside: the same change lives in two commits with different SHAs; not a replacement for merge
+
+-- reset vs revert
+- git revert <sha> — creates a NEW commit with the inverse changes; history is not rewritten → safe for shared branches (main)
+- git reset <sha> — moves the branch pointer back (commits "drop out" of history) → only for local / unpushed commits
+  * --soft — changes from the undone commits stay in staging
+  * --mixed (default) — changes stay in working files, but not in staging
+  * --hard — changes are destroyed (dangerous; only reflog can save you)
+- git restore <file> — discard uncommitted edits of a file; git restore --staged <file> — unstage a file
+- git commit --amend — redo the last commit (also rewrites history)
+
+-- Rescue commands
+- git reflog — log of HEAD movements; find a "lost" commit after reset --hard / a bad rebase → git reset --hard <sha from reflog>
+- git stash / git stash pop — temporarily shelve uncommitted changes (e.g. to switch to another branch)
+- git bisect — binary search for the commit that introduced a bug (you mark good/bad, git picks the middle)
+- git blame — who last changed a line and in which commit
+
+-- Other
+- tag — a fixed pointer to a commit (releases v1.2.0); annotated (git tag -a, with author and message) vs lightweight
+- .gitignore — which files not to track; doesn't affect already committed files → git rm --cached <file>
+- detached HEAD — HEAD points to a commit, not a branch; new commits become unreachable after switching away unless you create a branch (git switch -c name)
+
+-- Branching strategies
+- Git Flow — main + develop + feature/release/hotfix branches; for infrequent versioned releases; heavyweight
+- GitHub Flow — main is always deployable; short feature branches → PR → review → merge → deploy
+- Trunk-based — everyone merges small changes into main often (daily or more); unfinished work hidden behind feature flags; needs strong CI

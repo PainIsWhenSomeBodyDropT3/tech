@@ -1,18 +1,26 @@
 --- Event Sourcing
 - состояние сущности = результат применения последовательности событий (append-only log)
+- храним не текущее состояние, а все изменения; текущее состояние вычисляем
+- пример: счёт: Opened → Deposited(100) → Withdrawn(30) → balance = 70
+  (в CRUD хранили бы только balance=70 и историю потеряли)
 - отлично сочетается с CQRS; write side пишет events, read side строит projections
-- обычно async через broker; sync — точечные query к snapshot/projection
+- запись события в event store — синхронно в рамках команды; обновление проекций/других сервисов — обычно async
 
 -- Зачем
 - полная история агрегата (audit, time-travel, debug «как стало так»)
 - слабая связанность: подписчики реагируют на события
 - масштабируемые распределённые системы с eventual consistency
+- новые проекции можно построить задним числом, проиграв всю историю
 
--- Реализация
-- изменение агрегата → producer публикует domain event
-- consumer/projector обновляет read model / другие сервисы
-- актуальное состояние = replay всех events (или snapshot + tail)
-- хранилище: event store (Kafka log / EventStoreDB / своя таблица events)
+-- Реализация (поток команды)
+- пришла команда → загружаем агрегат: replay его events (или snapshot + хвост)
+- агрегат проверяет бизнес-правила → порождает новые events (сам state не пишем)
+- append events в stream агрегата с expected version (optimistic concurrency)
+- consumer/projector читает новые events → обновляет read model / уведомляет другие сервисы
+- хранилище: event store (EventStoreDB / своя таблица events в Postgres:
+  stream_id, version, type, payload, unique(stream_id, version))
+- Kafka — плохой primary event store: нельзя эффективно прочитать поток одного агрегата
+  и нет проверки expected version при записи; чаще используется как транспорт событий
 
 -- Snapshot
 - длинная история → replay дорогой; периодически сохраняем snapshot state
@@ -21,9 +29,11 @@
 
 -- Конфликты и доставка
 - concurrent update одного агрегата → version / optimistic concurrency
+  (оба прочитали версию 5, первый записал 6, второй получает конфликт и повторяет команду)
 - пропуски: упорядочивание, gap detection, sync по stream position
 - дубликаты: idempotent handlers + dedup по event id
-- schema evolution events: версионирование, upcasters; «переписать историю» — боль
+- schema evolution events: версионирование, upcasters (код, который на лету превращает старую версию
+  события в новую при чтении); «переписать историю» — боль
 
 -- Плюсы
 - audit trail из коробки; replay для новых проекций
@@ -33,11 +43,14 @@
 - eventual consistency + сложность ops
 - latency на rebuild; нужен snapshot/cache часто читаемых агрегатов
 - обучение команды; debugging сложнее CRUD
+- запросы «найди все заказы где ...» нельзя сделать по event store — только через проекции
+- удаление персональных данных (GDPR) при immutable логе — отдельная задача
 
 -- Подводные камни
 - «событие = DTO текущего стейта» вместо факта — ломает replay
-- менять прошлые events вместо новых compensating events
+- менять прошлые events вместо новых compensating events (ошибку исправляем новым событием, а не правкой старого)
 - нет idempotency → двойные побочные эффекты (деньги, письма)
+- при replay нельзя повторно делать side effects (слать письма) — replay только строит state
 - гигантский aggregate без snapshot → cold start ада
 
 -- Настройка / практика

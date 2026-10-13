@@ -1,26 +1,47 @@
 --- AWS Lambda
 - FaaS: код запускается в ответ на событие; pay-per-use
-- выгодна при низком/рваном трафике, коротком runtime, автоскейле без серверов
+- выгодна при низком/рваном трафике и коротких задачах: автоскейл без своих серверов, простой = $0
+- Go: runtime provided.al2023 (бинарник bootstrap), старый go1.x снят с поддержки
 
 -- Зачем
 - glue: S3/SQS/API GW/EventBridge → функция
 - быстрые workers без EC2 fleet для bursty jobs
 
+-- Способы вызова (частый вопрос)
+- synchronous — вызывающий ждёт ответ (API Gateway, ALB, SDK Invoke); ошибку ретраит сам клиент
+- asynchronous — событие кладётся во внутреннюю очередь (S3, SNS, EventBridge); Lambda сама ретраит 2 раза,
+  потом → DLQ / on-failure destination
+- event source mapping — Lambda сама поллит источник (SQS, Kinesis, DynamoDB Streams, Kafka) и вызывает функцию батчами
+
 -- Ограничения
 - max duration 15 мин
-- package: ~50 MB zip (direct) / больше через S3; image до ~10 GB
-- /tmp, concurrency quotas, ephemeral filesystem
+- memory 128 MB … 10 GB (CPU выдаётся пропорционально памяти)
+- package: 50 MB zip при прямой загрузке, 250 MB в распакованном виде (вместе с layers); image до 10 GB
+- /tmp: 512 MB по умолчанию, до 10 GB; эфемерный — не для хранения
+- payload синхронного вызова до 6 MB
+- concurrency: по умолчанию 1000 одновременных исполнений на регион/аккаунт (можно поднять);
+  reserved concurrency — гарантировать/ограничить лимит для конкретной функции
 - cold start при новых execution environments
 
 -- Cold start
-- первый invoke после простоя → init runtime + код (+ VPC ENI — больнее)
+- первый invoke после простоя → скачать код + init runtime + init-код функции (всё вне handler)
+- VPC: раньше создание ENI добавляло секунды; с 2019 (Hyperplane ENI) этот штраф почти убран
 - после выполнения среда живёт ещё ~минуты (reuse = warm)
+- одна среда обрабатывает один запрос за раз; параллельные запросы = параллельные среды
+- warm reuse: глобальные переменные / пул соединений к БД, созданные вне handler, переиспользуются между вызовами
+```go
+var db = mustOpenDB() // выполняется 1 раз на cold start
+func handler(ctx context.Context, e Event) error { return db.PingContext(ctx) }
+func main() { lambda.Start(handler) }
+```
+- много Lambda × свой пул к RDS = исчерпание connections → RDS Proxy
+- SnapStart (Java, Python, .NET) — снимок инициализированной среды → быстрый старт
 - каждый scale-out = потенциальный cold start
 - Provisioned Concurrency держит hot — платишь постоянно
 
 -- Стоимость
 - requests × GB-seconds (память × время) + data transfer
-- больше memory → больше CPU share (часто ускоряет и дешевеет wall time)
+- больше memory → больше CPU share → функция работает быстрее, и итоговая стоимость часто не растёт или даже падает
 - интеграции с другими AWS сервисами — отдельные $ и latency
 
 -- Плюсы
@@ -35,6 +56,8 @@
 -- Что деплоим
 - код (zip → S3 / container image → ECR) + конфиг (env, memory, timeout, IAM, triggers)
 - версии (immutable) + aliases (prod/stage указывают на version)
+  * $LATEST — изменяемая «черновая» версия: каждый update кода меняет её сразу → в prod не ссылаться
+  * publish-version → неизменяемая v7; alias prod → v7; откат = alias на v6
 - infra рядом: Terraform / SAM / Serverless Framework / CDK / CloudFormation
 
 -- Типичный pipeline

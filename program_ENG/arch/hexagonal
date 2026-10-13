@@ -1,7 +1,8 @@
 --- Hexagonal architecture (Ports & Adapters)
-- architecture where business logic is isolated from infrastructure
+- architecture where business logic is isolated from infrastructure (author — Alistair Cockburn)
 - core (domain/application) doesn't know about HTTP, SQL, Kafka — only interfaces (ports)
 - adapters implement ports for specific technologies
+- close relatives: Onion, Clean Architecture (Uncle Bob) — same idea: dependencies point toward the domain
 
 -- Why
 - test domain without DB/HTTP (mock adapters)
@@ -14,19 +15,35 @@
 - pure business logic, zero infrastructure imports
 
 -- Ports (interfaces)
-- inbound (driving): API handlers call use cases (ApplicationService.CreateOrder)
-- outbound (driven): OrderRepository, PaymentGateway, EventPublisher — interfaces
+- inbound (driving) — what the core can do: a use case interface (CreateOrderUseCase);
+  called from outside (HTTP handler, consumer)
+- outbound (driven) — what the core needs from the world: OrderRepository, PaymentGateway, EventPublisher — interfaces
+  that the core calls and the infrastructure implements
 
 -- Adapters
-- inbound: REST controller, gRPC, CLI, message consumer → calls port
-- outbound: PostgresOrderRepository, StripeClient, KafkaProducer → implements port
+- inbound (driving): REST controller, gRPC, CLI, message consumer → translates a request into a port call
+- outbound (driven): PostgresOrderRepository, StripeClient, KafkaProducer → implements port
+
+-- Example (Go)
+```
+// application: the port is declared where it is used
+type OrderRepository interface {
+    Save(ctx context.Context, o *domain.Order) error
+}
+// adapters/out/postgres: implements the interface implicitly
+type PgOrderRepo struct{ db *sql.DB }
+func (r *PgOrderRepo) Save(ctx context.Context, o *domain.Order) error { ... }
+// main: wiring — svc := app.NewOrderService(&PgOrderRepo{db})
+```
+- in tests an in-memory fake replaces PgOrderRepo
 
 -- Relation to DDD layers
 - Domain layer = hexagon center
 - Application layer = use cases + orchestration, also inside
 - Infrastructure = adapters (DB, HTTP, messaging)
 - Presentation = inbound adapters
-- dependency rule: arrows only inward (infra → app → domain)
+- dependency rule: dependency arrows only inward (infra → app → domain)
+  * achieved via DIP (dependency inversion): the core declares an interface, infrastructure implements it
 
 -- Pros
 - testability, swap infrastructure
@@ -36,11 +53,13 @@
 -- Cons
 - more boilerplate (interfaces, DTO ↔ domain mappers)
 - overkill for CRUD
-- easy to turn into «anemic domain + fat adapters»
+- easy to turn into «anemic domain + fat adapters» (logic leaks into adapters)
 
 -- Pitfalls
 - too many ports for every little thing — YAGNI
-- confusing with layered architecture (layers ≠ ports)
+- confusing with layered architecture (layers ≠ ports):
+  * classic layered: presentation → business → data access, the business layer DEPENDS on the DB layer
+  * hexagonal: dependency is inverted — the DB adapter depends on the core's interface; no "top/bottom", only "inside/outside"
 
 -- Code layout (typical)
 ```

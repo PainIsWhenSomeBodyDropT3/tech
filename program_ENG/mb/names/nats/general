@@ -1,46 +1,55 @@
 --- NATS
-- lightweight messaging system: pub/sub, request-reply, queue groups
+- lightweight messaging system (single Go binary): pub/sub, request-reply, queue groups
 - "baby broker" by resources and latency; core NATS ≠ heavy log like Kafka
+- addressing via subjects (orders.created) with wildcard subscriptions, no exchange/topic configs
 
 -- Modes
 -- standalone
 - one server: local, tests, simple service
-
 -- cluster
-- several servers: routing, balance, resilience to node failure
-
+- several servers (full mesh): a client connects to any, messages are routed between them
+- resilience to node failure: the client reconnects to another server by itself
 -- supercluster / gateway
 - clusters in different regions/DCs linked by gateways
-- geo-distribution with interest control (interest-based)
+- interest-based: a message goes to another cluster only if there is a subscriber there
+-- leaf node
+- lightweight connection of an "edge" server (edge/IoT/branch) to the main cluster
 
 -- Core NATS (without JetStream)
-- at-most-once essentially: no persistence to "wait for offline consumer"
-- no subscriber → message isn't stored (fire-and-forget)
-- no hard order/transactions like "heavy" brokers
+- at-most-once: no persistence, an offline consumer gets nothing
+- no subscriber → the message is simply dropped (fire-and-forget)
+- order: messages from one publisher arrive to a subscriber in send order; no global order
+- no transactions
 
--- JetStream (add-on)
-- Stream + Consumer; persist to disk/memory
+-- JetStream (built-in persistence layer, enabled with the -js flag)
+- Stream (stores messages) + Consumer (reads with its own cursor); persist to disk/memory
 - at-least-once via ack; pull/push consumers
+- "exactly-once": dedup by Nats-Msg-Id on publish + double ack (AckSync) on the consumer
 - replay, retention, replicas (Raft)
+- on top of JetStream: Key-Value store and Object Store
 
 -- Pros
 - low latency, simple ops, great realtime/fan-out
 - request-reply out of the box; horizontal cluster
 - JetStream adds persistence without going into Kafka complexity (for a while)
+- multi-tenancy: accounts (isolated subject namespaces), NKeys/JWT
 
 -- Cons (core)
 - at-most-once; no durable queue "out of the box"
 - no delivery / deferred storage guarantee without JetStream
-- no strict global order; no heavy transactions
+- no strict global order; no transactions
+-- Cons (JetStream vs Kafka)
+- smaller ecosystem (no Connect/Streams equivalents), lower peak throughput at huge volumes
 
 -- Pitfalls
 - building a "task queue" on core NATS — you'll lose jobs when offline
 - expecting Kafka semantics from core — disappointment
+- slow consumer: client can't keep up → buffer overflows → server drops the connection/messages
 - JetStream without monitoring disk/ack pending → backpressure surprises
-- payloads too large without claim-check
+- payloads too large (default max_payload 1MB) without claim-check
 
 -- Setup / practice
 - core for ephemeral signals; JetStream for work queues/events
-- cluster with enough N; TLS/NKeys/accounts for multi-tenant
+- cluster of 3+ (odd) servers for JetStream Raft; TLS/NKeys/accounts for multi-tenant
 - message size limits, slow consumer policy; metrics connections/lag
 - explicitly choose ack/policy on consumer — don't leave default "at random"

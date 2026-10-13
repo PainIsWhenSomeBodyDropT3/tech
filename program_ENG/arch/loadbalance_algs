@@ -1,32 +1,46 @@
 --- Load Balancer Algorithms
--- Round Robin
-- simple
-- all services receive same number of requests
-- doesn't consider service load
+- a load balancer (LB) distributes requests across several instances of a service (backend pool)
+- static algorithms (RR, Random, IP Hash) don't look at server state;
+  dynamic ones (Least Connections, Least Response Time, Resource Based) do
+- L4 vs L7: L4 balances TCP/UDP connections (doesn't see HTTP); L7 sees URL/headers/cookies
+  and can route by them (more in devops/nginx/upstream)
+- health checks: the LB regularly checks backends and removes failed ones from the pool — without this any algorithm sends traffic to a dead node
 
--- Least Connections 
-- effective for applications with long connection duration
-- distributes to services with fewer connections
-- doesn't consider service load
+-- Round Robin
+- simple: requests in a circle 1 → 2 → 3 → 1 ...
+- all services receive the same number of requests
+- doesn't consider service load or request weight
+- Weighted Round Robin — a more powerful server gets a bigger weight (3:1) → more requests
+
+-- Least Connections
+- effective for applications with long-lived connections (WebSocket, gRPC streams, DB proxies)
+- distributes to services with fewer active connections
+- considers load indirectly (via the number of connections), but not the weight of each request or server capacity
+  (Weighted Least Connections fixes the latter)
 
 -- Least Response Time (considers server response time)
-- sends request to server that responds fastest
-- doesn't consider service load
-- additional monitoring costs
+- sends request to the server that responds fastest (often combined with the number of active connections)
+- sees load indirectly: an overloaded server responds slower
+- additional monitoring costs (latency must be measured constantly)
 
--- Resource Based 
+-- Resource Based
 - good for even balancing
-- considers server load
+- considers server load (CPU/RAM — an agent on the server reports metrics to the LB)
 - high monitoring costs
 
--- IP Hash 
-- uses client IP for server selection
-- for session maintenance
-- scaling problems with service (because it's not stateless)
+-- IP Hash
+- uses hash(client IP) % N to pick a server → one client always lands on the same server
+- for session maintenance (sticky sessions) when the session is kept in server memory (stateful service)
+- scaling problems: N changes (server added/removed) → hash % N reshuffles almost all clients,
+  sessions are lost; fixed by consistent hashing (only ~1/N of keys move)
+- many clients behind one NAT/proxy → one IP → skewed load
 - doesn't consider service load
+- better: make the service stateless (sessions in Redis/JWT) and don't depend on stickiness
 
 -- Random
 - simplest
 - doesn't consider service load
 - if system is huge, then by probability theory - request distribution will be even
 - but random effect can lead to uneven distribution
+- Power of Two Choices: pick 2 random servers and send to the less loaded one —
+  almost as good as least connections, but cheap (used by Envoy, nginx random two)

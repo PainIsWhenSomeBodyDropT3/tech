@@ -1,25 +1,44 @@
 --- Amazon ElastiCache
-- managed in-memory cache/store: Redis или Memcached
-- аналог «RDS для SQL», только для Redis/Memcached в AWS
-- ускоряет чтение, session, rate-limit, pub/sub (Redis)
+- managed in-memory cache/store: Redis OSS, Valkey (open-source форк Redis, с 2024) или Memcached
+- аналог «RDS для SQL», только для Redis/Memcached в AWS: AWS делает патчи, failover, бэкапы
+- ускоряет чтение, session, rate-limit, pub/sub (Redis/Valkey)
+- живёт внутри VPC — доступен только из своей сети (не из интернета)
+- есть Serverless-вариант: без выбора node type, платишь за данные + запросы
 
 -- Зачем
-- снизить нагрузку на primary DB (cache-aside / read-through)
+- снизить нагрузку на primary DB и latency (RAM: доли мс vs мс-десятки мс у БД)
 - низкая latency для hot keys
 - Redis: структуры данных, locks, streams; Memcached: простой KV
 
+-- Стратегии кэширования (частый вопрос)
+- cache-aside (lazy loading): app читает кэш → miss → читает БД → кладёт в кэш с TTL
+  * + в кэше только то, что реально читают; − первый запрос медленный, возможны stale данные
+- write-through: app пишет в БД и сразу в кэш
+  * + кэш свежий; − пишем в кэш то, что могут никогда не прочитать
+- TTL всегда: ограничивает устаревание и рост памяти
+- eviction при нехватке памяти (Redis maxmemory-policy, обычно allkeys-lru / volatile-lru)
+- cache stampede: популярный ключ истёк → тысячи запросов разом в БД → lock/single-flight, jitter у TTL
+
 -- Redis vs Memcached (в ElastiCache)
--- Redis
-- persistence (AOF/RDB опции), replication, cluster mode
+-- Redis / Valkey
+- replication (primary + до 5 replicas), Multi-AZ auto-failover, snapshots (бэкапы)
+- cluster mode enabled: данные шардируются по 16384 hash slots между shards → горизонтальный scale записи
+- cluster mode disabled: 1 shard (primary + replicas) → scale только чтения и вертикально
 - rich data types, pub/sub, Lua, transactions
 - чаще default выбор
 
 -- Memcached
-- простой distributed cache, multithreaded
-- нет rich features Redis; проще горизонтально шардить объекты
+- простой distributed cache, multithreaded (лучше использует много ядер одной ноды)
+- нет persistence, replication, бэкапов: упала нода — её данные потеряны
+- шардирование на стороне клиента; простой KV без структур
 
 -- Возможности managed
-- patching, monitoring (CloudWatch), backups (Redis snapshots)
+- patching, monitoring (CloudWatch: CPU, Evictions, CacheHitRate, CurrConnections), backups (snapshots)
 - vertical scale (node type) + horizontal (shards / replicas)
 - Multi-AZ / failover для Redis replication groups
 - encryption in-transit / at-rest, AUTH / IAM (зависит от engine version)
+
+-- Подводные камни
+- кэш ≠ источник истины: всё в нём может пропасть → app обязан уметь читать из БД
+- инвалидация при записи в БД (удалить ключ после UPDATE), иначе stale данные
+- hot key / большой ключ упирается в одну ноду даже в cluster mode

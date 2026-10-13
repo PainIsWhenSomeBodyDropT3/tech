@@ -1,36 +1,55 @@
 --- interface in Go
-- set of methods = behavior contract; type satisfies implicitly (duck typing)
+- set of methods = behavior contract; a type satisfies it implicitly (duck typing): no implements keyword,
+  having all methods with matching signatures is enough
 - small interfaces at consumer (io.Reader), not "god" ones at provider
+- compile-time check that a type implements an interface: var _ io.Reader = (*MyReader)(nil)
 
 -- Why
 - polymorphism without inheritance
 - swap dependencies in tests (mock/fake)
 - standard library built on small interfaces
 
+-- Method set (which methods T and *T have) — frequent question
+- a value T has only value-receiver methods (func (t T) M())
+- a pointer *T has both value- and pointer-receiver methods
+- so if a method is declared on *T, then T does NOT implement the interface:
+  func (s *Svc) Run() {}  →  var r Runner = Svc{}  // error;  var r Runner = &Svc{}  // ok
+
 -- Runtime representation
--- interface{} / any (empty)
-- tab/type + data: pointer to type and to data (or direct value depending on size/version)
+-- interface{} / any (empty) — eface
+- _type + data: pointer to the type descriptor and pointer to the data
+- data is always a pointer (since Go 1.4); a non-pointer value is copied to the heap (except optimizations for small/constant values)
+  → assigning to an interface may allocate
 - any type implements empty interface
 
--- nonempty interface
-- itable: type + method table for this interface
+-- nonempty interface — iface
+- tab (*itab): type + interface + table of method pointers for this interface; itabs are cached globally
 - data: pointer to value
-- method call → indirection via itable
+- method call → indirect call via the itab (dynamic dispatch, usually not inlined)
 
 -- nil trap
+- an interface == nil only if BOTH type and value are nil
 - var p *T = nil; var i I = p → i != nil (type is in interface, value is nil)
-- check: i == nil is insufficient; need typed nil check or don't put nil pointer in interface
+- classic: func get() error { var e *MyErr; return e } → err != nil although "there's no error"
+- fix: don't put a nil pointer into an interface, return nil explicitly
+
+-- Comparing interfaces
+- i1 == i2 if dynamic types and values are equal
+- if the dynamic type is not comparable (slice, map) → runtime panic
 
 -- Type assertion / switch
-- x.(T) / x.(I) — only on interface value; at runtime
+- x.(T) / x.(I) — only on interface value; checked at runtime
 - ok form: v, ok := x.(T) — without panic
-- type switch: switch v := x.(type)
+- type switch: switch v := x.(type) { case int: ... case string: ... }
 - wrong assert without ok → panic
+
+-- Embedding interfaces
+- type ReadWriter interface { Reader; Writer } — union of method sets
 
 -- Pitfalls
 - typed nil in error/interface
-- huge interfaces → fragile implementation
+- huge interfaces → fragile implementation, hard to mock
 
 -- Practice
 - Accept interfaces, return structs (often)
-- define interface where it is used
+- define the interface where it is used (at the consumer), not next to the implementation

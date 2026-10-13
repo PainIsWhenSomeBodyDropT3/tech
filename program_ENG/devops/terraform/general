@@ -1,15 +1,24 @@
 --- Terraform
 - IaC (Infrastructure as Code): desired infrastructure state in code
-- language: HCL (human+machine); also JSON; XML almost unused in practice
+- declarative: you describe WHAT should exist ("3 instances"), not HOW (steps); Terraform computes the diff
+- language: HCL (human-friendly) or JSON (*.tf.json, usually machine-generated); XML is not supported
 - HCL: variables, locals, functions, modules — declarative + expressions
 - Terraform Registry — ready providers/modules
+- OpenTofu — open-source fork of Terraform (after HashiCorp switched to BSL in 2023), HCL-compatible
 
 -- Why
 - reproducible envs (dev/stage/prod); review via PR
+- one tool for many clouds/APIs (AWS, GCP, k8s, Cloudflare...)
+
+-- Terraform vs Ansible (common question)
+- Terraform — provisioning: create/delete infrastructure (VPC, DB, instances), keeps state
+- Ansible — configuration management: configure what already exists (packages, files on a server), procedural, no state
+- often together: Terraform creates a VM → Ansible/cloud-init configures it
 
 -- Basic cycle
 - write .tf → init (providers/modules) → plan → apply
-- state stores mapping resource address → real IDs/attrs
+- state stores mapping resource address → real IDs/attrs (see state_file)
+- Terraform builds a resource dependency graph and creates independent resources in parallel
 
 -- Example main.tf
 ```
@@ -25,7 +34,21 @@ resource "aws_instance" "helloworld" {
 ```
 - resource "TYPE" "NAME" → address TYPE.NAME in state
 
+-- Key blocks
+- resource — something Terraform creates and manages
+- data — only reads something existing (data "aws_ami" "ubuntu" — find the latest AMI), creates nothing
+- variable / output / locals — inputs, outputs, computed internal values
+- dependencies: implicit via a reference (subnet_id = aws_subnet.a.id) or explicit depends_on
+
+-- Meta-arguments (often asked)
+- count = 3 — N copies, address aws_instance.web[0]; remove one from the middle → indexes shift → recreation
+- for_each = toset(["a","b"]) — copies by key, address aws_instance.web["a"]; more stable than count
+- lifecycle:
+  * create_before_destroy — on replacement create the new one first, then delete the old (less downtime)
+  * prevent_destroy — forbid deletion (protect a prod DB)
+  * ignore_changes — don't touch fields changed externally (e.g. tags set by an autoscaler)
+
 -- Providers / modules
-- provider = cloud/API plugin (aws, gcp, azurerm, k8s…)
-- module = reusable config chunk with inputs/outputs
-- pin versions (required_providers, module source version)
+- provider = cloud/API plugin (aws, gcp, azurerm, k8s…), translates HCL into API calls
+- module = reusable config chunk with inputs/outputs (see modules)
+- pin versions (required_providers, module source version); exact versions are locked in .terraform.lock.hcl (commit it to git)

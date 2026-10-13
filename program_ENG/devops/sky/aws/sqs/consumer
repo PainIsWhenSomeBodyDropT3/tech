@@ -25,6 +25,9 @@
 -- Idempotency
 - mandatory (at-least-once)
 - key: business-id / MessageId + unique in DB
+- example: INSERT INTO processed(msg_id) ... ON CONFLICT DO NOTHING in the same transaction as the business write;
+  conflict → message already processed → just delete
+- FIFO: while a group's message is in flight, further messages of that group are not delivered (order per group)
 
 -- Pitfalls
 - delete before success → silent loss

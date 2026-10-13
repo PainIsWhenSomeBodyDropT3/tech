@@ -1,38 +1,60 @@
 --- Cassandra — wide-column NoSQL
-- распределённая OLTP-ориентированная БД (AP/BASE по CAP)
-- язык CQL ≈ SQL по синтаксису, но другая модель (нет JOIN/FK/triggers)
-- проектирование от запросов (query-first), не от нормализации
+- распределённая OLTP-ориентированная БД (AP/BASE по CAP), рассчитана на огромный поток записей
+- язык CQL ≈ SQL по синтаксису, но другая модель (нет JOIN/FK, ограниченные WHERE/GROUP BY)
+- проектирование от запросов (query-first), не от нормализации: одна таблица под один запрос, данные дублируются
+
+-- Архитектура
+- masterless: все узлы равны, любой может быть координатором запроса → нет single point of failure
+- кольцо (token ring): hash(partition key) → token → узел, отвечающий за этот диапазон (consistent hashing, vnodes)
+- RF (replication factor) — сколько копий партиции хранится на разных узлах (обычно 3)
+- gossip — узлы обмениваются состоянием «кто жив» peer-to-peer
 
 -- Модель данных
 - keyspace → table → partition key (+ clustering columns)
-- wide-row: много ячеек под одним partition key
-- primary key определяет и уникальность, и физическое размещение (hash partition)
+- partition key — определяет, на каком узле лежат данные (hash partition)
+- clustering columns — порядок сортировки строк ВНУТРИ партиции на диске
+- пример: PRIMARY KEY ((user_id), created_at) → все сообщения пользователя в одной партиции, отсортированы по времени
+  * быстро: WHERE user_id = ? AND created_at > ?
+  * нельзя эффективно: WHERE created_at > ? без user_id (пришлось бы обойти весь кластер)
+- wide-row: много строк (ячеек) под одним partition key
+- primary key определяет и уникальность, и физическое размещение
+- INSERT и UPDATE — оба upsert (без чтения перед записью): повторный INSERT молча перезапишет строку
 
 -- Consistency / транзакции
-- BASE + tunable consistency: ONE / LOCAL_ONE / QUORUM / ALL на R и W
+- BASE + tunable consistency: ONE / LOCAL_ONE / QUORUM / LOCAL_QUORUM / ALL на R и W
+- QUORUM = RF/2 + 1; R + W > RF → чтение видит последнюю запись (QUORUM+QUORUM при RF=3)
+- конфликты решаются LWW по timestamp записи
 - нет классических multi-row ACID; LWT (lightweight transactions) = Paxos на partition
-- LWT дорогой — только для rare critical paths (unique username)
+  * пример: INSERT INTO users (name) VALUES ('bob') IF NOT EXISTS; UPDATE ... IF balance = 100
+- LWT дорогой (несколько round-trip'ов) — только для rare critical paths (unique username)
+
+-- Как реплики догоняют друг друга
+- hinted handoff — координатор хранит запись для упавшей реплики и отдаёт её, когда та вернётся
+- read repair — при чтении нашли расхождение между репликами → чинят
+- anti-entropy repair (nodetool repair) — регулярная полная сверка реплик; обязателен чаще gc_grace_seconds
 
 -- Почему быстрые записи
-- append в commit log + запись в memtable (память)
+- append в commit log + запись в memtable (память) — никаких чтений и random I/O
 - SSTable immutable: write = новый файл, не update-in-place
 - нет тяжёлых secondary indexes на каждый write (secondary — отдельная боль)
 - старые версии чистятся compaction'ом
 
 -- Путь чтения (упрощённо)
-- row cache → key cache (где key в SSTable)
-- memtable
-- bloom filter / index summary → нужные SSTable → merge по timestamp
+- row cache (если включён) → memtable
+- для каждого SSTable: bloom filter («ключа точно нет?») → key cache / partition index → данные
+- merge версий из memtable и SSTables по timestamp (побеждает самая свежая)
+- поэтому чтение дороже записи
 
 -- Плюсы
 - линейный scale-out, высокая write throughput
 - multi-DC replication из коробки
 - tunable consistency под SLA
+- нет мастера → нет failover-простоя
 
 -- Минусы
 - нет JOIN → денормализация и дубли
 - hot partitions (один partition key на весь мир)
-- secondary indexes / ALLOW FILTERING — антипаттерны
+- secondary indexes / ALLOW FILTERING (разрешить запрос без ключа = скан кластера) — антипаттерны
 - repair / compaction / tombstones нужно админить
 
 -- Подводные камни
@@ -42,5 +64,5 @@
 
 -- Setup / практика
 - RF=3, LOCAL_QUORUM в multi-AZ
-- partition key с хорошим cardinality; избегать unbounded wide rows
+- partition key с хорошим cardinality; избегать unbounded wide rows (ограничивать партицию, напр. (user_id, month))
 - мониторить pending compaction, tombstone warnings, read latency

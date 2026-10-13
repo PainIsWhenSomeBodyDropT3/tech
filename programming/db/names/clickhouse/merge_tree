@@ -19,18 +19,28 @@
 
 -- Primary key / ORDER BY
 - определяет сортировку данных в part и sparse primary index
-- хорошо: колонки частых фильтров в начале ORDER BY
-- плохо: высококардинальный UUID первым в ключе
+- sparse (разреженный) index: одна запись индекса не на строку, а на гранулу (по умолчанию 8192 строк)
+  * индекс крошечный и целиком в RAM; запрос по ключу читает только гранулы с подходящим диапазоном
+  * поэтому точечный lookup одной строки всё равно читает ~8192 строк — это не OLTP
+- PRIMARY KEY НЕ уникален: две строки с одинаковым ключом спокойно вставятся
+- хорошо: колонки частых фильтров в начале ORDER BY, от низкой кардинальности к высокой: ORDER BY (event_type, user_id, ts)
+- плохо: высококардинальный UUID первым в ключе (сортировка по остальным колонкам теряет смысл)
+- data skipping indexes (minmax, set, bloom_filter) — доп. индексы, позволяющие пропускать гранулы по другим колонкам
 
--- Сжатие (типично)
--- Dictionary encoding
-- повтор строк → словарь {Paris:0, London:1} + индексы [0,1,0,…]
--- Run-length (RLE)
-- AAABBBAAA → (A,3)(B,3)(A,3) — отлично на sorted low-cardinality
+-- Сжатие
+- каждая колонка сжимается отдельно; одинаковые данные рядом + сортировка по ORDER BY → сжатие в разы
+- общие идеи колоночного сжатия:
+  * dictionary encoding: повтор строк → словарь {Paris:0, London:1} + индексы [0,1,0,…] (в CH — тип LowCardinality(String))
+  * run-length (RLE): AAABBBAAA → (A,3)(B,3)(A,3) — отлично на sorted low-cardinality
+- в ClickHouse конкретно: кодек LZ4 (default) или ZSTD (сильнее, медленнее) + спец. кодеки перед ними:
+  * Delta / DoubleDelta — хранить разницу соседних значений (timestamps, счётчики)
+  * Gorilla — для float-метрик
+  * пример: ts DateTime CODEC(DoubleDelta, ZSTD)
 
 -- Семейство
 - MergeTree — базовый
-- ReplacingMergeTree — дедуп по версиям (не мгновенно!)
+- ReplacingMergeTree — оставляет последнюю версию строки с тем же ORDER BY ключом, но только при merge (не мгновенно!)
+  * точный результат сразу: SELECT ... FINAL (дороже) или GROUP BY + argMax(value, version)
 - Summing / Aggregating — pre-agg при merge
 - Collapsing / VersionedCollapsing — «удаления» через sign
 - ReplicatedMergeTree — ZooKeeper/Keeper для реплик

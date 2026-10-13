@@ -1,18 +1,26 @@
 --- Event Sourcing
 - entity state = result of applying a sequence of events (append-only log)
+- we store not the current state but all changes; the current state is computed
+- example: account: Opened → Deposited(100) → Withdrawn(30) → balance = 70
+  (in CRUD we'd store only balance=70 and lose the history)
 - pairs well with CQRS; write side writes events, read side builds projections
-- usually async via broker; sync — point queries to snapshot/projection
+- appending an event to the event store is synchronous within the command; updating projections/other services is usually async
 
 -- Why
 - full aggregate history (audit, time-travel, debug "how it became so")
 - loose coupling: subscribers react to events
 - scalable distributed systems with eventual consistency
+- new projections can be built retroactively by replaying the whole history
 
--- Implementation
-- aggregate change → producer publishes domain event
-- consumer/projector updates read model / other services
-- current state = replay of all events (or snapshot + tail)
-- storage: event store (Kafka log / EventStoreDB / own events table)
+-- Implementation (command flow)
+- a command arrives → load the aggregate: replay its events (or snapshot + tail)
+- the aggregate checks business rules → produces new events (state itself is not written)
+- append events to the aggregate's stream with expected version (optimistic concurrency)
+- consumer/projector reads new events → updates read model / notifies other services
+- storage: event store (EventStoreDB / own events table in Postgres:
+  stream_id, version, type, payload, unique(stream_id, version))
+- Kafka is a poor primary event store: you can't efficiently read one aggregate's stream
+  and there's no expected-version check on write; it's more often used as event transport
 
 -- Snapshot
 - long history → replay is expensive; periodically save snapshot state
@@ -21,9 +29,11 @@
 
 -- Conflicts and delivery
 - concurrent update of one aggregate → version / optimistic concurrency
+  (both read version 5, the first writes 6, the second gets a conflict and retries the command)
 - gaps: ordering, gap detection, sync by stream position
 - duplicates: idempotent handlers + dedup by event id
-- schema evolution of events: versioning, upcasters; "rewrite history" — pain
+- schema evolution of events: versioning, upcasters (code that converts an old event version
+  to the new one on the fly when reading); "rewrite history" — pain
 
 -- Pros
 - audit trail out of the box; replay for new projections
@@ -33,11 +43,14 @@
 - eventual consistency + ops complexity
 - latency on rebuild; need snapshot/cache for frequently read aggregates
 - team learning curve; debugging harder than CRUD
+- queries like "find all orders where ..." can't be run on the event store — only via projections
+- deleting personal data (GDPR) with an immutable log is a separate problem
 
 -- Pitfalls
 - "event = DTO of current state" instead of a fact — breaks replay
-- mutate past events instead of new compensating events
+- mutate past events instead of new compensating events (fix a mistake with a new event, not by editing an old one)
 - no idempotency → double side effects (money, emails)
+- side effects (sending emails) must not be repeated during replay — replay only rebuilds state
 - giant aggregate without snapshot → cold start hell
 
 -- Setup / practice

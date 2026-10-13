@@ -1,16 +1,36 @@
 --- Exam topics (testing)
-- see notes in test
+- each question = what you can really be asked in an interview
+- notes on the topic — path in [brackets] next to the block header; if the answer is in another file, the path is next to the question
 
---- TDD
-- red → green → refactor
-- test-first vs test-after
-- BDD, characterization tests — when what
-- pros/cons, when appropriate / not
-- antipatterns: interdependent tests, fragile tests, big fixtures
-- behavior vs implementation testing
-- performance testing ≠ unit TDD
+--- TDD  [test/tdd]
+? What is TDD and how does the red → green → refactor cycle work?
+? How does test-first differ from test-after?
+? What is BDD and how does it differ from TDD?
+? What are characterization tests and when are they used?
+? When is TDD appropriate and when is it overkill?
+? Pros and cons of TDD?
+? Name test anti-patterns and why they are bad.
+? How does testing behavior differ from testing implementation?
+? Can you check performance with unit tests?
 
---- Unit / Integration / E2E in CI
-- unit: every commit/PR, fast, mocks
-- integration: PR/main, after unit; testcontainers + real deps; before deploy
-- e2e: after deploy to staging (+ smoke after prod); full user flow
+--- Unit tests and test doubles  [test/unit]
+? What is a unit test and what should NOT be in it?
+? What do FIRST / AAA mean?
+? What's the difference between stub, fake, spy and mock?
+? State-based vs interaction-based testing? Why is overusing mocks dangerous?
+? How do you substitute a dependency in a Go test?
+? What are table-driven tests in Go and why t.Run?
+? What does coverage show and why is 100% a bad goal?
+
+--- Pyramid and test types  [test/unit, test/integration, test/e2e]
+? What is the test pyramid?
+? What's the difference between unit, integration and e2e tests?
+? What do integration tests catch that unit tests don't?
+? How do you isolate data in integration tests?
+? What are contract tests and why use them in microservices?
+? Why are e2e tests flaky and how do you fight it?
+
+--- Unit / Integration / E2E in CI  [test/integration, test/e2e]
+? Where in CI/CD do unit, integration and e2e tests run?
+? Why isn't e2e used as the only gate on every PR?
+? How do you separate integration tests from unit tests in Go?

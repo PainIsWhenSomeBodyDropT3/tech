@@ -1,53 +1,91 @@
--- Replication 
-- data distribution between nodes of one system to maintain consistency and fault tolerance 
+-- Replication
+- copying THE SAME data to several nodes (unlike sharding, where each node holds its own part)
+- why: fault tolerance (a node dies — data is on another), read scaling, closer to users (geo),
+  backups/reports from a replica without loading the master
+- terms: master = leader = primary (accepts writes); slave = follower = replica = standby (copy)
 
 --- types
--- Master-Master
-- splits write load 
-- each M can have several slaves
-- if M dies, it can be replaced by slave
-- can have data replica lag between M-M and also between M-S
-- supports synchronous, asynchronous, semi-asynchronous replication
-- need to resolve data conflicts when simultaneously writing to different masters
-conflict resolution - last write wins, merge, versioning
-
--- Master-Slave 
-- read performance
-- no write conflicts
-- when M dies, S can become M
+-- Master-Slave (single leader)
+- all writes go to one M, it ships changes to S; reads can go to S
+- scales reads, not writes
+- no write conflicts (single writer)
 - write bottleneck
-- supports synchronous, asynchronous, semi-asynchronous, readonly replication
+- when M dies, S can become M (failover: manual or automatic, e.g. Patroni)
+  * with async replication the last transactions that didn't reach S are lost
+- supports synchronous, asynchronous, semi-synchronous replication; replicas are usually read-only
 
+-- Master-Master (multi leader)
+- writes can go to several M, each forwards changes to the others
+- pro: writes stay available if one M dies; can write to the nearest DC (geo)
+- does NOT really scale writes: each write is still applied on all masters
+- each M can have several slaves
+- can have data replica lag between M-M and also between M-S
+- main problem — conflicts when the same row is written on different masters at the same time
+- conflict resolution - last write wins (by timestamp, loses data), merge, versioning (keep both versions, resolve later),
+  or avoid them: one user's writes always go to the same M
+
+-- Leaderless (Dynamo-style: Cassandra, DynamoDB, Riak)
+- no master: client/coordinator writes to several replicas at once
+- quorums: a write is acked by W replicas, a read asks R replicas; R + W > N → reads see fresh data
+- lagging replicas catch up via read repair / hinted handoff / anti-entropy repair
+
+--- Topologies (how nodes pass changes)
 -- Chain (M-S subtype)
-- all links are arranged like a snake
+- nodes form a chain: M → S1 → S2 → S3, each passes to the next
+- offloads M (it sends to only one node)
 - large delays if need to wait until all nodes update
-- if node drops out, chain breaks
-- if M dies - next node becomes it, and old M becomes like S and moves to end of chain
+- if a middle node drops out, the chain breaks (the tail stops getting data until it's rebuilt)
+- if M dies - the next node becomes M; the old M, once recovered, joins the end of the chain as S
 
 -- Star (M-S subtype)
-- when all links are connected to M
-- if M dies, write becomes unavailable, but read is normal - and need to choose new M
+- all S are connected directly to M (the most common setup)
+- if M dies, writes become unavailable, but reads are fine - and a new M must be chosen
 
--- Full mesh
-- very much traffic
-- each node is connected to another and sends updates
-- very many conflicts
-- all nodes are equal
+-- Full mesh (usually for M-M)
+- every node is connected to every other and sends it updates; all nodes are equal
+- a lot of traffic (N*(N-1) links)
+- a lot of conflicts
 
--- Synchronous replication types
-- leader + first slave - semi-asynchronous, chance to read outdated data
-- leader + all slaves - fully synchronous, more latency, data is current
+--- Synchronous / asynchronous / semi-synchronous
+-- Synchronous
+- M confirms COMMIT to the client only after the replica(s) have written the changes
+- pro: no data loss if M dies (RPO = 0)
+- con: write latency = slowest replica; a replica is down → writes stall
 
--- Asynchronous replication
+-- Semi-synchronous (semi-sync)
+- M waits for an ack from at least one replica, the rest are async
+- compromise: data is guaranteed on at least 2 nodes, moderate latency
+- reading from async replicas can still return stale data
+
+-- Asynchronous
+- M replies to the client immediately, changes go to replicas in the background
 - much less latency than synchronous
-- but need to resolve conflicts (M-M)
-- replica lag
+- cons: replica lag; when M dies the last writes are lost; in M-M — conflicts
 
--- pros
-- CAP theorem (CP, CA, AP)
-- fault tolerance (only not with CA)
+--- Replication lag — problems when reading from replicas
+- read-your-writes: the user saved the profile, refreshed the page (read from replica) — sees old data
+  * fix: read own data from master for N seconds after a write / wait for the WAL position on the replica
+- monotonic reads: two requests went to different replicas — data "went back in time"
+  * fix: pin the user to one replica (sticky)
+
+--- CAP theorem
+- a distributed system can guarantee only two of three properties at once:
+  * C (consistency) — every read sees the latest write
+  * A (availability) — every live node responds
+  * P (partition tolerance) — the system works when the network between nodes is split
+- networks always break → P is mandatory; the real choice during a partition is C or A:
+  * CP: refuse to answer rather than return stale data (etcd, ZooKeeper, PG with sync replication)
+  * AP: answer, possibly with stale data (Cassandra, DynamoDB)
+  * CA — only a single node / no network, i.e. not a distributed system
+
+-- replication pros
+- fault tolerance and HA (there is a node to replace a dead one)
+- read scaling
+- geo: a replica closer to users
 
 -- cons
-- brain-split problems
-- resource-intensive to restore replicas after failures
-- large network delays 
+- split-brain: after a network split two nodes both think they are master and accept writes → data diverges
+  * fix: quorum/consensus (Raft, etcd in Patroni), fencing (forcibly "kill" the old master)
+- replica lag and related read anomalies
+- resource-intensive to restore/rebuild replicas after failures
+- network delays (especially with sync across DCs)

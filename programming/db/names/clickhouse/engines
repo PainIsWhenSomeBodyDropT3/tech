@@ -25,16 +25,18 @@
 
 -- Special / Integration
 -- Distributed
-- прокси-таблица: шардирует INSERT/SELECT по кластеру
-- сама данные не хранит (или не как primary store)
+- прокси-таблица поверх локальных MergeTree-таблиц на шардах; сама данные не хранит
+- INSERT: раскладывает строки по шардам по sharding key
+- SELECT: отправляет запрос на все шарды параллельно и сливает результаты
 
 -- Buffer
 - буфер в RAM перед flush в целевую таблицу
 - сглаживает мелкие inserts (осторожно с потерей при crash)
 
--- Kafka / RabbitMQ / S3 / HDFS / MySQL / PostgreSQL / JDBC
-- читать/писать внешние системы как таблицы
+-- Kafka / RabbitMQ / S3 / HDFS / MySQL / PostgreSQL / JDBC (integration / external engines)
+- читать/писать внешние системы как таблицы, данные хранятся во внешней системе
 - ETL и streaming ingest
+- типичный пайплайн: Kafka engine table → materialized view → MergeTree (MV на каждый блок из Kafka пишет в MergeTree)
 
 -- Dictionary
 - in-memory key-value для JOIN/обогащения (часто с external source)

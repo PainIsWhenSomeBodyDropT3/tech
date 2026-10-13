@@ -1,6 +1,7 @@
 --- Compaction (Cassandra)
 - background merge of several SSTables into new ones
 - removes stale row versions / tombstones
+- tombstone — a deletion marker: SSTables are immutable, so DELETE (and an expired TTL) writes a "tombstone" instead of erasing data
 - reduces file count → speeds up reads
 
 -- Why
@@ -13,12 +14,12 @@
 2. merge by partition/clustering key
 3. new SSTable(s) written
 4. old ones marked and deleted after
-5. tombstones live until gc_grace_seconds expires
+5. tombstones live until gc_grace_seconds expires (default 10 days) — so the deletion can reach all replicas via repair
 
 -- Strategies (main)
 -- SizeTiered (STCS)
 - merges SSTables of similar size
-- default-ish historically, write-heavy ok
+- default strategy (historically), good for write-heavy
 - read amplification can be high
 
 -- Leveled (LCS)
@@ -31,7 +32,7 @@
 - ideal when data is append-mostly and TTL
 
 -- UCS (Unified) — modern versions
-- unified strategy with tunable balance
+- Cassandra 5.0+: one strategy tunable between STCS-like and LCS-like behavior; recommended for new tables
 
 -- Pros
 - controls SSTable count
@@ -44,9 +45,10 @@
 - compaction lag → disk full risk
 
 -- Pitfalls
-- gc_grace_seconds too small → resurrected deletes (zombie)
+- gc_grace_seconds too small or repair not run more often than it → the tombstone is purged before reaching a replica
+  that was down → that replica "resurrects" deleted data (zombie)
 - wrong strategy for workload (TWCS on hot updates)
-- disk < 50% free — compaction can stall
+- disk < 50% free — compaction can stall (STCS temporarily needs space for old + new SSTable)
 - throttle too hard → forever backlog
 
 -- Tuning

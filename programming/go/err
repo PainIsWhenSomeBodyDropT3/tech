@@ -1,30 +1,45 @@
 --- Errors в Go
-- error — интерфейс с методом Error() string
-- значения, не исключения: if err != nil явно
+- error — встроенный интерфейс с одним методом: type error interface { Error() string }
+- значения, не исключения: функция возвращает err последним результатом, вызывающий явно проверяет if err != nil
 - sentinel + wrapping (fmt.Errorf %w) — стандартная модель
-
 
 -- Создание
 - errors.New("msg") — sentinel / простая ошибка
-- fmt.Errorf("ctx: %w", err) — wrap с цепочкой
-- fmt.Errorf("ctx: %v", err) — без unwrap (Is/As ломаются)
-- custom type + Unwrap() для полей/кодов
+  * sentinel — заранее объявленная переменная-ошибка пакета: var ErrNotFound = errors.New("not found")
+- fmt.Errorf("ctx: %w", err) — wrap: добавляет контекст и сохраняет исходную ошибку внутри (цепочка)
+- fmt.Errorf("ctx: %v", err) — только текст, без unwrap (Is/As исходную ошибку уже не найдут)
+- custom type + Unwrap() для полей/кодов:
+  type NotFoundError struct{ ID string }
+  func (e *NotFoundError) Error() string { return "not found: " + e.ID }
+- errors.Join(e1, e2) / несколько %w в одном Errorf (Go 1.20+) — объединить ошибки; Is/As проверяют все
 
 -- errors.Is
-- target в цепочке unwrap? if errors.Is(err, sql.ErrNoRows)
-- == или метод Is(error) bool
+- есть ли конкретная ошибка (значение) где-то в цепочке unwrap? if errors.Is(err, sql.ErrNoRows)
+- сравнивает каждую ошибку цепочки через == или ее метод Is(error) bool
+- err == ErrX без Is сломается, как только кто-то обернет ошибку
 
 -- errors.As
-- найти typed error в цепочке: var e *MyErr; errors.As(err, &e)
+- есть ли в цепочке ошибка нужного ТИПА; если да — кладет ее в переменную:
+  var e *NotFoundError
+  if errors.As(err, &e) { log.Println(e.ID) }
 - когда нужны поля (код, retryable)
+- Is — сравнение со значением, As — поиск по типу
 
--- errgroup (x/sync/errgroup)
-- группа G + первая ошибка → cancel context
-- Wait() → первая non-nil; fail-fast fan-out
-- не путать с WaitGroup (там нет error)
+-- ловушка typed nil
+- func f() error { var e *MyErr = nil; return e } → f() != nil (интерфейс с типом и nil-значением; см. interface)
+- возвращать явно return nil
 
+-- errgroup (golang.org/x/sync/errgroup)
+- группа goroutines + первая ошибка → cancel context
+- g, ctx := errgroup.WithContext(ctx); g.Go(func() error {...}); err := g.Wait()
+- Wait() → первая non-nil; fail-fast fan-out; SetLimit(n) — ограничение параллелизма
+- не путать с WaitGroup (там нет error и отмены)
+
+-- error vs panic
+- error — ожидаемые ситуации (нет записи, таймаут, невалидный ввод)
+- panic — баг программиста / невосстановимое состояние (см. defer_panic_recover)
 
 -- Практика
 - wrap на границах: fmt.Errorf("repo.Get: %w", err)
-- логировать один раз наверху
+- логировать один раз наверху (иначе одна ошибка в логах N раз)
 - тесты через Is/As, не exact string

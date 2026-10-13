@@ -1,5 +1,5 @@
 --- BASE
-- модель consistency для распределённых систем (антипод ACID)
+- модель consistency для распределённых систем (противопоставляют ACID)
 - Basically Available, Soft state, Eventual consistency
 - типична для NoSQL (Cassandra, DynamoDB, Riak) и AP-систем по CAP
 
@@ -20,8 +20,13 @@
 
 -- Eventual Consistency
 - без новых updates все реплики сойдутся к одному значению
+- пример: лайк/пост виден другу не сразу, а через секунду, когда реплика догонит
 - время сходимости зависит от replication, repair, network
-- conflict resolution: LWW, vector clocks, CRDT, application merge
+- conflict resolution (если одну запись изменили на разных репликах):
+  * LWW (last write wins) — побеждает запись с бОльшим timestamp; просто, но молча теряет данные
+  * vector clocks — версии по узлам, позволяют понять «конфликт или одна запись новее»
+  * CRDT — структуры, которые мержатся без конфликтов (счётчики, множества)
+  * application merge — приложение само сливает версии (корзина = объединение)
 
 -- BASE vs ACID
 -- ACID
@@ -33,13 +38,15 @@
 - feeds, counters, session cache, IoT, social
 
 -- Tunable consistency (пример Cassandra)
-- ONE / QUORUM / ALL на read и write
+- ONE / QUORUM / ALL на read и write (сколько реплик должны ответить)
+- QUORUM = RF/2 + 1 (RF — число реплик); при R + W > RF чтение гарантированно видит последнюю запись
+  * пример: RF=3, W=QUORUM(2), R=QUORUM(2) → 2+2 > 3 → strong consistency
 - можно приблизиться к «почти ACID» ценой latency/availability
 
 -- Плюсы
 - высокая доступность и scale-out
 - проще шардировать без global locks
-- дешевле latency на write path
+- ниже latency записи: не ждём подтверждения от всех реплик
 
 -- Минусы
 - сложная семантика для разработчика
@@ -48,6 +55,6 @@
 
 -- Подводные камни
 - «eventual» ≠ «скоро» — при partition может быть долго
-- read-your-writes не дан бесплатно
+- read-your-writes не дан бесплатно (записал на одну реплику, прочитал с другой — старое значение)
 - путать BASE с «нет consistency» — consistency есть, но отложенная
-- бизнес-правила в app layer вместо DB constraints
+- инварианты приходится проверять в приложении — DB constraints между узлами нет

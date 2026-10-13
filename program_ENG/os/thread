@@ -1,32 +1,45 @@
 --- Thread
-- smallest scheduling unit in the kernel (OS thread)
+- smallest scheduling unit in the kernel (OS thread): the kernel hands out CPU to threads, not processes
 - inside a process: shared address space + FD + heap
+- a process has at least 1 thread (main thread)
 
 -- Per-thread state
-- registers (including PC/SP)
-- own stack (usually fixed size)
-- thread-local storage (TLS)
-- priority / affinity / state (running, blocked…)
+- registers (including PC — address of the current instruction, SP — top of the stack)
+- own fixed-size stack (Linux default 8 MB of virtual memory, Windows 1 MB)
+- thread-local storage (TLS) — variables where each thread has its own copy
+- priority / affinity (which cores it may run on) / state (running, blocked…)
 
 -- Shared in the process
 - heap, globals, code, open files
 - → synchronization needed for concurrent writes
 
 -- Context switch
-- save regs/stack pointer of thread A → load B
-- OS thread switch = syscall/kernel path (more expensive than user-level)
-- cache/TLB effects — hidden cost
+- what: the OS takes a thread off the CPU and puts another one on
+- when: time slice expired (timer interrupt → preemption), the thread blocked (I/O, mutex, sleep), a higher-priority thread woke up
+- how: save thread A's registers into its kernel structure → scheduler picks the next one → load thread B's registers
+- runs in kernel mode (entered via interrupt or syscall) → ~a few μs
+- threads of one process: same address space; different processes: also page table switch and TLB flush → more expensive
+- hidden cost: "cold" L1/L2 caches and TLB after the switch
+- too many threads → many switches → CPU spent on switching instead of work
+
+-- Preemptive vs cooperative
+- preemptive: the OS forcibly takes a thread off by timer — all modern OSes work this way
+- cooperative: a task yields the CPU itself; one "greedy" task hangs the rest
+- Go: before 1.14 goroutines yielded only at certain points (function calls, channels); since 1.14 the runtime preempts asynchronously (via a signal)
 
 -- Models
--- 1:1 (NPTL / modern Linux)
-- user pthread ↔ kernel task
+-- 1:1 (NPTL / modern Linux, Java before virtual threads)
+- user pthread ↔ kernel task; the OS schedules
+
+-- N:1 (old green threads)
+- all user threads on one OS thread → no parallelism, a blocking syscall stalls everyone
 
 -- M:N
-- many user threads on fewer OS threads (Go runtime, green threads)
-- own scheduler in userspace
+- many user threads on fewer OS threads (Go runtime, Java virtual threads)
+- own scheduler in userspace; Go: G (goroutine) runs on M (OS thread) via P (context, GOMAXPROCS of them) — [go/scheduler]
 
 -- Risks
 - data race on shared mutable state
 - deadlock / livelock / starvation
 - stack overflow (small stack + deep recursion)
-- too many threads → memory + scheduling overhead
+- too many threads → memory (a stack each) + scheduling overhead → hence thread pools / goroutines

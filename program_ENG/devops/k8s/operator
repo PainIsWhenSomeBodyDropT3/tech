@@ -1,7 +1,13 @@
 --- Operator
+- Operator = CRD (new resource type) + your own controller that manages it
+- idea: encode an admin's knowledge ("how to bring up a DB cluster, do failover, backup, upgrade") in code
+  that runs in the cluster 24/7; the user just writes YAML "I want Postgres with 3 nodes"
+- examples: CloudNativePG / Zalando (Postgres), Strimzi (Kafka), Prometheus Operator, cert-manager
+
 -- can write using
-- Operator framework (go library or helm or ansible)
-- kubebuilder
+- kubebuilder — Go framework (generates CRDs, controller skeleton) on top of the controller-runtime library
+- Operator SDK (part of Operator Framework) — also built on kubebuilder for Go, plus Helm / Ansible
+  variants without code (Helm operator = "helm upgrade when the CR changes")
 
 --- what is needed
 -- Custom Resource Definition (CRD)
@@ -30,6 +36,16 @@ For CRD – this will be a custom controller, written specifically for your appl
 it takes actions to bring system to needed state (creates/updates Pods, ConfigMaps, StatefulSets etc.).
 - operator = long-running process; Reconcile runs on CR create/update/delete and on requeue (not "cron every N").
 - idempotency is mandatory: a repeated Reconcile must not break an already-correct state.
+- level-triggered, not edge-triggered: Reconcile receives only the object name (not "what changed")
+  and looks at the full current state every time → a missed event is not a problem.
+- reads objects from a local cache (informer), not from the API every time — cheap to call often.
+
+-- ownerReferences and finalizers
+- ownerReference to the CR in child objects (StatefulSet, Service) → delete the CR — k8s GC deletes the children;
+  also a change in a child wakes the parent's Reconcile (Owns(...) in controller-runtime)
+- finalizer — a string in metadata.finalizers: while it is there the object isn't deleted (only DeletionTimestamp is set)
+  → the controller gets to clean up external stuff (S3 bucket, DNS record, cloud DB), then removes the finalizer
+- a controller bug / removed operator → objects with a finalizer hang in Terminating
 
 -- Reconcile stages (literally)
 1. Event / trigger — watch: CR created/updated/deleted, or a child object changed, or RequeueAfter fired
@@ -49,7 +65,7 @@ it takes actions to bring system to needed state (creates/updates Pods, ConfigMa
 ```go
 func (r *OrderClusterReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
     // 1. load CR
-    var oc appsv1.OrderCluster
+    var oc ordersv1.OrderCluster
     if err := r.Get(ctx, req.NamespacedName, &oc); err != nil {
         return ctrl.Result{}, client.IgnoreNotFound(err) // CR deleted — ok
     }
@@ -112,3 +128,8 @@ operator automatically scales cluster, considers sharding or replica configurati
 -- Health monitoring
 - Operator can monitor application status (using probes, logs or metrics)
 and try to take self-healing actions.
+
+-- When you DON'T need an operator
+- stateless service: Deployment + Service + Helm/Kustomize is enough
+- an operator is your own code in the cluster's control path: it must be tested, upgraded, monitored
+- for DBs/brokers take a mature existing operator rather than writing your own

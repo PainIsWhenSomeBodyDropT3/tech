@@ -1,21 +1,21 @@
 --- NATS Message
 - единица передачи: subject + payload + optional headers/reply
-- lightweight: нет обязательной schema, нет offset как в Kafka
+- lightweight: нет обязательной schema, нет offset как в Kafka (в JetStream вместо него stream sequence)
 
 -- Зачем понимать структуру
 - subject = routing; reply = request-reply
-- headers для metadata; message_id → idempotency (JetStream)
+- headers для metadata; Nats-Msg-Id → дедупликация (JetStream)
 
 -- Поля
 -- subject — куда публикуем (полный path, без wildcards)
--- payload — raw bytes (JSON/protobuf/…); лимит ~1MB default
--- reply — inbox для ответа; пустой = fire-and-forget
--- headers — Content-Type, Nats-Msg-Id, trace (NATS 2.2+)
--- JetStream meta — sequence, timestamp при receive (для ack)
+-- payload — raw bytes (JSON/protobuf/…); лимит max_payload 1MB default (настраивается)
+-- reply — inbox-subject, куда ждут ответ (request-reply); пустой = ответ не нужен
+-- headers — Content-Type, Nats-Msg-Id, trace (с NATS 2.2+)
+-- JetStream meta — stream sequence, consumer sequence, число доставок, timestamp (нужны для ack/redelivery)
 
 -- Core vs JetStream
 - Core: ephemeral, at-most-once; нет subscriber → drop
-- JetStream: durable, ack, replay; Msg-Id → dedup window
+- JetStream: durable, ack, replay; Nats-Msg-Id → dedup window (default 2 мин)
 
 -- Практика
 - schema_version + Content-Type в headers

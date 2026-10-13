@@ -1,58 +1,73 @@
 --- Subquery (PostgreSQL)
-- query inside another SQL (in SELECT / FROM / WHERE / HAVING)
-- returns scalar, one row, or a set of rows
-- filtering and computation tool; often replaceable by CTE/JOIN
+- a query inside another SQL statement (in SELECT / FROM / WHERE / HAVING)
+- returns a scalar, one row, or a set of rows
+- a filtering and computation tool; often replaceable by CTE/JOIN
 
 -- Why
-- express "set for IN / EXISTS"
-- compute derived table in FROM
+- express "a set for IN / EXISTS"
+- compute a derived table in FROM
 - scalar expressions (price / avg)
 
 -- Kinds
 -- Scalar
-- one column, one row — in SELECT list or comparison
+- one column, one row — in the SELECT list or a comparison
+- SELECT name FROM products WHERE price > (SELECT avg(price) FROM products);
+- returned 0 rows → NULL; returned >1 row → error
 
 -- Row / Table
 - IN (subquery), FROM (subquery) AS t
-- derived table must have alias
+- a derived table must have an alias (optional since PG 16)
 
 -- Correlated
-- references outer query columns
+- references columns of the outer query
+  SELECT u.name, (SELECT count(*) FROM orders o WHERE o.user_id = u.id) FROM users u;
 - logically runs "for each outer row" → often slow
-- optimizer sometimes decorrelates, but not always
+- the optimizer sometimes decorrelates (EXISTS/IN → semi-join), but scalar subqueries in the SELECT list — no
 
 -- Uncorrelated
-- independent of outer — can compute once
+- independent of outer — computed once (InitPlan in EXPLAIN)
+
+-- LATERAL (PG)
+- a subquery in FROM that may reference tables to its left — a "correlated derived table"
+- typical case: top-N per group
+  SELECT u.id, o.* FROM users u
+  CROSS JOIN LATERAL (SELECT * FROM orders WHERE user_id = u.id ORDER BY created_at DESC LIMIT 3) o;
 
 -- EXISTS vs IN vs JOIN
 -- EXISTS
 - semi-join semantics, good for "is there at least one"
-- short-circuit
+- short-circuit: stops at the first matching row
+- NOT EXISTS handles NULLs correctly — the preferred way to say "there is none"
 
 -- IN
-- NULL semantics are tricky; large lists → better JOIN/EXISTS
+- NULL semantics are tricky:
+  * x NOT IN (1, 2, NULL) → never TRUE (result is NULL) → the query returns 0 rows
+  * i.e. if the NOT IN subquery returns even one NULL — the result is empty
+- big value lists → better JOIN/EXISTS or = ANY(array)
 
 -- JOIN
 - when you need columns from both sides or fewer correlations
+- note: a 1:N JOIN multiplies rows, EXISTS doesn't
 
 -- CTE (WITH)
-- readability; in older PG sometimes optimization fence
-- RECURSIVE — separate case
+- readability; before PG 12 — always an optimization fence (materialized), since PG 12 usually inlined
+- RECURSIVE — separate case (see CTE)
 
 -- Pros
-- expressiveness, logic locality
+- expressiveness, locality of logic
 - EXISTS reads like a business rule
 
 -- Cons
-- correlated subqueries → N+1 at SQL level
+- correlated subqueries → N+1 at the SQL level
 - nesting kills readability
 - hidden seq scans without indexes
 
 -- Pitfalls
-- correlated aggregate in SELECT list on huge table
-- "subquery always slower than JOIN" — myth; look at EXPLAIN
+- a correlated aggregate in the SELECT list on a huge table
+- NOT IN with a subquery that can return NULL
+- "a subquery is always slower than JOIN" — myth; look at EXPLAIN
 
 -- Practice
-- correlation → JOIN / WINDOW / CTE where plan is better
-- index on join columns
-- EXPLAIN (ANALYZE) before and after rewrite
+- correlation → JOIN / WINDOW / LATERAL / CTE where the plan is better
+- index the linking columns
+- EXPLAIN (ANALYZE) before and after rewriting

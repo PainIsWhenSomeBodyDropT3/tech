@@ -1,29 +1,46 @@
 -- Upstream
-- distributes requests across servers in a group to avoid overloading one server
-- backup - used if another server is unavailable
-- weight - the higher, the more requests go to that server
+- a named group of backend servers; proxy_pass http://<upstream_name> spreads requests across them
+- why: don't overload one server + survive one of them going down
+- weight - the higher, the more requests go to that server (weight=2 → twice as many as weight=1)
+- backup - gets traffic only when all primary servers are unavailable
+- down - server marked as disabled (maintenance)
 
 -- Loadbalance methods
-- Round robin — in turn (default)
-- least connection — to backend with fewer active conn
-- hash $request_uri — sticky by URI (one URI → one backend)
-- IP hash (ip_hash) — sticky by client IP, session affinity without cookies
-- consistent hash — minimal reshuffle when adding/removing backend (nginx plus / hash module)
+- Round robin — in turn, respecting weight (default, nothing to write)
+- least_conn — to the backend with the fewest active connections (good when request durations vary)
+- hash $request_uri — same key → same backend (useful for backend-side caches)
+- ip_hash — sticky by client IP, session affinity without cookies
+- hash $key consistent — consistent hashing (ketama): adding/removing a backend remaps
+  only ~1/N of keys, not almost all of them (available in open-source nginx)
+- least_time, sticky cookie, active health checks — nginx plus only
+```
+upstream backend {
+  least_conn;            # or: ip_hash; / hash $request_uri consistent;
+  server app1:8080;
+  server app2:8080;
+}
+```
 
 -- ip_hash / consistent hash — why
-- stateful sessions without shared session store
-- ip_hash: one IP → one server; IP changed (mobile) → another server
-- consistent hash: better when scaling backend pool, fewer cache misses
-- doesn't help if you need true session — better JWT or Redis session
+- stateful sessions without a shared session store (session lives in a specific backend's memory)
+- ip_hash: one IP → one server; IP changed (mobile) → another server → session lost
+- many clients behind one NAT → all on one backend → skew
+- consistent hash: better when scaling the backend pool, fewer cache misses
+- doesn't help if you need a true session — better a stateless backend (JWT) or a shared store (Redis)
 
 -- Health check
+- open-source nginx — passive checks: nginx watches errors of real requests
+- max_fails=3 fail_timeout=3s → 3 failures within 3s → server excluded for 3s, then retried
+- active checks (periodically calling /health itself) — nginx plus or third-party modules
+- proxy_next_upstream error timeout — on error retry the request on the next server
+  (careful with non-idempotent POSTs)
 upstream backend {
  server backend1.example.com:1234 max_fails=3 fail_timeout=3s;
  server backend2.example.com:1234 max_fails=3 fail_timeout=3s;
 }
 
 -- HTTP load balance
-- location - shows http endpoint
+- http block: upstream + server/location with proxy_pass (L7 — sees URL, headers)
 upstream backend {
  server 10.10.12.45:80 weight=1;
  server app.example.com:80 weight=2;
@@ -36,7 +53,8 @@ server {
 }
 
 -- TCP\UDP loadbalance
-- listen - shows which port to listen on
+- stream block (outside http): L4 balancing — nginx doesn't understand HTTP, just moves bytes (DBs, MQTT, DNS)
+- listen - which port to listen on (for UDP: listen 53 udp;)
 stream {
  upstream mysql_read {
  server read1.example.com:3306 weight=5;

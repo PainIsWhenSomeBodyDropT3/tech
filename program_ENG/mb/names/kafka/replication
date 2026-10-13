@@ -1,47 +1,51 @@
 --- Kafka Replication
 - each partition is replicated to N brokers (replication factor = RF)
-- one leader + (RF-1) followers per partition
+- one leader + (RF-1) followers per partition; replicas of one partition are always on different brokers
 
 -- Leader / Follower
 -- Leader
 - accepts writes from producer
 - serves reads to consumer (by default)
 - one leader per partition
-
 -- Follower (replica)
-- pulls data from leader (replicate)
-- does not accept write/read from clients (except preferred leader election)
-- on leader failure — one follower becomes leader
+- fetches data from the leader itself — pull replication
+- doesn't accept writes; consumer reads — only with follower fetching (KIP-392, rack-aware)
+- on leader failure — one follower from ISR becomes leader
+- preferred leader = first replica in the list; after a broker recovers, leadership returns to it
+  (so leaders are spread evenly again) — it's about balancing, not about reads
 
 -- ISR (In-Sync Replicas)
-- replicas that don't lag the leader more than replica.lag.time.max.ms
-- only ISR members can become leader (if unclean.leader.election.enable=false)
-- min.insync.replicas — minimum ISR for acks=all write
+- replicas that lag the leader no more than replica.lag.time.max.ms (default 30s)
+- lagging → removed from ISR; caught up → returns
+- only ISR members can become leader (if unclean.leader.election.enable=false, default)
+- min.insync.replicas — minimum ISR for a write with acks=all to be accepted
+
+-- High Watermark (HW)
+- HW = offset up to which the data exists on all ISR
+- consumers only see messages below HW → won't read what could be lost on leader change
 
 -- replication factor
 - RF=3 — industry default for prod
 - RF=1 — dev only, broker loss = data loss
 - RF > brokers count — impossible
 
--- Producer acks / durability
--- acks=0
-- fire and forget, no guarantee
+-- Example: RF=3, min.insync.replicas=2, acks=all
+- 1 broker down → ISR=2 → writes and reads work
+- 2 down → ISR=1 < 2 → producer gets NotEnoughReplicas, writes stop; reads work
+- result: survive 1 failure without data loss and without losing writes
 
--- acks=1
-- leader wrote → ok; follower may not have caught up → loss if leader crashes before replicate
-
--- acks=all (-1)
-- leader + all ISR confirmed → strongest durability
-- fail if ISR < min.insync.replicas
+-- Producer acks / durability (details in producer)
+- acks=0 — fire and forget; acks=1 — leader only; acks=all — all ISR
+- acks=all fails if ISR < min.insync.replicas
 
 -- What on broker failure
-- partitions where broker was leader → controller elects new leader from ISR
-- partitions where follower → other replicas continue, under-replicated until recovery
-- broker returns → catch-up replicate → back in ISR
-- if all ISR lost + unclean election — data loss risk
+- partitions where the broker was leader → controller elects new leader from ISR
+- partitions where it was follower → keep working, but under-replicated (fewer replicas than RF)
+- broker returns → catches up → back in ISR
+- all ISR lost: either wait for them (unavailability) or unclean election — out-of-sync replica becomes leader → data loss
 
 -- Setup (prod checklist)
 - RF=3, min.insync.replicas=2, acks=all
 - unclean.leader.election.enable=false
-- monitor under-replicated partitions, offline replicas
-- replica.fetch.max.bytes, num.replica.fetchers tuning
+- broker.rack — replicas in different AZs/racks
+- monitor UnderReplicatedPartitions, OfflinePartitionsCount, ISR shrink/expand

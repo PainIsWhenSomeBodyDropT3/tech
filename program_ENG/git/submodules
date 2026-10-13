@@ -3,6 +3,7 @@
 - parent repository holds a reference to the submodule commit
 - .gitmodules file (in the parent repo) lists all submodules along with their URLs and local paths.
 - each submodule has its own .git (so all ordinary git operations are available for it)
+  * in modern git it's a pointer file; the actual data lives in parent/.git/modules/<name>
 
 -- Submodule vs Subtree vs Vendoring
 -- Submodule
@@ -23,12 +24,14 @@
 - git submodule add <url> path — add
 - git submodule deinit -f path && git rm path — remove
 - .gitmodules: path, url, branch (optional)
-- parent commit pins submodule SHA — reproducible builds
+- parent commit pins submodule SHA (a special gitlink entry in the tree) — reproducible builds
 
 -- Working with submodules
 -- clone
 - git clone --recurse-submodules
 - or: git submodule init && git submodule update
+- in one command for an already cloned repo: git submodule update --init --recursive (--recursive — for nested submodules)
+- git config submodule.recurse true — pull/checkout/switch will update submodules automatically
 
 -- pull/update
 - git submodule update --remote — take latest commit of tracked branch
@@ -46,7 +49,7 @@
 
 -- merge conflicts
 - conflict in parent when two branches updated submodule to different SHA
-- resolve: pick needed SHA, cd submodule && git checkout <sha>
+- resolve: pick needed SHA, cd submodule && git checkout <sha>, then in the parent: git add submodule_path && git commit
 - don't merge .git/modules manually
 
 -- typical problems

@@ -15,11 +15,13 @@
 -- FIFO queue
 - Content-Based Deduplication and/or MessageDeduplicationId
 - MessageGroupId required (order within group)
-- duplicates with same dedup id in 5 min window are cut by SQS
+- duplicates with same dedup id in 5 min window are cut by SQS (SendMessage returns ok, but no second copy lands in the queue)
+- MessageGroupId = e.g. orderId: ordering within an order, different orders processed in parallel
+  * one group id for everything → strictly sequential, no parallelism
 - producer can still "send dupes" over the network — they won't enter the queue (if dedup is ok)
 
 -- Send practice
-- SendMessage: body ≤ 256 KB
+- SendMessage: body ≤ 1 MiB (previously 256 KB); larger → S3 + reference
 - MessageAttributes — metadata without parsing body
 - DelaySeconds — delayed visibility (per-message or queue default)
 

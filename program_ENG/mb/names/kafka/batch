@@ -4,24 +4,36 @@
 
 -- Why batch
 - one ProduceRequest for N records instead of N requests
-- compression is effective only on several messages
+- compression is effective only on several messages (repeated fields compress well)
 - lowers CPU/network overhead under high load
 
 -- How it forms
-- producer accumulates records in RecordAccumulator per partition
-- flush when: batch.size reached OR linger.ms expired OR buffer full / flush()
-- on broker the batch is written to partition log as a sequence of records
+- producer accumulates records in RecordAccumulator — a separate batch per partition
+- a batch is sent when: batch.size is full OR linger.ms expired OR flush() is called
+- buffer.memory (default 32MB) — shared buffer; when full → send() blocks up to max.block.ms, then errors
+- on the broker the batch is written to the partition log as is (record batch), without unpacking
+- the consumer also gets data in batches (fetch.min.bytes, fetch.max.wait.ms, max.poll.records)
 
 -- Key parameters
 -- batch.size
 - max bytes per batch per partition (default 16KB)
 - too small → almost no batching
-- too large → latency + memory pressure
+- too large → more memory; latency doesn't grow by itself if linger.ms is small
 
 -- linger.ms
-- how long to wait for batch accumulation (default 0 = send ASAP)
-- >0 — trade latency for throughput
+- how long to wait for batch accumulation
+- default 0 (send ASAP) before Kafka 4.0; since 4.0 default = 5ms
+- >0 — a bit of latency in exchange for throughput (e.g. 5–20ms)
 
 -- compression.type
-- none | gzip | snappy | lz4 | zstd
-- compression at batch level, not message
+- none | gzip | snappy | lz4 | zstd (lz4/zstd are common choices)
+- the whole batch is compressed, not individual messages
+- the broker stores it compressed (topic compression.type=producer); the consumer decompresses
+
+-- Errors: the batch fails as a whole
+- ack/error comes for the whole batch → every record's callback in it gets the same error
+  * e.g. timeout (delivery.timeout.ms), NotEnoughReplicas, RecordTooLarge
+- retry resends the whole batch
+- without idempotence + max.in.flight.requests.per.connection > 1 a retry can break ordering
+  * batch1 failed, batch2 written, batch1 retried → order 2,1
+- with enable.idempotence=true (default since 3.0) order is preserved with in.flight ≤ 5

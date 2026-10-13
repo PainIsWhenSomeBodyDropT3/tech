@@ -1,37 +1,55 @@
---- Monolith vs Microservices 
+--- Monolith vs Microservices
+- monolith — one application, one deploy, usually one DB
+- microservices — a set of small independently deployable services, each with its own data,
+  communicating over the network (API/events)
 
 -- Monolith pros
 - simple while small
 - fast to deploy updates while small
-- easy to test
-- for applications that need to be released quickly
-- no ACID problems
-- easy to query multiple tables
-- easy to deploy
+- easy to test (everything in one process, e2e is simpler)
+- for applications that need to be released quickly (MVP, startup)
+- no ACID problems (one DB — regular transactions)
+- easy to query multiple tables (JOIN)
+- easy to deploy (one artifact)
+- calls between modules are in-memory function calls, no network latency or failures
 - suitable for small team
 
 -- Monolith cons
-- single codebase
+- single codebase — as it grows, modules get tangled ("big ball of mud")
 - dependency on one technology stack
-- failure of one module leads to failure of entire application
-- complexity of implementing new functionality\testing\deploying updates when grows
-- not suitable for large teams
+- failure of one module (memory leak, panic) leads to failure of the entire application
+- scales only as a whole (one module needs more resources — copy the whole monolith)
+- complexity of implementing new functionality\testing\deploying updates when it grows
+- not suitable for large teams (everyone gets in each other's way in one repo and release)
 
 -- Microservices pros
-- independent teams
-- fault tolerance
+- independent teams (service = team, Conway's law: architecture mirrors the organization's structure)
+- fault tolerance — one service failing doesn't take everything down, BUT only with timeouts/CB/fallback
 - scaling of individual components
 - independence from technology stack
-- ease of adding new functionality
+- ease of adding new functionality within one service
 - independence of component deployment
 
 -- Microservices cons
-- ACID complexities
-- additional administration
-- choice of interaction mechanism between services
-- problems with resource queries from different services
-- difficult to test e2e
+- ACID complexities (distributed transactions → saga, see arch/transaction_problem_in_MS)
+- additional administration (CI/CD per service, k8s, monitoring, tracing)
+- choice of interaction mechanism between services (see arch/microservice_rpc)
+- problems with resource queries from different services (no JOIN → API composition / CQRS)
+- the network is unreliable: latency, partial failures, contract versioning
+- difficult to test e2e and debug (need distributed tracing)
+
+-- Modular monolith (the middle ground)
+- one deploy, but inside clear modules per bounded context with explicit interfaces and no shared tables
+- cheap start + readiness to extract a module into a separate service later
+- common advice: start with a modular monolith, not with microservices
+
+-- When to move to microservices
+- many teams get in each other's way, different parts need different scale/release frequency
+- mature DevOps practices exist (CI/CD, observability); otherwise you get a distributed monolith
 
 -- How to split monolith into microservices?
-- choosing splitting strategy based on business capabilities
-- based on domain model (DDD) 
+- choosing splitting strategy based on business capabilities (business capability — what the business does:
+  order management, billing, delivery)
+- based on domain model (DDD: subdomains → bounded contexts, see arch/DDD)
+- Strangler Fig — gradual migration: put a proxy/gateway in front of the monolith, extract one function at a time
+  into a new service and switch its route; the monolith "shrinks", no big-bang rewrite

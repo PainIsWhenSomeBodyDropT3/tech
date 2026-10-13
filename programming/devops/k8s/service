@@ -1,10 +1,23 @@
 --- Service
-- стабильный endpoint (VIP / DNS) перед набором pod
-- selector → Endpoints/EndpointSlice; kube-proxy (или eBPF) балансирует
+- стабильный endpoint (виртуальный IP + DNS имя) перед набором pod
+- selector (labels) → EndpointSlice со списком IP Ready pod'ов → kube-proxy (или eBPF) балансирует
 
 -- Зачем
-- pod IP эфемерны — Service даёт стабильное имя
-- service discovery: my-svc.my-ns.svc.cluster.local
+- pod IP эфемерны (pod пересоздан — новый IP) — Service даёт стабильное имя
+- service discovery через DNS: my-svc.my-ns.svc.cluster.local (внутри того же ns хватит my-svc)
+- балансировка между репликами
+
+-- Порты
+- port — порт самого Service (на ClusterIP)
+- targetPort — порт контейнера, куда идёт трафик (может быть именем порта)
+- nodePort — порт на каждой ноде (для NodePort/LoadBalancer)
+  * пример: port 80 → targetPort 8080: клиенты ходят на my-svc:80, app слушает 8080
+
+-- Как работает ClusterIP
+- ClusterIP — виртуальный IP: его не слушает ни один процесс
+- kube-proxy на каждой ноде ставит iptables/IPVS правила: пакет на ClusterIP:port → DNAT на случайный pod IP
+- балансировка per TCP connection, не per request (важно для gRPC/keep-alive — см. tips/grpc+loadbalance)
+- pod не Ready (readiness fail) → убран из EndpointSlice → трафик не получает
 
 -- Типы
 -- ClusterIP (default)
@@ -12,25 +25,33 @@
 - основной тип для внутренней связности
 
 -- NodePort
-- открывает порт на каждой node (30000–32767)
+- ClusterIP + открывает порт на каждой node (30000–32767): NodeIP:nodePort → pod
 - для lab / перед external LB; в проде чаще LB или Ingress
 
 -- LoadBalancer
-- cloud provider создаёт внешний LB → nodes/pods
+- NodePort + cloud provider (cloud-controller-manager) создаёт внешний LB → nodes/pods
 - дорого если на каждый микросервис
+- externalTrafficPolicy: Local — трафик только на pod'ы этой ноды, сохраняется IP клиента
+  (Cluster, default — может уйти на другую ноду лишний hop, source IP теряется из-за SNAT)
 
 -- ExternalName
-- CNAME на внешний DNS (не proxy)
-- удобно для миграций / внешних зависимостей
+- DNS CNAME на внешнее имя (db.example.com), без selector и без proxy
+- удобно для миграций / внешних зависимостей: app ходит на my-db, а куда — решает Service
 
 -- Headless (clusterIP: None)
-- DNS возвращает pod IP напрямую
-- StatefulSet, client-side LB (gRPC)
+- нет VIP и балансировки kube-proxy: DNS возвращает список IP всех Ready pod'ов
+- StatefulSet: плюс DNS запись на каждый pod (app-0.my-svc.ns.svc.cluster.local)
+- client-side LB (gRPC), peer discovery в кластерах БД
+
+-- Service без selector
+- endpoints задаёшь вручную (EndpointSlice) — например, на внешнюю БД по IP
 
 -- Session affinity
-- ClientIP — sticky sessions (осторожно с scale)
+- sessionAffinity: ClientIP — один клиент IP → один pod (default timeout 3 часа)
+- осторожно: за NAT все клиенты = один IP → перекос нагрузки
 
 -- Настройка
-- Service ClusterIP + Deployment labels match
-- наружу: Ingress (HTTP) или LoadBalancer (нужен внешний IP)
+- Service ClusterIP + Deployment labels match (selector = labels в pod template)
+- наружу: Ingress (HTTP) или LoadBalancer (нужен внешний IP / L4)
 - headless для StatefulSet / client LB
+- проверить: kubectl get endpointslices -l kubernetes.io/service-name=my-svc (пусто → selector не совпал или pod не Ready)

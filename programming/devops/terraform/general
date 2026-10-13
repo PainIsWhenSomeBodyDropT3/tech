@@ -1,15 +1,24 @@
 --- Terraform
 - IaC (Infrastructure as Code): желаемое состояние инфраструктуры в коде
-- язык: HCL (human+machine); также JSON; XML почти не используют на практике
+- декларативный: описываешь ЧТО должно быть («3 инстанса»), а не КАК (шаги); Terraform сам вычисляет diff
+- язык: HCL (human-friendly) или JSON (*.tf.json, обычно генерят машиной); XML не поддерживается
 - HCL: переменные, locals, functions, modules — declarative + expressions
 - Terraform Registry — готовые providers/modules
+- OpenTofu — open-source форк Terraform (после смены лицензии HashiCorp на BSL в 2023), совместим по HCL
 
 -- Зачем
 - воспроизводимые env (dev/stage/prod); review через PR
+- один инструмент для многих облаков/API (AWS, GCP, k8s, Cloudflare...)
+
+-- Terraform vs Ansible (частый вопрос)
+- Terraform — provisioning: создать/удалить инфраструктуру (VPC, БД, инстансы), хранит state
+- Ansible — configuration management: настроить то, что уже есть (пакеты, файлы на сервере), процедурный, без state
+- часто вместе: Terraform поднимает VM → Ansible/cloud-init её настраивает
 
 -- Базовый цикл
 - write .tf → init (providers/modules) → plan → apply
-- state хранит mapping resource address → real IDs/attrs
+- state хранит mapping resource address → real IDs/attrs (см. state_file)
+- Terraform строит граф зависимостей ресурсов и создаёт независимые параллельно
 
 -- Пример main.tf
 ```
@@ -25,8 +34,21 @@ resource "aws_instance" "helloworld" {
 ```
 - resource "TYPE" "NAME" → адрес TYPE.NAME в state
 
--- Providers / modules
-- provider = плагин облака/API (aws, gcp, azurerm, k8s…)
-- module = переиспользуемый кусок конфига с inputs/outputs
-- pin versions (required_providers, module source version)
+-- Ключевые блоки
+- resource — то, что Terraform создаёт и которым управляет
+- data — только читает существующее (data "aws_ami" "ubuntu" — найти последний AMI), ничего не создаёт
+- variable / output / locals — входы, выходы, вычисляемые внутренние значения
+- зависимости: неявные через ссылку (subnet_id = aws_subnet.a.id) или явные depends_on
 
+-- Мета-аргументы (спрашивают)
+- count = 3 — N копий, адрес aws_instance.web[0]; удалишь из середины → индексы сдвинутся → пересоздание
+- for_each = toset(["a","b"]) — копии по ключу, адрес aws_instance.web["a"]; стабильнее, чем count
+- lifecycle:
+  * create_before_destroy — при замене сначала создать новый, потом удалить старый (меньше downtime)
+  * prevent_destroy — запрет удаления (защита prod БД)
+  * ignore_changes — не трогать поля, которые меняют снаружи (например, теги от autoscaler)
+
+-- Providers / modules
+- provider = плагин облака/API (aws, gcp, azurerm, k8s…), переводит HCL в API-вызовы
+- module = переиспользуемый кусок конфига с inputs/outputs (см. modules)
+- pin versions (required_providers, module source version); точные версии фиксирует .terraform.lock.hcl (коммитить в git)

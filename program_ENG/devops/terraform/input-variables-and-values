@@ -8,6 +8,7 @@
 
 -- variables.tf (name is conventional)
 - variable "name" { type, description, default, sensitive, validation }
+- usage in code: var.name
 - these are input variables — root/module interface
 - without default and without value → prompt or error in CI
 
@@ -17,8 +18,14 @@
 - other file: -var-file=prod.tfvars
 - secrets not in git (TF_VAR_*, CI secrets, Vault, SSM)
 
--- Value sources (simplified)
-- -var / -var-file → TF_VAR_* → tfvars/auto → default → prompt
+-- Value source precedence (strongest to weakest; a later source overrides an earlier one)
+1. -var / -var-file on the CLI (if several — the last on the command line wins)
+2. *.auto.tfvars (in alphabetical file order)
+3. terraform.tfvars.json, then terraform.tfvars
+4. env TF_VAR_name
+5. default in the variable block
+6. nothing set → interactive prompt (error in CI)
+- example: default = "t3.micro", TF_VAR_instance_type=t3.small, -var instance_type=t3.large → t3.large
 
 -- Types
 - string, number, bool, list, set, map, object, tuple
@@ -26,11 +33,15 @@
 
 -- Validation / sensitive
 - validation { condition, error_message }
-- sensitive = true hides in UI/logs, but not from state
+- sensitive = true hides the value in plan/apply output and logs, but it is stored in plain text in state
 
 -- Module inputs
 - module "x" { source = "..." var = ... }
-- outputs of another module → inputs of current
+- outputs of another module → inputs of current: db_host = module.database.endpoint
+
+-- Outputs and locals (for completeness)
+- output "name" { value = ... } — a module's "return"; root outputs are printed after apply (terraform output)
+- locals { name = "${var.env}-app" } — computed internal constants, not passed from outside
 
 -- Setup
 - declare variable (type + description + default?)

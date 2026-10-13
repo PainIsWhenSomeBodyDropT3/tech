@@ -1,7 +1,8 @@
 --- Pod
-- минимальная deployable единица в Kubernetes
-- 1+ контейнеров, разделяющих network namespace и volumes
+- минимальная deployable единица в Kubernetes (контейнер отдельно не запустить — только в pod)
+- 1+ контейнеров, разделяющих network namespace (один IP, общие порты) и volumes
 - обычно 1 app-контейнер (+ sidecar: proxy, log shipper)
+- pod эфемерен: умер — создаётся новый pod с новым именем и IP (не «воскресает»)
 
 -- Зачем
 - atomic scheduling unit: вместе живут, вместе умирают на одной node
@@ -9,24 +10,50 @@
 - shared volumes для обмена данными
 
 -- Жизненный цикл
-- Pending → Running → Succeeded/Failed
-- restartPolicy: Always | OnFailure | Never
+- phase: Pending (принят, но не запущен: ждёт scheduler или скачивает image) → Running
+  → Succeeded (все контейнеры завершились с 0) / Failed (хоть один с ошибкой); Unknown — нода не отвечает
+- restartPolicy: Always (default) | OnFailure | Never — касается контейнеров внутри pod,
+  рестарт происходит в том же pod на той же ноде
+- частые статусы в kubectl get pods (это не phase, а причина ожидания контейнера):
+  * CrashLoopBackOff — контейнер падает сразу после старта, kubelet перезапускает с паузой 10s, 20s, 40s… до 5 мин
+  * ImagePullBackOff / ErrImagePull — нет образа, неверный tag, нет imagePullSecrets
+  * Pending долго — не хватает requests ни на одной ноде, taint, PVC не привязан
+  * OOMKilled — контейнер превысил memory limit (exit 137)
+- дебаг: kubectl describe pod (events внизу), kubectl logs <pod> --previous (логи упавшего контейнера),
+  kubectl get events, kubectl exec / kubectl debug
+
+-- Завершение pod (graceful shutdown)
+1. pod помечен на удаление → одновременно: убирается из Endpoints Service + kubelet запускает preStop hook
+2. после preStop контейнер получает SIGTERM → app должно перестать брать новые запросы, доделать текущие, выйти
+3. через terminationGracePeriodSeconds (default 30, отсчёт с начала удаления) — SIGKILL
+- удаление из Endpoints асинхронно → несколько секунд трафик ещё может приходить:
+  preStop: sleep 5 или в app ждать пару секунд после SIGTERM
+- в Go: signal.NotifyContext(ctx, syscall.SIGTERM) → server.Shutdown(ctx)
 
 -- Ключевые поля
-- containers / initContainers / ephemeralContainers
-- resources.requests/limits → QoS
+- containers / initContainers / ephemeralContainers (временный debug-контейнер через kubectl debug)
+- resources.requests/limits → QoS (см. qos_requests_limits)
 - probes: liveness, readiness, startup (см. probes)
-- volumes, env, securityContext
-- nodeSelector / affinity / tolerations / priorityClassName
+- volumes, env, securityContext (runAsNonRoot, readOnlyRootFilesystem)
+- nodeSelector / affinity / tolerations / priorityClassName (см. taint)
+- serviceAccountName — identity для доступа к API
+- minReadySeconds / progressDeadlineSeconds — поля Deployment, не Pod (см. deployment)
 
 -- Init containers
-- последовательно до main containers
-- для миграций, wait-for-deps, setup permissions
+- запускаются последовательно до main containers; каждый должен завершиться успешно, иначе pod не стартует
+- для миграций, wait-for-deps (ждать БД), setup permissions, скачать конфиг
+- native sidecar (1.29+, GA 1.33): initContainer с restartPolicy: Always — стартует до app и живёт весь срок pod
+
+-- Multi-container паттерны
+- sidecar — помогает основному (Envoy proxy, log shipper, обновление конфига)
+- ambassador — прокси наружу (app ходит на localhost, ambassador — в нужный кластер БД)
+- adapter — приводит вывод app к стандарту (экспортер метрик)
 
 -- Не создавай bare pod в проде
-- нет self-heal при смерти node
+- pod без контроллера не пересоздаётся при смерти node / удалении
 - используй Deployment / StatefulSet / DaemonSet / Job
 
 -- Практика
 - 1 процесс = 1 container = 1 ответственность
 - sidecar только когда реально нужен (mesh, logs)
+- app ловит SIGTERM и корректно завершается; логи — в stdout/stderr

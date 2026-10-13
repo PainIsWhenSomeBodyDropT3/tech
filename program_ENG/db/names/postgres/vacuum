@@ -1,37 +1,50 @@
 --- VACUUM in PostgreSQL
 - "garbage collector" for MVCC: cleans dead row versions (dead tuples) after UPDATE/DELETE
-- without vacuum → table/index bloat, slow seq scan, inflated FSM
+- without vacuum → table/index bloat (files grow while live data stays the same), slow seq scans,
+  degraded index-only scans, wraparound risk
 
 -- Why (link to MVCC)
-- UPDATE/DELETE don't erase the row immediately: mark invisible for new transactions
-- old versions needed while old snapshots live (long transactions!)
-- TRUNCATE — separate story: quickly "detaches" file, vacuum almost not about it
+- UPDATE/DELETE don't erase the row immediately: the old version gets xmax and stays on the page
+- old versions are needed while snapshots that can see them are alive (long transactions!)
+- once no transaction can see a version (older than the xmin horizon) it's "dead" and its space can be reused
+- TRUNCATE — separate story: doesn't delete rows one by one, swaps the table file for an empty one; no vacuum needed after it
+
+-- What a regular VACUUM does
+- walks the heap: dead tuples → removes index entries pointing to them, marks the page space as free
+- updates the FSM (Free Space Map — where there's room for new rows) and the VM (see below)
+- FREEZEs old rows — protection against 32-bit xid counter overflow (wraparound, see MVCC)
+- space is usually NOT returned to the OS, it's reused by new rows of the same table
+  (exception — empty pages at the very end of the file are truncated)
+- doesn't block SELECT/INSERT/UPDATE/DELETE (takes SHARE UPDATE EXCLUSIVE — conflicts only with DDL and another vacuum)
+- VACUUM ANALYZE — also refresh planner statistics
 
 -- Visibility Map (VM)
-- bitmap: page "all-visible" or not
-- vacuum after cleanup updates VM
-- index-only scan relies on VM — without vacuum IOS degrades
-
--- Ordinary VACUUM
-- doesn't block SELECT; concurrent DML possible (short page locks)
-- walks heap: dead tuple needed by nobody? → marks free, cleans index entries
-- updates VM / FSM; space often reused inside file, file not always shrunk by OS
-- autovacuum — background worker, should be on almost always
+- bitmap: 2 bits per table page — "all-visible" (all rows visible to everyone) and "all-frozen"
+- vacuum sets the bits after cleanup; any change to the page clears them
+- why:
+  * the next vacuum skips all-visible pages → faster
+  * index-only scan doesn't visit the heap for all-visible pages → without vacuum IOS degrades to a plain Index Scan
 
 -- VACUUM FULL
-- AccessExclusiveLock: table unavailable for normal work
-- rewrites table + indexes, returns space to OS
-- expensive: disk, time, locks — not a "daily button"
+- rewrites the table and indexes into a new file without dead rows → returns space to the OS
+- takes an ACCESS EXCLUSIVE lock: the table is unavailable even for SELECT for the whole run
+- needs free disk space ~ table size
+- expensive: disk, time, locks — not a "daily button", only for heavy bloat
+- online alternative: pg_repack (short locks only at the start/end)
 
--- Autovacuum knobs (idea)
-- autovacuum_vacuum_scale_factor / threshold — when to start
-- vacuum_cost_delay — I/O throttling
-- for hot tables — more aggressive per-table settings
+-- Autovacuum
+- background process (launcher + workers) that runs VACUUM and ANALYZE on tables; should be on almost always
+- when VACUUM is triggered for a table: dead tuples > autovacuum_vacuum_threshold + autovacuum_vacuum_scale_factor × row count
+  (default 50 + 20% of the table) — for a 100M-row table that's 20M dead rows, way too late
+- vacuum_cost_delay / cost_limit — I/O throttling so vacuum doesn't disturb the workload
+- for big and hot tables — more aggressive per-table settings:
+  ALTER TABLE orders SET (autovacuum_vacuum_scale_factor = 0.01);
+- a forced anti-wraparound vacuum runs even with autovacuum disabled
 
 -- Pros
 - MVCC health, predictable bloat
 - supports index-only scans via VM
-- autovacuum almost "set and forget" with right knobs
+- autovacuum almost "set and forget" with the right knobs
 
 -- Cons
 - FULL — downtime/locks
@@ -39,11 +52,12 @@
 - vacuum itself eats I/O/CPU
 
 -- Pitfalls
-- long idle-in-transaction / replication slot → xmin horizon doesn't move → vacuum useless
-- disable autovacuum "for speed" → death in a week
-- VACUUM FULL on schedule instead of tuning autovacuum
+- long idle-in-transaction / forgotten replication slot / prepared transaction → xmin horizon doesn't move →
+  vacuum runs but can't remove dead rows
+- disabling autovacuum "for speed" → bloat and eventually writes stopped due to wraparound
+- VACUUM FULL on a schedule instead of tuning autovacuum
 
 -- Practice
-- monitor n_dead_tup, last_autovacuum, bloat, age(datfrozenxid)
-- fix long transactions and slots before spinning FULL
-- pg_repack as less harsh FULL alternative (online-ish)
+- monitor pg_stat_user_tables: n_dead_tup, last_autovacuum; bloat; age(datfrozenxid)
+- fix long transactions and slots before reaching for FULL
+- pg_repack as a less harsh FULL alternative (online-ish)

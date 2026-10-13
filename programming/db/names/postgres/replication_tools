@@ -1,32 +1,47 @@
 --- Replication tools (PostgreSQL)
-- встроенная репликация на базе WAL + экосистема HA/мульти-мастер
+- встроенная репликация на базе WAL + экосистема HA/мульти-мастер (детали WAL-режимов — см. WAL)
 - цель: high availability, read scale, geo, zero-downtime upgrades
 - выбор инструмента = RPO/RTO + топология (primary-standby vs multi-primary)
+  * RPO (Recovery Point Objective) — сколько данных можно потерять (async → секунды, sync → 0)
+  * RTO (Recovery Time Objective) — за сколько сервис должен восстановиться (ручной failover → минуты/часы, Patroni → ~десятки секунд)
 
 -- Зачем tooling поверх «просто WAL»
-- auto failover, fencing, VIP/DNS
-- мониторинг lag, защита от split-brain
-- удобный bootstrap standby
+- PG сам НЕ делает автоматический failover: при падении primary реплика остаётся репликой
+- auto failover (выбрать лучшую реплику и сделать promote)
+- fencing — гарантированно «отключить» старый primary, чтобы он не принимал записи (защита от split-brain:
+  два primary одновременно пишут → данные расходятся)
+- VIP/DNS/proxy — клиенты автоматически идут на новый primary
+- мониторинг lag, удобный bootstrap standby
 
 -- Встроенное (ядро PG)
 -- Streaming replication
-- physical: байты WAL → hot standby (обычно read-only)
-- sync / async; слоты репликации
+- physical: байты WAL → hot standby (только чтение)
+- sync / async; replication slots (primary хранит WAL для отставшей реплики)
+- каскадная: реплика может раздавать WAL дальше другим репликам
 
 -- File-based / archive
-- restore_command, WAL archive → PITR и delayed standby
+- archive_command / restore_command, WAL archive → PITR и delayed standby
+  (recovery_min_apply_delay — реплика «отстаёт» на N часов: спасает от случайного DROP TABLE)
 
 -- Logical replication
 - publication / subscription на уровне таблиц
-- major version upgrades, selective replicate
-- ограничения: DDL, sequences, large objects — знать docs
+- major version upgrades, selective replicate, сбор данных из нескольких БД в одну
+- ограничения: DDL, sequences, large objects не реплицируются — знать docs
 
 -- Patroni
-- HA-controller primary/replicas (обычно с etcd/consul/zk)
-- auto failover, DCS lock = source of truth
-- de-facto standard для Postgres HA в k8s/VMs
+- HA-демон рядом с каждым PG-узлом; состояние кластера хранит в DCS (etcd / Consul / ZooKeeper / k8s API)
+- лидер держит lock (ключ с TTL) в DCS; лидер пропал → lock истёк → реплики выбирают нового, делают promote
+- DCS lock = source of truth: узел без lock'а не может быть primary (защита от split-brain)
+- обычно в связке с HAProxy/pgBouncer (роутинг на primary через REST API Patroni)
+- de-facto standard для Postgres HA в k8s/VMs (операторы: Zalando postgres-operator, CloudNativePG — у него свой механизм)
+- альтернативы: repmgr, pg_auto_failover
 
--- BDR / Postgres Distributed (ex-BDR)
-- multi-primary / active-active идеи
-- конфликты, сложность ops — не «включил и забыл»
+-- Backup-инструменты (рядом с репликацией)
+- pgBackRest, Barman, WAL-G — base backup + архив WAL → PITR
+- реплика ≠ бэкап: DROP TABLE реплицируется мгновенно
+
+-- BDR / Postgres Distributed (EDB PGD, ex-BDR)
+- multi-primary / active-active на основе логической репликации, коммерческий продукт EDB
+- конфликты записи (одна строка изменена на двух узлах) разрешаются правилами (last-update-wins и т.п.)
+- сложность ops — не «включил и забыл»
 - для специфических geo write кейсов

@@ -22,17 +22,17 @@
 
 -- Cons
 - slowest and most expensive
-- flaky (timings, eventual consistency, UI selectors)
+- flaky (timings, eventual consistency, UI selectors) — flaky = passes or fails without code changes; erodes trust in CI
 - hard to debug (many layers)
 
 -- Pitfalls
-- test everything via e2e — pyramid upside down
+- test everything via e2e — pyramid upside down (norm: many unit, fewer integration, few e2e [test/unit])
 - unstable UI selectors
 - shared staging without data isolation
 - wait for async without explicit poll/retry → flaky
 
 -- Where in CI/CD
-- after successful deploy to staging (or ephemeral preview env)
+- after successful deploy to staging (or ephemeral preview env — a temporary environment spun up for a PR and destroyed afterwards)
 - NOT instead of unit/integration on every PR as the only gate — too slow/flaky
 - typically: PR → unit (+ integration) → merge → deploy stage → e2e → (manual/auto) promote prod
 - smoke e2e — right after prod deploy (short happy path)
@@ -41,7 +41,7 @@
 -- How they run in CI
 1. env already up: staging / docker-compose full stack / k8s preview
 2. job gets base URL, test user credentials, seed
-3. runner: Playwright / Cypress / Newman / REST client suite
+3. runner: Playwright / Cypress (UI in a browser) / Newman (CLI runner for Postman collections) / REST client suite
 4. on fail — artifacts (video, screenshot, trace, service logs)
 5. gate: red e2e on stage blocks promote to prod
 

@@ -18,10 +18,16 @@
 - e2e: full user path, several services
 
 -- Practice
-- testcontainers / docker-compose for deps
-- unique schema/DB per test or transaction rollback
+- testcontainers / docker-compose for deps (testcontainers — a library that starts a Docker container, e.g. Postgres, from test code and removes it afterwards)
+- data isolation: unique schema/DB per test or a transaction rolled back at the end of the test — tests don't see each other's data
+- in Go: files with //go:build integration on the first line → skipped by plain go test, run only with -tags=integration
 - separate CI job, image cache
 - fewer than unit, more than e2e
+
+-- Contract tests (a neighboring kind)
+- verify that the provider service's API matches what the consumer expects, without running both together (consumer-driven, Pact)
+- the consumer records the contract (which requests it sends, which responses it expects) → the provider checks in its CI that it doesn't break it
+- catch breaking API changes between microservices earlier and cheaper than e2e
 
 -- Where in CI/CD
 - after unit (unit always on every commit/PR)

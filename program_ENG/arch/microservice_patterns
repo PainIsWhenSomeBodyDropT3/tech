@@ -1,25 +1,33 @@
 --- Microservice patterns
 
 -- Rate Limiter
-- needed to protect from overload and keep service performance
+- needed to protect from overload and keep service performance (and against abuse/DDoS, fair sharing between clients)
+- limits the number of requests per client/key per period; over the limit → 429 Too Many Requests (+ Retry-After)
 - where to place: API Gateway / ingress (global), service mesh sidecar, application layer (per-tenant)
+- with several instances counters must be shared — usually Redis (INCR + EXPIRE or an atomic Lua script);
+  a local limiter in each pod = limit × number of pods
 
 -- rate limiting algorithms
 -- Token Bucket
 - bucket with N tokens, refill R tokens/sec
 - request takes 1 token; no tokens → reject/throttle
-- allows bursts up to bucket size
-- flexible, popular (AWS API Gateway, many libs)
+- allows bursts up to bucket size, average rate = R
+- flexible, popular (AWS API Gateway, golang.org/x/time/rate)
 
--- Sliding Window / Fixed Window
-- Fixed: N requests per minute (simple, edge burst at window boundary)
-- Sliding: smooth count over rolling window — fairer, a bit harder
-- Leaky bucket — smooth output rate (less common for HTTP)
+-- Leaky Bucket
+- requests enter a fixed-size queue and are processed at a constant rate
+- smooth output rate, bursts are smoothed out (queue overflow → reject); less common for HTTP
+
+-- Fixed Window / Sliding Window
+- Fixed: N requests per window (minute) — a simple counter reset at the start of each window
+  * boundary problem: limit 100/min, 100 requests at 00:59 and 100 at 01:00 → 200 within 2 seconds
+- Sliding: count requests over the last 60 sec from now — fairer, a bit harder
+  * sliding log — store timestamps (precise, lots of memory); sliding counter — weight the current and previous window (approximate, cheap)
 
 -- Circuit Breaker
-- protection from cascade failure when downstream is down
-- if the service doesn't respond, requests to it stop being sent
-- but healthchecks are sent so requests can resume later
+- protection from cascade failure when downstream (a dependency) is down
+- if the service fails/doesn't respond many times in a row, requests to it stop being sent — immediate error/fallback
+- after a cooldown the CB lets a few trial requests through to see whether the service has recovered, then traffic resumes
 
 -- CB states
 -- Closed (normal)
@@ -27,37 +35,61 @@
 - count failures (timeout, 5xx, connection error)
 
 -- Open
-- threshold failures reached → reject fast (fail fast)
-- don't load sick downstream
-- return fallback or error immediately
+- threshold failures reached (e.g. 50% errors over 10 sec) → reject fast (fail fast)
+- don't load sick downstream, give it time to recover
+- return fallback (cache, default) or error immediately
+- stays Open for a configured timeout (cooldown)
 
 -- Half-Open
-- after timeout try N probe requests
+- after timeout let N probe requests through (real ones)
 - success → Closed
 - fail → Open again
 
 -- CB vs Retry vs Timeout
-- timeout — limit wait per request
-- retry — retry on transient fail (with backoff + jitter)
+- timeout — limit wait per request (without it goroutines/threads hang and pile up)
+- retry — retry on transient fail (with exponential backoff + jitter — random spread
+  so clients don't retry in sync)
+  * retry only idempotent operations (or with an idempotency key)
+  * unlimited retries multiply load on a sick service (retry storm)
 - CB — stop retrying when downstream is clearly down
 - together: timeout + limited retry + CB
 
+-- CB problem
+- in open state requests are rejected; if they must not be lost — put them into a queue/outbox and process later
+- distributed CB state — redis/etcd for shared counts across instances (normally each instance has its own CB)
+
+-- Bulkhead
+- resource isolation: a separate connection pool/goroutine pool/semaphore per dependency
+- a slow service A eats only its own pool while calls to B keep working (like ship compartments)
+
+-- API Gateway
+- single entry point for external clients: routing to services, auth, rate limit, TLS, response aggregation
+- the client doesn't know the internal service topology
+- con: one more hop and a potential single point of failure / bottleneck
+- BFF (Backend for Frontend) — a separate gateway per client type (web, mobile) with its own response format
+
+-- Service Discovery
+- service instances appear/disappear dynamically → a registry of addresses is needed
+- client-side (the client asks Consul/etcd and balances itself) vs server-side (LB/k8s Service + DNS)
+
 -- Sidecar
-- lets you pull some logic out of our service
-- e.g. logging, metrics collection, etc.
-- all done in a helper container so we drop extra code from the main service
-- but the main service must interact with the sidecar
+- lets you pull some infrastructure logic out of our service
+- e.g. logging, metrics collection, mTLS, retries, etc.
+- all done in a helper container next to it so we drop extra code from the main service
+  (and the logic is the same for services in any language)
+- but the main service must interact with the sidecar (usually via localhost)
 - usually two containers deploy in one pod
+- service mesh = a sidecar proxy next to every service (data plane) + management of them (control plane)
 - Istio/Envoy: mTLS, retry, CB, rate limit on data plane
 
 -- Orchestration
 - central control over business processes, simplifying management of complex operation sequences
 - central coordinator (SAGA orchestrator) calls services, knows the flow
+- more: arch/transaction_problem_in_MS
 
 -- Choreography
 - freer, "event-driven" coordination without a single point of failure, but can be harder to understand and debug
 - each service reacts to events, no central brain
 
--- CB problem
-- need somewhere to store unprocessed requests (queue) if we don't want to lose them in open state
-- distributed CB state — redis/etcd for shared counts across instances
+-- Outbox / Inbox
+- reliable event publishing and idempotent receiving — see arch/outbox_inbox

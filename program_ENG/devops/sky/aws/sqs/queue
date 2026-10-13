@@ -20,13 +20,18 @@
 
 -- Visibility Timeout
 - during processing the message is "invisible" to other consumers
-- 0 … 12 hours; too short → duplicate storm; too long → retry lag
+- 0 … 12 hours (default 30 s); too short → duplicate storm; too long → retry lag
+- example: timeout 30 s, processing 60 s → after 30 s the message is visible again → a second worker takes it → duplicate
 
 -- Dead-Letter Queue (DLQ)
-- after maxReceiveCount — to DLQ; without alert = silent dumpster
+- a separate queue for "poison" messages that keep failing processing
+- after maxReceiveCount receives without delete — to DLQ; without alert = silent dumpster
+- DLQ of the same type (FIFO → FIFO DLQ); DLQ retention is set longer than the main queue's
 
 -- Delay / Long polling / SSE
-- DelaySeconds; ReceiveMessage WaitTimeSeconds>0
+- DelaySeconds (0–15 min) — postpone visibility of new messages
+- long polling: ReceiveMessage WaitTimeSeconds>0 (up to 20 s) — wait for a message instead of an instant empty reply
+  (short polling queries only a subset of servers → empty responses, extra $)
 - SSE: SQS-managed or KMS
 
 -- Setup / practice

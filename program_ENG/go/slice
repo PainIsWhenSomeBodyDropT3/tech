@@ -1,40 +1,79 @@
---- slice 
-- dynamic array
+--- slice
+- dynamic array: a "window" (view) over an array stored separately
+- array [N]T is a fixed-size value (N is part of the type: [3]int and [4]int are different types),
+  copied entirely on assignment/passing; slice []T is a small header, only the header is copied
 
 --- internal struct
--- hslice (without pointer)
-- len - length
-- cap - capacity
-- *buf - pointer to first element of slice
+-- slice header (runtime.slice), 3 machine words = 24 bytes on 64-bit
+- array - pointer to the first element of the window in the backing array
+- len - length: how many elements are visible (indexes 0..len-1 are valid)
+- cap - capacity: how many elements the backing array has from the window start to the array end
+- the header itself is passed by value; the array is shared by all slices that look at it
 
--- nil and default slice
-- write\read from nil = panic
-- write to default = panic, but through append = normal
-- read from default = normal (returns default value)
+-- nil and empty slice
+- zero value of a slice = nil: var s []int → s == nil, len 0, cap 0, pointer nil
+- empty (non-nil) slice: []int{} or make([]int, 0) → s != nil, but len 0, cap 0
+- for len/cap/range/append nil and empty slices behave the same:
+  * len(s), cap(s) = 0; for range — 0 iterations
+  * append(s, 1) works: it allocates a new array
+- read/write by index s[0] — panic: index out of range (for both nil and empty — there are no elements)
+- the difference shows in s == nil and in JSON: nil → null, empty → []
+- check "is it empty" with len(s) == 0, not s == nil
 
 -- make
-- takes length and capacity (optional)
-- length cannot be greater than capacity
+- make([]T, len, cap) — cap is optional (defaults to len)
+- elements 0..len-1 exist right away and hold the zero value: make([]int, 3) → [0 0 0], s[2] is readable and writable
+- len > cap → compile error (for constants) or runtime panic
+- make([]int, 0, n) — empty slice with memory preallocated for n elements (append without reallocations)
 
--- passing to function
-- len & cap are copied, but not buffer itself
-- we can modify buffer only within len bounds (deletion\addition of element won't be visible)
+-- passing to a function
+- the header (ptr, len, cap) is copied, the array is shared
+- changing existing elements (s[i] = x) is visible to the caller
+- append inside the function is NOT visible to the caller: the caller has its own len
+  * if cap was enough — new elements were written into the shared array, but the caller doesn't "see" them
+  * if cap was not enough — the function continues with a new array, even s[i] = x is no longer visible outside
+- that's why functions that change length return the slice: s = add(s, x) (like append itself)
 
 -- append
-- adds element to end of slice
-- if during append len > cap, then cap increases:
-  * up to 1024 elements: cap *= 2
-  * after 1024 elements: cap *= 1.25
-- during growth new buffer is created (unrelated to old one)
+- append(s, elems...) adds elements to the end and returns a slice (the result must be assigned)
+- if len+added <= cap — writes into the same array, no allocation
+- if there is no room — a new array is allocated, old elements are copied, a slice over the new array is returned;
+  old slices keep pointing to the old array
+- cap growth rule (Go 1.18+, runtime.growslice):
+  * if more than 2×cap is needed — newcap = what is needed
+  * cap < 256 — doubling
+  * cap >= 256 — smooth transition from ×2 to ×1.25: newcap += (newcap + 3*256) / 4
+  * then rounded up to the allocator size class, so the real cap may be slightly larger than computed
+- (the old rule "up to 1024 — ×2, after — ×1.25" was before Go 1.18)
 
--- [x:y:z] - slice of slices =)
-- x - start index
-- y - end index
-- z - must be >= x+y and denotes cap
+-- s[low:high] — reslicing
+- new slice over the same array: len = high-low, cap = cap(s)-low
+- trap: append to a subslice can overwrite elements of the original slice
+  a := []int{1, 2, 3, 4}
+  b := a[:2]          // len 2, cap 4
+  b = append(b, 99)   // there is room → a == [1 2 99 4]
+
+-- s[low:high:max] — full slice expression
+- low — start, high — end (exclusive), max — cap limit
+- len = high-low, cap = max-low
+- requires 0 <= low <= high <= max <= cap(s), otherwise panic (or compile error for constants)
+- why: limit cap so that append to the subslice immediately allocates a new array and doesn't overwrite the original
+  b := a[0:2:2]       // len 2, cap 2 → append(b, 99) copies, a is unchanged
+- max is not supported for strings
 
 -- len(), cap(), copy()
 - len - slice length
 - cap - slice capacity
-- copy - copies elements from one slice to another (and slices will be independent)
+- copy(dst, src) copies min(len(dst), len(src)) elements and returns that number
+  * dst does not grow: copy into make([]int, 0, 10) copies 0 elements → use make([]int, len(src))
+  * after copy the slices are independent (different arrays); plain assignment b := a is NOT a copy
+- Go 1.21+: slices.Clone(s), slices package (Contains, Sort, Index…), clear(s) — zeroes elements
 
--- if writing concurrently to slice, there will be data race, without panic 
+-- memory leak via subslice
+- a small subslice of a big array keeps the whole array in memory (GC can't free it)
+- fix: copy what you need (slices.Clone / copy) and drop the original
+
+-- concurrent writes
+- append from several goroutines — data race: lost elements, corrupted data; a panic is not guaranteed
+- needs synchronization (mutex) or a channel; detect with go test -race
+- writing to DIFFERENT indexes of a preallocated slice from different goroutines is safe (different memory cells)

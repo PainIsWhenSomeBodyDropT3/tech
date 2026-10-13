@@ -1,23 +1,35 @@
 --- Cursor (курсор) в SQL / PostgreSQL
-- именованный указатель на результат запроса; итерация по строкам последовательно (FETCH)
+- именованный указатель на результат запроса на стороне сервера; строки забираются порциями (FETCH)
 - не «магия скорости» — способ streaming-обработки без загрузки всего result set в клиент
+  BEGIN;
+  DECLARE cur CURSOR FOR SELECT * FROM big_table;
+  FETCH 1000 FROM cur;   -- повторять, пока не вернёт 0 строк
+  CLOSE cur;
+  COMMIT;
 
 -- Зачем
-- обработка огромных выборок построчно (миграции, ETL, отчёты)
+- обработка огромных выборок порциями (миграции, ETL, отчёты)
 - когда приложение/процедура не может держать миллионы строк в RAM
-- серверные процедуры с DECLARE … CURSOR / FETCH
+- серверные процедуры с DECLARE … CURSOR / FETCH; в PL/pgSQL цикл FOR row IN SELECT … сам использует курсор
 
 -- Типы (концептуально)
-- однонаправленный (forward-only) — дешевле по ресурсам
-- двунаправленный (scroll) — SCROLL; можно BACKWARD (дороже)
-- статический / snapshot — видит снимок; изменения снаружи не отражаются
-- динамический / sensitive — видит актуальные данные (зависит от СУБД/режима)
-- WITH HOLD — живёт после COMMIT транзакции (пока сессия)
-- FOR UPDATE — курсор с возможностью обновлять текущую строку
+- однонаправленный (forward-only, NO SCROLL) — только FETCH NEXT; дешевле по ресурсам
+- двунаправленный (SCROLL) — можно FETCH PRIOR / BACKWARD / ABSOLUTE n (дороже: может требовать материализации)
+- статический / insensitive — видит снимок на момент открытия; изменения снаружи не отражаются
+- динамический / sensitive — видит актуальные изменения (есть в SQL Server и др.)
+  * в PG все курсоры по сути insensitive: работают по snapshot, взятому при открытии
+- WITH HOLD — живёт после COMMIT транзакции (до CLOSE или конца сессии)
+  * цена: при COMMIT весь оставшийся результат материализуется (во временное хранилище)
+- FOR UPDATE — курсор, блокирующий строки; можно UPDATE … WHERE CURRENT OF cur
 
 -- Жизненный цикл (PG)
 - BEGIN → DECLARE cur CURSOR FOR SELECT … → FETCH n FROM cur → CLOSE cur → COMMIT
-- client-side: драйвер курсоров / server-side portals (libpq cursor name)
+- без WITH HOLD курсор существует только внутри транзакции (вне BEGIN — ошибка)
+- client-side: драйвер может эмулировать курсор / использовать server-side portals (в pgx/libpq — по размеру пачки)
+
+-- Курсор ≠ cursor-based пагинация (частая путаница)
+- cursor-based (keyset) пагинация в API — это не SQL-курсор, а WHERE id > :last_id ORDER BY id LIMIT 100
+- она stateless и не держит транзакцию; SQL-курсор — stateful объект на сервере
 
 -- Плюсы
 - контролируемое потребление памяти на клиенте
@@ -25,18 +37,20 @@
 - можно FETCH маленькими пачками
 
 -- Минусы
-- обычно медленнее set-based SQL (движок хуже оптимизирует цикл FETCH)
-- долгий открытый курсор держит snapshot / ресурсы → bloat, locks, idle-in-transaction
-- легко словить deadlock при FOR UPDATE + долгая обработка
+- обычно медленнее set-based SQL (построчная обработка вместо одного UPDATE … WHERE)
+- долгий открытый курсор держит транзакцию и snapshot → bloat (vacuum не чистит), idle-in-transaction
+- легко словить deadlock / долгие блокировки при FOR UPDATE + долгая обработка
 
 -- Подводные камни
 - держать курсор часами в транзакции → VACUUM не чистит, table bloat
 - обрабатывать по одной строке то, что делается одним UPDATE … WHERE
 - забывать CLOSE / откатывать транзакцию
 - SCROLL + огромный result без необходимости
+- через pgBouncer в transaction mode WITH HOLD-курсоры между транзакциями не переживут смену соединения
 
 -- Практика / setup
 - короткие транзакции; FETCH 100–1000; обрабатывать; COMMIT пачками
-- для read-only тяжёлых выгрузок: DECLARE … WITH HOLD вне долгого lock
+- для read-only тяжёлых выгрузок: WITH HOLD (результат материализуется при COMMIT, транзакция и snapshot не висят)
+  или keyset-пагинация
 - предпочитать set-based / COPY / batch SQL, курсор — когда set-based неудобен
 - мониторить idle_in_transaction_session_timeout

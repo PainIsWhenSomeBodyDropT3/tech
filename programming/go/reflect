@@ -4,8 +4,13 @@
 - проще альтернативы: %T, type switch, generics
 
 -- База
-- TypeOf / ValueOf; Kind() — Struct/Slice/Ptr/...
-- Elem() — Ptr/Interface; Field/Method/Set на Value
+- TypeOf / ValueOf; Kind() — Struct/Slice/Pointer/...
+  * Type — именованный тип (main.User), Kind — его категория (struct)
+- Elem() — Pointer/Interface: значение, на которое указывает; Field/Method/Set на Value
+- менять значение можно только через указатель (settable Value):
+  v := reflect.ValueOf(&x).Elem(); v.SetInt(42)   // ValueOf(x).SetInt → panic: unaddressable
+  * CanSet() == false для неэкспортируемых полей
+- теги: reflect.TypeOf(u).Field(i).Tag.Get("json")
 
 -- Когда нужен
 - json/yaml tags, DI, ORM, validators
@@ -22,6 +27,10 @@
 
 -- unsafe.Pointer
 - обход type system: cast / pointer arithmetic
+- unsafe.Pointer — «любой указатель»: *T → unsafe.Pointer → *U; uintptr — просто число (GC его не отслеживает)
+- unsafe.Sizeof/Alignof/Offsetof — размеры и смещения полей (на этапе компиляции)
+- Go 1.20+: unsafe.String / unsafe.StringData / unsafe.Slice — []byte ↔ string без копирования
+  (нельзя менять байты после превращения в string)
 - кейсы: bytes→struct zero-copy, proto, internals map/interface
 - unsafe ≠ reflect: reflect проверяемее; unsafe — UB-риск
 - KeepAlive, alignment/padding; wrong cast → corruption

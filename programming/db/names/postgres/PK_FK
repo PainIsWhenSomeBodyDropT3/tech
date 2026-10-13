@@ -1,7 +1,11 @@
 --- PK / FK (PostgreSQL)
 - Primary Key — уникальный идентификатор строки
-- Foreign Key — ссылочная целостность на другую таблицу (или ту же)
-- ограничения (constraints), не «просто индексы», хотя PK создаёт индекс
+- Foreign Key — ссылочная целостность: значение в дочерней таблице обязано существовать в родительской (или той же таблице)
+- это ограничения (constraints), не «просто индексы», хотя PK создаёт индекс
+  CREATE TABLE orders (
+    id      bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    user_id bigint NOT NULL REFERENCES users(id) ON DELETE CASCADE
+  );
 
 -- Зачем
 - запретить дубликаты сущности (PK/UNIQUE)
@@ -10,15 +14,21 @@
 
 -- Primary Key
 - UNIQUE + NOT NULL (составной PK из нескольких колонок ок)
-- один PK на таблицу (отдельно можно несколько UNIQUE)
-- автоматически создаёт B-tree индекс
-- таблица без PK допустима, но неудобна для ORM/репликации/logical decode
-- суррогатный (serial/identity/uuid) vs натуральный ключ
+- один PK на таблицу (отдельно можно несколько UNIQUE; UNIQUE, в отличие от PK, допускает NULL — и не один)
+- автоматически создаёт уникальный B-tree индекс
+- таблица без PK допустима, но неудобна для ORM, логической репликации (UPDATE/DELETE требуют REPLICA IDENTITY)
+- суррогатный (identity/bigserial/uuid — «искусственный» id) vs натуральный ключ (email, ИНН — из предметной области)
 
 -- Foreign Key
-- дочерняя колонка(и) ссылается на UNIQUE/PK родителя
+- дочерняя колонка(и) ссылается на PK или UNIQUE родителя
 - проверка при INSERT/UPDATE дочерней и DELETE/UPDATE родителя
-- ON DELETE / ON UPDATE: NO ACTION, RESTRICT, CASCADE, SET NULL, SET DEFAULT
+- NULL в FK-колонке разрешён и не проверяется (связи просто нет); запретить — NOT NULL
+- ВАЖНО: PG НЕ создаёт индекс на FK-колонке дочерней таблицы автоматически (только на PK родителя)
+- ON DELETE / ON UPDATE — что делать с детьми при удалении/изменении родителя:
+  * NO ACTION (default) — ошибка, если дети есть; проверка в конце statement (можно отложить до COMMIT: DEFERRABLE)
+  * RESTRICT — то же, но проверка сразу, отложить нельзя
+  * CASCADE — удалить/обновить детей вместе с родителем
+  * SET NULL / SET DEFAULT — обнулить ссылку / поставить default
 
 -- Каскады
 -- CASCADE
@@ -34,18 +44,22 @@
 - PK-индекс ускоряет lookups
 
 -- Минусы
-- FK checks = overhead на write
+- FK checks = overhead на write (каждый INSERT в ребёнка ищет строку в родителе и берёт на неё FOR KEY SHARE lock)
 - CASCADE сюрпризы в проде
 - составные ключи усложняют ORM и JOIN
+- FK между шардами/разными БД не работает
 
 -- Подводные камни
-- FK без индекса на дочерней колонке → медленный DELETE родителя
-- uuid v4 как PK → index fragmentation (часто ok, но знать tradeoff)
+- FK без индекса на дочерней колонке → каждый DELETE родителя = seq scan ребёнка, долгие блокировки
+- uuid v4 как PK → случайные вставки по всему B-tree: page split, хуже кэш, индекс больше
+  (uuid v7 упорядочен по времени — вставки в «конец» индекса; в PG 18 есть встроенная uuidv7())
 - отключать FK «для скорости загрузки» и забыть включить
-- PK из бизнес-поля которое меняется (email) — боль UPDATE
+- PK из бизнес-поля которое меняется (email) — боль UPDATE по всем FK
 
 -- Практика
 - почти всегда: PK + индекс на FK columns
-- identity/bigserial или uuid v7 по политике
+- identity/bigserial или uuid v7 по политике (identity — современная замена serial)
 - CASCADE только для genuinely owned данных
-- в миграциях: сначала данные, потом ADD CONSTRAINT
+- в миграциях на большой таблице: сначала данные, потом
+  ALTER TABLE … ADD CONSTRAINT … FOREIGN KEY … NOT VALID;  -- быстро, проверяет только новые строки
+  ALTER TABLE … VALIDATE CONSTRAINT …;                    -- проверка старых без блокировки записи

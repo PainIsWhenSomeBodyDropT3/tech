@@ -22,17 +22,17 @@
 
 -- Минусы
 - самые медленные и дорогие
-- flaky (тайминги, eventual consistency, UI selectors)
+- flaky (тайминги, eventual consistency, UI selectors) — flaky = то проходит, то падает без изменений кода; подрывает доверие к CI
 - сложно дебажить (много слоёв)
 
 -- Подводные камни
-- тестировать всё через e2e — пирамида вверх ногами
+- тестировать всё через e2e — пирамида вверх ногами (норма: много unit, меньше integration, мало e2e [test/unit])
 - нестабильные селекторы UI
 - shared staging без изоляции данных
 - ждать async без явных poll/retry → flaky
 
 -- Где в CI/CD
-- после успешного deploy на staging (или ephemeral preview env)
+- после успешного deploy на staging (или ephemeral preview env — временное окружение, которое поднимается на PR и удаляется после)
 - НЕ вместо unit/integration на каждый PR как единственный gate — слишком медленно/flaky
 - типично: PR → unit (+ integration) → merge → deploy stage → e2e → (manual/auto) promote prod
 - smoke e2e — сразу после prod deploy (короткий happy path)
@@ -41,7 +41,7 @@
 -- Как запускаются в CI
 1. env уже поднят: staging / docker-compose full stack / k8s preview
 2. job получает base URL, test user credentials, seed
-3. runner: Playwright / Cypress / Newman / REST client suite
+3. runner: Playwright / Cypress (UI в браузере) / Newman (CLI-запуск Postman-коллекций) / REST client suite
 4. при fail — артефакты (video, screenshot, trace, logs сервисов)
 5. gate: красный e2e на stage блокирует promote в prod
 

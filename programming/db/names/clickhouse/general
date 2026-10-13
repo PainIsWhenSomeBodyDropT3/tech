@@ -12,7 +12,8 @@
 - column-oriented storage (см. column_db)
 - MergeTree family — основной движок
 - шардирование + репликация (ZooKeeper/ClickHouse Keeper)
-- слабые транзакции: нет полноценных ACID multi-row как в PG
+- слабые транзакции: нет полноценных ACID multi-row как в PG (атомарна вставка одного блока; транзакции — experimental)
+- репликация асинхронная → реплики могут кратко отставать
 - нет классических FK / богатых CONSTRAINT как в OLTP
 
 -- Данные
@@ -39,7 +40,9 @@
 - SQL привычен аналитикам
 
 -- Минусы
-- мутации и UPDATE/DELETE — не сильная сторона
+- мутации и UPDATE/DELETE — не сильная сторона:
+  * ALTER TABLE ... UPDATE/DELETE = мутация, асинхронно переписывает целые parts
+  * lightweight DELETE FROM ... WHERE — помечает строки скрытыми, физически удаляются при merge
 - JOINs больших таблиц требуют дисциплины (dict, pre-join)
 - ops: parts, merges, ZooKeeper/Keeper
 
@@ -51,5 +54,5 @@
 
 -- Настройка (база)
 - MergeTree + PARTITION BY дата + ORDER BY query-pattern
-- batch inserts (тысячи+ строк)
+- batch inserts (тысячи+ строк) или async_insert=1 (сервер сам копит мелкие вставки в буфер)
 - replication через ReplicatedMergeTree + Keeper

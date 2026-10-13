@@ -27,7 +27,10 @@
 -- Сравнение по осям
 -- Метрики
 - CW: PutMetricData / agent, dimensions, alarms → SNS/ASG
-- Prometheus: scrape endpoints, высокий cardinality ок (с умом), recording rules
+- Prometheus: pull — сам ходит на /metrics сервисов (scrape); PromQL, recording rules
+  * cardinality: каждая комбинация labels = отдельный time series в памяти → не класть user_id/request_id в labels
+  * но custom metrics не стоят $ за штуку, как в CW
+- типы метрик Prometheus: counter (только растёт, смотрят rate()), gauge (текущее значение), histogram (бакеты → p99), summary
 - Grafana: рисует и то и другое
 
 -- Логи

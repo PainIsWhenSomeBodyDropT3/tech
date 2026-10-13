@@ -1,36 +1,46 @@
 --- Go scheduler (GMP)
-- планирует goroutines на OS-потоках; user-space scheduling
-- раньше кооперативнее; сейчас вытесняющий (preemption) — долгий цикл не держит P вечно
+- планирует goroutines на OS-потоках; user-space scheduling (без участия ядра при переключении G)
+- модель M:N — много goroutines на небольшом числе OS threads
+- до Go 1.14 — только кооперативное вытеснение; с Go 1.14 — асинхронное (preemption сигналом), долгий цикл не держит P вечно
 
 -- Кооперативное vs вытесняющее
-- кооперативное: G сама уступает (channel, syscall, runtime points) — риск starvation на tight loop
-- вытесняющее: runtime может прервать G (async preemption / signals) и отдать CPU другой
+- кооперативное: G сама уступает в «точках» (операции с каналами, syscall, mutex, вызов функции — проверка стека в прологе)
+  * до 1.14: tight loop без вызовов функций (for { i++ }) мог навсегда занять P и даже подвесить GC (ждал STW)
+- вытесняющее (1.14+): sysmon замечает G, работающую > ~10ms, и шлет потоку сигнал (SIGURG);
+  обработчик останавливает G в безопасной точке и ставит в очередь → CPU получает другая G
 
 -- GMP модель
-- G — goroutine (стек, состояние)
-- M — OS thread (machine), исполняет G
-- P — logical processor: владеет ресурсами планирования; GOMAXPROCS ≈ число P
-- P:M ≈ 1:1 в работе; G:P = N:1 (много G на один P)
+- G — goroutine: стек, instruction pointer, состояние (runnable / running / waiting)
+- M — OS thread (machine), исполняет G; чтобы выполнять Go-код, M должен держать P
+- P — logical processor: контекст планирования (локальная очередь G, mcache аллокатора);
+  кол-во P = GOMAXPROCS = сколько G реально выполняются параллельно
+- GOMAXPROCS по умолчанию = число CPU; с Go 1.25 учитывает CPU limit контейнера (cgroup) и обновляется на лету
+- работающих M с P ≤ GOMAXPROCS; всего M может быть больше (висят в syscall'ах); G:P = N:1
 
 -- Очереди
-- у каждого P — local run queue
-- global run queue — переполнение / balancers
-- work stealing: idle P крадёт G у другого P (обычно половину)
-- hand-off при блокировках
+- у каждого P — local run queue (кольцевой буфер на 256 G) + слот runnext (только что созданная/разбуженная G идет первой)
+- global run queue — куда попадает переполнение локальной и G после syscall/без P;
+  P проверяет глобальную раз в 61 тик, чтобы она не голодала
+- порядок поиска работы свободным P: local → global → netpoller → work stealing
+- work stealing: idle P крадёт половину G из очереди случайного другого P → нагрузка выравнивается без центрального лока
+- новая G (go f()) кладется в локальную очередь текущего P
 
 -- Netpoller
-- сеть и некоторые неблок I/O через netpoller (epoll/kqueue/IOCP)
-- G паркуется: снимается с run queue, ждёт readiness
-- событие → unpark → G снова runnable
-- M не блокируется на каждом Read сокета
+- сеть и некоторые неблокирующие I/O через netpoller (epoll/kqueue/IOCP)
+- G делает Read сокета, данных нет → G паркуется (состояние waiting), снимается с run queue, M свободен для других G
+- событие готовности → unpark → G снова runnable
+- поэтому M не блокируется на каждом Read сокета, а код выглядит синхронным (без callback'ов)
 
--- Блокирующий syscall
-- M блокируется вместе с G
-- P отцепляется (handoff) и может взять другой M
+-- Блокирующий syscall (файлы, cgo)
+- M блокируется вместе с G в ядре
+- P отцепляется (handoff): sysmon видит долгий syscall (> ~20µs) и отдает P другому M (свободному или новому)
 - runtime при необходимости создаёт/будит M, чтобы P не простаивал
-- после возврата — G снова планируется
+- после возврата из syscall G пытается снова взять P; не получилось — G в global queue, M засыпает
+
+-- sysmon
+- служебный поток без P: вытесняет долгие G, отбирает P у застрявших в syscall, опрашивает netpoller, будит GC
 
 -- Практика
-- CPU-bound: ~GOMAXPROCS воркеров
-- I/O-bound: можно тысячи G
-- смотреть trace: runnable time vs block time
+- CPU-bound: ~GOMAXPROCS воркеров, больше — только лишние переключения
+- I/O-bound: можно тысячи/миллионы G
+- смотреть trace: runnable time (ждала P) vs block time (ждала событие)

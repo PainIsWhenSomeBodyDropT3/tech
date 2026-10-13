@@ -1,29 +1,48 @@
 -- Generic in go
-- under the hood no generic, all types are determined at compile time
-- method (not function) cannot have type param
-- anon function cannot be parameterized (no type param allowed)
-- Cannot cast type T to another type directly
-- Cannot use operations not supported by all possible types without corresponding constraints.
-For example, + operator won't work for any type T any. Need to specify T Numeric if want to add.
+- added in Go 1.18: type parameters — functions and types parameterized by a type
+- type checking and instantiation happen at compile time (not like interface{} + type assertion at runtime)
+- a method (not a function) cannot have its own type params; it can only use its type's params:
+  func (l *List[T]) Push(v T)   // ok
+  func (l *List[T]) Map[U any]() // compile error
+- an anonymous function (literal) cannot be parameterized (no func[T any]() {...})
+- type assertion / type switch on a value of type T directly is not allowed: x.(int) — error;
+  go through any: any(x).(int), switch any(x).(type)
+- conversion T(x)/float64(x) is allowed only if it's valid for ALL types in the constraint:
+  func F[T ~int | ~float64](x T) float64 { return float64(x) } // ok
+- cannot use operations not supported by all types in the constraint.
+  For example, + won't work for T any. You need a constraint listing types
+  that support + (your own Number, or cmp.Ordered — it has both numbers and string)
+- when to use: containers and algorithms over different types (Map/Filter, Set, cache, min/max);
+  if you only need behavior (methods) — a regular interface is enough
 
 -- constraints
-- defined as interface with methods or interface with types
-- cannot be variables and function arguments
-- can only be as type param
+- defined as an interface: with methods, with a list of types (type set), or both
+  type Number interface { ~int | ~int64 | ~float64 }
+  type Stringish interface { ~string; Len() int }
+- an interface with a type list (|, ~) can be used ONLY as a constraint:
+  you can't declare a variable or function argument of that type
+- a regular methods-only interface (fmt.Stringer) — works both as a constraint and as a normal type
+- any = interface{} — any type, but only operations common to all types are available (assign, pass);
+  even == is not allowed for T any — you need comparable
 
 -- tilda (~) or type approximation
-- means "all types whose underlying type corresponds to specified".
-That is ~int covers both int and all custom types declared as type MyInt int
-- accepts as constraint all subtypes of given type
+- means "all types whose underlying type is the specified one".
+  That is ~int covers both int and all custom types declared as type MyInt int
+- without ~ the constraint int allows only int itself, not MyInt
+- (Go has no subtypes/inheritance — this is strictly about the underlying type)
 
 -- comparable types
-- denotes set of types supporting equality operators == and !=
-- Basic types: integers, floating point numbers, strings, boolean values.
-- Pointers, channels.
-- Structures and arrays whose all fields or elements are comparable.
+- built-in constraint: the set of types supporting equality operators == and !=
+- needed e.g. for a map key: func Keys[K comparable, V any](m map[K]V) []K
+- Basic types: integers, floating point numbers, strings, boolean values
+- Pointers, channels, interfaces
+- Structs and arrays whose fields or elements are all comparable
 - slices, maps and functions are not comparable
+- since Go 1.20 comparable also accepts interfaces (any), even though == on them may panic at runtime
+  if a non-comparable type is inside
 
 -- Ordered types
+- in stdlib: cmp.Ordered (Go 1.21+), earlier — golang.org/x/exp/constraints.Ordered
 type Ordered interface {
     ~int | ~int8 | ~int16 | ~int32 | ~int64 |
     ~uint | ~uint8 | ~uint16 | ~uint32 | ~uint64 | ~uintptr |
@@ -32,13 +51,18 @@ type Ordered interface {
 }
 - for operations <, <=, >, >=
 - all types satisfying Ordered are also comparable, but not vice versa
+- Go 1.21+: built-in min(), max() and packages slices, maps, cmp — ready-made generic functions
 
 -- Syntax
-- in []
+- type params in [] after the name
 func PrintValue[T any](val T) {
     fmt.Println(val)
 }
-- possible to make not only generic methods, but also structures
+func Min[T cmp.Ordered](a, b T) T {
+    if a < b { return a }
+    return b
+}
+- not only functions can be generic, but also types (structs, interfaces)
 type List[T any] struct {
     data []T
 }
@@ -46,44 +70,33 @@ type List[T any] struct {
 func (l *List[T]) Push(value T) {
     l.data = append(l.data, value)
 }
+var l List[int]   // when using a generic type the parameter is given explicitly
 
-- possible to specify generic type implicitly
+- for functions the type can be omitted — the compiler infers it from arguments (type inference)
 Min(10, 20) // T will be int
 Min(2.3, 4.6) // T will be float64
-- and possible explicitly 
+- or explicitly
 Min[int](10, 20)
 Min[float64](2.3, 4.6)
+- explicit is required when the type can't be inferred from arguments: func Zero[T any]() T → Zero[int]()
 
 --- internals
-- under the hood no generic, all types are determined at compile time
-- uses combination of Dictionaries + GCShape
--- Dictionaries
-- used in GO
-- these are data structures created at compilation stage and passed at runtime
-- They contain metadata about specific types used in generic function, such as type descriptors, derived types, subdictionaries
-and interface tables (itabs) for interface conversions
-- allow one code version to work with different types, avoiding need to generate separate code for each type
-which reduces code volume, but can add runtime overhead.
+- the Go compiler uses a combination: GCShape stenciling + Dictionaries
+-- Stenciling (full monomorphization)
+- NOT used in Go in its pure form
+- means generating specialized code for each set of types the generic is used with
+- i.e. for int, string, rune 3 code instances will be generated
+- (that's how C++ templates and Rust work): fastest, but bloats the binary and compile time
 -- GCShape
-- used in GO
-- shape is determined based on type size, its alignment and which parts of type contain pointers
-- Types having same GCShape can share same generated code version
-- For example, all pointers (*int, *float64, *string) have one GCShape, 
-while int and float64 have different ones, due to differences in operations like bitwise shifts
--- Stenciling
-- not used in GO
-- means generating specialized code for each set of types with which generic is used.
-- i.e. for int, string, rune 3 code instances will be generated for type processing
-
-
-
-
-
-
-
-
-
-
-
-
-
+- used in Go: one copy of code is generated per type "shape", not per type
+- in the design a shape is defined by size, alignment and where the pointers are;
+  in the current implementation in practice: shape = underlying type, and all pointers share one shape
+- types with the same shape share one generated code version
+- e.g. *int, *float64, *string — one shape (one code), int and float64 — different (different machine instructions)
+-- Dictionaries
+- used in Go together with GCShape
+- a dictionary is a structure created by the compiler and passed to the shape function as a hidden argument
+- holds what differs between types within one shape: type descriptors, derived types, subdictionaries,
+  interface tables (itabs) for method calls and interface conversions
+- result: less code than full monomorphization, but calling T's methods via the dictionary is indirect
+  and may not be inlined → generic code with pointers/interfaces can be slower than hand-written code

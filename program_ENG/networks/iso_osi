@@ -1,36 +1,47 @@
 --- ISO/OSI model
-- reference: 7 layers of network interaction
-- "golden rule" of design — in practice TCP/IP won by simplification
-- value: shared language, where to look for the problem
+- reference model: 7 layers of network interaction; each layer solves its own task using the service of the layer below
+- in practice the simpler TCP/IP stack (4 layers) won on the internet; OSI stayed as a shared "vocabulary"
+- value: shared language ("an L3 problem" = IP/routing) and knowing where to look for a problem
+
+-- Encapsulation
+- on send each layer adds its own header to the data from above; on receive it strips it
+- data units (PDU): L7 data/message → L4 segment (TCP) / datagram (UDP) → L3 packet → L2 frame → L1 bits
+- example: HTTP request → TCP segment (ports) → IP packet (IP addresses) → Ethernet frame (MAC addresses) → signals on the wire
 
 -- Layers (top to bottom)
 -- 7 Application
-- HTTP, DNS, SMTP, SSH — API for applications
+- protocols used by applications: HTTP, DNS, SMTP, SSH
 
 -- 6 Presentation
-- encodings, compression, encryption (in theory)
-- in practice often inside app/TLS
+- data format: encodings, compression, encryption (in theory)
+- in practice done by the app itself (JSON/Protobuf) or by TLS
 
 -- 5 Session
-- setup/teardown of application dialog
+- setup/maintenance/teardown of an application dialog
 - rarely separated in the internet stack
 
 -- 4 Transport
-- end-to-end delivery: TCP / UDP
-- ports, reliability (TCP), multiplexing
+- end-to-end delivery between processes: TCP / UDP
+- ports (which application gets the data), reliability (TCP), multiplexing
 
 -- 3 Network
-- routing: IP, ICMP, routers
-- packet forwarding between networks
+- addressing and routing between networks: IP, ICMP; device — router
+- forwarding packets from network to network (hop-by-hop)
 
 -- 2 Data Link
-- frames within one segment: Ethernet, MAC, switches
-- CRC, ARP nearby
+- frames inside one local network: Ethernet, Wi-Fi, MAC addresses; device — switch
+- CRC — frame integrity check; ARP — the "glue" between L3 and L2 (IP → MAC)
 
 -- 1 Physical
-- bits over the medium: cable, radio, optics
+- bits over the medium: cable, radio, optics; devices — hub, repeater
+
+-- Devices by layer (common question)
+- hub (L1) — just repeats the signal to all ports
+- switch (L2) — forwards a frame by MAC only to the right port
+- router (L3) — forwards a packet by IP between networks
+- L4 load balancer — decides by IP:port; L7 LB / reverse proxy — by HTTP content (path, headers)
 
 -- OSI vs TCP/IP
 - OSI: 7 layers (theory/textbooks)
-- TCP/IP: Application / Transport / Internet / Link (+ Physical)
-- engineers think TCP/IP, speak in OSI words
+- TCP/IP: Application (L5–7) / Transport (L4) / Internet (L3) / Link (L1–2)
+- engineers work in TCP/IP but speak in OSI numbers ("L4/L7 load balancer")

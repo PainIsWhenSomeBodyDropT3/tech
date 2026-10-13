@@ -4,36 +4,41 @@
 
 -- Job vs CronJob
 -- Job
-- одноразовая или N раз параллельно (completions, parallelism)
+- одноразовая или N раз параллельно (completions, parallelism) — см. job
 - ручной запуск или из CI
 
 -- CronJob
-- создаёт Job objects по schedule
-- те же поля Job + schedule, concurrencyPolicy, startingDeadlineSeconds
+- не запускает pod сам — по schedule создаёт объект Job (а Job создаёт Pod): CronJob → Job → Pod
+- те же поля Job (в jobTemplate) + schedule, concurrencyPolicy, startingDeadlineSeconds
 
 -- restartPolicy (на уровне pod template)
-- Never — pod не перезапускается при fail (default для Job)
-- OnFailure — перезапуск контейнера в том же pod
+- обязательно указать явно: Never или OnFailure (default Pod'а Always для Job запрещён)
+- Never — упавший pod не перезапускается, Job создаёт новый pod (логи упавшего сохраняются)
+- OnFailure — kubelet перезапускает контейнер в том же pod
 - Always — не для Job (только для обычных workload)
 
 -- Ключевые поля
-- schedule: "0 2 * * *" (min hour dom month dow)
-- concurrencyPolicy:
-  - Allow — несколько Job одновременно (default)
-  - Forbid — пропустить если предыдущий ещё идёт
-  - Replace — убить старый, запустить новый
-- startingDeadlineSeconds — сколько секунд CronJob может опоздать и всё ещё запустить
-- successfulJobsHistoryLimit / failedJobsHistoryLimit — сколько Job хранить
+- schedule: "0 2 * * *" (min hour dom month dow) → каждый день в 02:00
+  * "*/5 * * * *" — каждые 5 минут; "0 9 * * 1-5" — 09:00 по будням
+- timeZone: "Europe/Moscow" (GA с 1.27); без него — timezone kube-controller-manager (обычно UTC)
+- concurrencyPolicy — что делать, если пора запускать, а предыдущий Job ещё идёт:
+  * Allow — запустить параллельно (default)
+  * Forbid — пропустить этот запуск
+  * Replace — убить старый Job, запустить новый
+- startingDeadlineSeconds — сколько секунд CronJob может опоздать (controller лежал, Forbid)
+  и всё ещё запустить; опоздал больше — запуск пропущен
+  * без него: если пропущено >100 запусков подряд — CronJob перестаёт стартовать (ошибка в events)
+- successfulJobsHistoryLimit (default 3) / failedJobsHistoryLimit (default 1) — сколько Job хранить
 - suspend: true — временно выключить расписание
 
 -- Наследует от Job
-- backoffLimit — сколько retry pod'а
+- backoffLimit — сколько retry pod'а (default 6)
 - activeDeadlineSeconds — max время выполнения Job
 - ttlSecondsAfterFinished — автоудаление завершённых Job
 
 -- Use cases
 - nightly ETL, DB vacuum, cert renewal check
-- scale-to-zero cron tasks (cheaper than always-on)
+- scale-to-zero cron tasks (между запусками ресурсы не заняты — дешевле, чем always-on сервис с таймером)
 - не для long-running сервисов — для batch
 
 -- Плюсы
@@ -41,12 +46,14 @@
 - history, retry, concurrency control
 
 -- Минусы
-- cron на control plane — не sub-minute precision
+- точность — минута, не sub-minute
+- гарантия «примерно один раз»: в редких случаях Job может создаться дважды или не создаться
+  → задача должна быть идемпотентной
 - пропущенный schedule (cluster down) — startingDeadlineSeconds решает частично
-- timezone = UTC в spec (K8s 1.25+ timeZone field)
 
 -- Подводные камни
-- не задан ttlSecondsAfterFinished → копятся completed Job
+- не задан ttlSecondsAfterFinished / history limits → копятся completed Job и pod'ы
+- Allow + задача дольше интервала → Job'ы накладываются и копятся
 - тяжёлый Job на всех нодах — нужны nodeSelector/tolerations
 
 -- Настройка

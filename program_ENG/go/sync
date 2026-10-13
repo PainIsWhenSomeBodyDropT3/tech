@@ -1,42 +1,69 @@
---- synchronization primitives from sync package
--- chan
--- atomics
+--- synchronization primitives
+- channels (see chans) — data transfer + synchronization
+- sync — Mutex, RWMutex, WaitGroup, Once, Cond, Pool, Map
+- sync/atomic — atomic operations on numbers/pointers
+- general rule: sync primitives must NOT be copied after first use
+  (a copy is a separate lock/counter → bugs); pass by pointer, go vet catches it (copylocks)
 
 -- mutex
-- if need to protect shared resources from concurrent access, for example, when updating counter.
-- is reactive, because blocking happens on access attempt
+- if need to protect shared resources from concurrent access, for example, when updating a counter
+- Lock/Unlock; usually mu.Lock(); defer mu.Unlock()
+- "reactive" approach: a goroutine blocks only at the moment it tries to access a busy resource
+- not reentrant: a second Lock in the same goroutine → deadlock
+- Unlock of an unlocked mutex → fatal error
+- inside: a short spin first, then parking on a semaphore;
+  if a waiter waits > 1ms — starvation mode: the mutex is handed off strictly in order (FIFO)
+- TryLock (1.18) exists, but almost always signals bad design
+- Mutex vs RWMutex — see vs/mutex_vs_RWmutex
 
 -- WaitGroup
 - waits until goroutines finish
-- Add, Done, Wait - methods
-- cannot be passed to function without *
-- panics if counter is negative
+- Add(n) — +n to the counter, Done() — -1, Wait() — blocks until the counter is 0
+- call Add BEFORE starting the goroutine (in the parent), not inside it — otherwise Wait may return too early
+- cannot be passed to function without * (a copy is a different counter, Wait hangs or returns early)
+- panics if counter is negative (extra Done)
+- Go 1.25+: wg.Go(func(){...}) — does Add(1) + go + defer Done() for you
+  var wg sync.WaitGroup
+  for _, u := range urls { wg.Add(1); go func() { defer wg.Done(); fetch(u) }() }
+  wg.Wait()
 
--- cond 
-- cheaper than chan, but hard to understand code and handle 
-- uses signal(), broadcast() methods
-- built-in Lock and Unlock mechanisms, but for channels need to create mutexes separately
+-- Once
+- once.Do(f) — f runs exactly once, even when called from many goroutines (lazy init, singleton)
+- if f panics — Do is considered done, f won't be called again
+- Go 1.21+: sync.OnceFunc, OnceValue, OnceValues — handier wrappers
+
+-- cond
+- sync.NewCond(&mu) — condition variable on top of your Locker (Mutex/RWMutex)
+- Wait(): call under Lock; atomically releases the lock and sleeps, re-acquires the lock on wake-up
+- always Wait in a loop: for !condition { c.Wait() } — after waking the condition may be false again
+- Signal() wakes one waiting goroutine, Broadcast() — all of them
 - broadcast can be called as many times as needed, but channel broadcast can only be done through
-close(ch) and only once
+  close(ch) and only once
 - if goroutines should wait for specific events, for example,
-in producer-consumer tasks where one goroutine waits while another adds data.
-- is proactive approach, because goroutines can wait for conditions in advance
+  in producer-consumer tasks where one goroutine waits while another adds data
+- "proactive" approach: goroutines start waiting for a condition in advance
+- cons: harder to read, can't be used in select, no timeout → in practice channels are more common
 
--- sync.Pool 
-- for reusing large objects (objects CAN be cleaned by GC between calls)
+-- sync.Pool
+- for reusing temporary objects (buffers, encoders) → fewer allocations and less GC load
 - solves problem when multiple goroutines create for example buffers for reading
-and it would be nice to have place where these buffers can be stored\retrieved and reused
-otherwise if 1M goroutines are created, then 1M buffers will be created, but with sync.Pool - 
-for example 100 can be created and then constantly reused
+  and it would be nice to have place where these buffers can be stored\retrieved and reused
+  otherwise if 1M goroutines are created, then 1M buffers will be created, but with sync.Pool -
+  for example 100 can be created and then constantly reused
+- Get() — take an object (or create via New), Put(x) — return it; reset state before Put/after Get (buf.Reset())
+- objects CAN be removed by GC at any moment (they survive at most ~1 GC cycle) → not for connections/cache
+- inside: per-P local lists → almost no contention
+  var bufPool = sync.Pool{New: func() any { return new(bytes.Buffer) }}
+
+-- sync.Map
+- concurrent map for read-mostly/cache scenarios; details — vs/map+mutex_vs_sync.map
+
+-- atomics (sync/atomic)
+- lock-free atomic operations: Add, Load, Store, Swap, CompareAndSwap (CAS)
+- types (Go 1.19+): atomic.Int64, atomic.Bool, atomic.Pointer[T], atomic.Value
+  var cnt atomic.Int64; cnt.Add(1); cnt.Load()
+- faster than a mutex for a single counter/flag; for several related fields — mutex
 
 --- concurrency patterns
-- working pool (limit number of goroutines that perform same work)
-- fanin\fanout (1 goroutine -> 3 goroutines -> 1 goroutine)
-- pipeline (1 stage -> 2 stage ...)
-- stopping short (1 finish - all finished)
-- ordone (moving logic of catching all events to one function, and calling function use for range)
-- tee (data from 1 channel is transferred to N channels performing different work)
-- bridge (like fanin\out but sequence is preserved)
-- queue (buf chan)
-- healthcheck + recover
-
+- worker pool, fan-in/fan-out, pipeline, or-done, tee, bridge, errgroup, semaphore, context
+- details — go/concurrency_patterns

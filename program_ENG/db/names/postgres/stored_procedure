@@ -1,37 +1,53 @@
 --- Stored procedure
-- named set of SQL/PL commands on the DBMS side; call via CALL / EXEC
-- "function without mandatory return"; focus on side effects (DML, orchestration)
+- named set of SQL/PL commands stored and executed on the DBMS side; called via CALL (PG) / EXEC (MS SQL)
+- "a function without a mandatory return"; focus on side effects (DML, orchestration)
+- added to PG in version 11 (before that everything was done with functions, RETURNS void)
 
 -- Why
-- automate tasks next to data (batch jobs, cleanup, audit)
-- cascade operations in one DB transactional boundary
+- automate tasks next to the data (batch jobs, cleanup, audit)
+- cascade operations within one DB transactional boundary
 - unified API for several apps (thin client → CALL)
-- audit / change logging centralized
+- centralized audit / change logging
 
 -- vs Function
-- procedure: CALL; can manage transactions (PG11+: COMMIT inside)
-- function: value in expressions; convenient in SELECT
-- both — server-side code; both = coupling to vendor
+- procedure: CALL; can't be used in SELECT; results only via OUT/INOUT parameters;
+  can control transactions: COMMIT/ROLLBACK inside (only if CALL isn't issued inside an explicit BEGIN)
+- function: returns a value, convenient in SELECT/WHERE; can't COMMIT inside
+- both — server-side code; both = coupling to the vendor
+
+-- Example (PG)
+  CREATE PROCEDURE archive_old_orders(keep_days int) LANGUAGE plpgsql AS $$
+  BEGIN
+    LOOP
+      WITH moved AS (DELETE FROM orders WHERE id IN (
+          SELECT id FROM orders WHERE created_at < now() - make_interval(days => keep_days) LIMIT 10000)
+        RETURNING *)
+      INSERT INTO orders_archive SELECT * FROM moved;
+      EXIT WHEN NOT FOUND;
+      COMMIT;            -- commit the batch, don't hold one giant transaction
+    END LOOP;
+  END $$;
+  CALL archive_old_orders(365);
 
 -- Typical use
-- data migrations, nightly recalculation
+- data migrations, nightly recalculation, batch archiving
 - audit trail on status change
-- integration "adapters" (write to external FDW — careful)
-- wrapper of complex multi-statement operations
+- integration "adapters" (writing to external FDW — careful)
+- wrapper around complex multi-statement operations
 
 -- Pros
-- plan/code on server → fewer round-trips and client parsing
-- abstraction over tables: change procedure, clients untouched
+- code on the server → fewer round-trips between app and DB; PL/pgSQL caches query plans inside
+- abstraction over tables: change the procedure, clients untouched
 - rights: EXECUTE without direct table access
 
 -- Cons
-- debugging, versioning, code review worse than app
-- business logic in DB → harder to scale team and test
+- debugging, versioning, code review worse than in the app
+- business logic in DB → harder to scale the team and test; DB CPU is pricier than app CPU
 - vendor lock-in (T-SQL ≠ PL/pgSQL ≠ PL/SQL)
-- hidden side effects unclear to caller
+- hidden side effects are not obvious to the caller
 
 -- Practice / setup (PG)
 - CREATE PROCEDURE p(…) LANGUAGE plpgsql AS $$ … $$; CALL p(…);
 - short transactions; explicit COMMIT only when consciously batching
-- domain logic — in service; in procedure — data-heavy batch/maintenance
-- store in migrations (Flyway/Liquibase), cover with integration tests
+- domain logic — in the service; in a procedure — data-heavy batch/maintenance
+- keep them in migrations (Flyway/Liquibase/goose), cover with integration tests

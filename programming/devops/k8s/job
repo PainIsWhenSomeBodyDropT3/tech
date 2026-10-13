@@ -1,31 +1,43 @@
 --- Job
-- создаёт один или больше pod, следит пока не достигнут completions
+- создаёт один или больше pod и следит, пока нужное число pod не завершится успешно (exit code 0)
 - для batch: миграции, разовые расчёты, индексы, export
 
 -- Зачем
 - «запусти и доведи до успеха» с retry
-- не long-running service (для сервисов — Deployment)
+- не long-running service (для сервисов — Deployment: там процесс, завершившийся с 0, перезапустится)
 
 -- Ключевые поля
-- completions — сколько успешных pod нужно
-- parallelism — сколько одновременно
-- backoffLimit — сколько fail до Job Failed
-- activeDeadlineSeconds — жёсткий дедлайн Job
-- ttlSecondsAfterFinished — автоудаление завершённого Job
+- completions — сколько успешных pod нужно (default 1)
+- parallelism — сколько pod одновременно (default 1)
+- backoffLimit — сколько fail до статуса Job Failed (default 6)
+  * пауза между retry растёт экспоненциально: 10s, 20s, 40s… до 6 мин
+- activeDeadlineSeconds — жёсткий дедлайн всего Job: истёк → все pod убиты, Job Failed
+  (главнее backoffLimit: сработает, даже если retry ещё остались)
+- ttlSecondsAfterFinished — через сколько секунд после завершения удалить Job (+ его pod'ы)
 - completionMode: NonIndexed | Indexed
+- suspend: true — приостановить (pod'ы удаляются, при resume создаются заново)
 
 -- restartPolicy (в pod template)
-- Never или OnFailure (Always запрещён для Job)
-- Never: новый pod на fail; OnFailure: restart контейнера в том же pod
+- Never или OnFailure (Always запрещён для Job), указать явно
+- Never: на fail — новый pod (старый остаётся → видны логи)
+- OnFailure: restart контейнера в том же pod (меньше мусора, но логи прошлой попытки теряются)
+- оба варианта считаются в backoffLimit
 
 -- Типы паттернов
 - один pod до успеха (completions=1)
-- parallel workers (parallelism=N, completions=N)
-- Indexed Job — каждый индекс своя шарда работы
+- fixed count: parallelism=N, completions=M — нужно M успешных pod, не больше N одновременно
+- work queue: completions не задан, parallelism=N — воркеры берут задачи из очереди сами,
+  Job готов, когда хотя бы один завершился успешно и все остановились
+- Indexed Job — каждый pod получает JOB_COMPLETION_INDEX (0..N-1) → своя шарда работы
+  (pod 0 обрабатывает файлы 0–999, pod 1 — 1000–1999…)
 
 -- Job vs CronJob
 - Job — once / triggered
 - CronJob — создаёт Job по schedule (см. cron_job)
+
+-- Подводные камни
+- задача должна быть идемпотентной: retry может повторить уже частично сделанную работу
+- миграция БД как Job перед деплоем — следить, чтобы не запустилась дважды параллельно
 
 -- Настройка
 - Job template: restartPolicy Never, backoffLimit 3–6

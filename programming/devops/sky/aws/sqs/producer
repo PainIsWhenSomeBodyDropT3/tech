@@ -15,11 +15,13 @@
 -- FIFO queue
 - Content-Based Deduplication и/или MessageDeduplicationId
 - MessageGroupId обязателен (порядок внутри группы)
-- дубликаты с тем же dedup id в окне 5 мин отсекаются SQS
+- дубликаты с тем же dedup id в окне 5 мин отсекаются SQS (SendMessage вернёт ok, но второй копии в очереди не будет)
+- MessageGroupId = например orderId: порядок внутри заказа, разные заказы обрабатываются параллельно
+  * один group id на всё → всё строго последовательно, параллелизма нет
 - producer всё равно может «слать дубли» по сети — в очередь не попадут (если dedup ок)
 
 -- Практика отправки
-- SendMessage: body ≤ 256 KB
+- SendMessage: body ≤ 1 MiB (раньше 256 KB); больше → S3 + ссылка
 - MessageAttributes — metadata без парсинга body
 - DelaySeconds — отложенная видимость (per-message или queue default)
 

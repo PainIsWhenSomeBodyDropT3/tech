@@ -11,6 +11,7 @@
 - tokens via dots: orders.created, us.east.orders.created
 - publish: only full subject, wildcards forbidden
 - case-sensitive; empty tokens / trailing dot — bad
+- prefixes $JS., $SYS., _INBOX. — reserved (JetStream API, system, reply inboxes)
 
 -- Wildcards (subscribe / stream filter only)
 -- *
@@ -19,7 +20,9 @@
 
 -- >
 - one or more tokens in the tail: orders.> → orders.created, orders.created.v2
+- orders itself does NOT match (at least one token after the dot is required)
 - must be the last token
+- RabbitMQ topic exchange analog: * = *, # ≈ > (but # also matches zero words)
 
 -- Examples
 - sensors.temp.us.east — concrete leaf

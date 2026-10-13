@@ -1,18 +1,24 @@
 --- CDN — Content Delivery Network
-- географически распределённые edge-серверы, кэширующие/проксирующие контент ближе к пользователю
+- географически распределённые edge-серверы (PoP), кэширующие/проксирующие контент ближе к пользователю
+- origin — ваш исходный сервер/бакет, откуда CDN берёт контент
 - цель: latency, offload origin, частично защита
+
+-- Как пользователь попадает на ближайший edge
+- GeoDNS: DNS отдаёт IP ближайшего PoP по местоположению резолвера
+- или Anycast: один IP анонсируется из многих точек, BGP-маршрутизация сама ведёт к ближайшей
 
 -- Зачем
 - статика (JS/CSS/img/video) с низкой RTT
-- снизить нагрузку на origin
-- поглотить часть всплесков / примитивный DDoS shield у провайдера CDN
-- TLS termination на edge (часто)
+- снизить нагрузку на origin (cache hit ratio 90%+ → origin видит лишь малую часть трафика)
+- поглотить часть всплесков / DDoS shield у провайдера CDN (огромная распределённая ёмкость, WAF, rate limit)
+- TLS termination на edge (часто) — короткий handshake до ближайшего PoP
 
 -- Модели
 -- Pull (origin fetch)
 - клиент → edge; cache miss → origin → cache → client
 - удобно для относительно динамического/не заранее залитого
-- риск: stampede на origin при miss; нужен negative caching / request collapsing
+- риск: stampede на origin при miss (много одновременных miss одного объекта → все бьют в origin)
+  → request collapsing (один запрос в origin, остальные ждут его) и negative caching (кэшировать и 404 ненадолго)
 
 -- Push (preload)
 - контент заранее загружают на CDN (API/upload)
@@ -20,9 +26,17 @@
 - контроль версий на вас; нет «сюрприза» cold miss (если раскатили)
 
 -- Что кэшируется
-- Cache-Control / CDN-specific headers (s-maxage, stale-while-revalidate)
-- ключ кэша: URL + иногда Vary (Accept-Encoding, Cookie — осторожно)
+- управляется заголовками origin: Cache-Control: max-age (для браузера), s-maxage (для shared кэшей/CDN)
+- stale-while-revalidate — отдать устаревшее сразу и обновить в фоне
+- ключ кэша: URL + иногда Vary (Accept-Encoding, Cookie — осторожно: Vary: Cookie почти убивает кэш)
 - HTML часто short TTL или bypass; ассеты — long TTL + fingerprint в имени
+- приватные данные (Cache-Control: private / no-store) на CDN не кэшировать — иначе один юзер увидит чужое
+
+-- Инвалидация (как обновить закэшированное)
+- versioned/fingerprinted имена: app.3f9a1c.js → новый билд = новый URL, старый кэш не мешает (лучший способ)
+- purge / invalidation API — удалить объект/префикс/тег из кэша всех edge (медленнее, бывает платно)
+- короткий TTL для того, что часто меняется
 
 -- Практика / setup
-- Cloudflare/Fastly/CloudFront — выбрать под DNS/WAF/pricing
+- Cloudflare/Fastly/CloudFront/Akamai — выбрать под DNS/WAF/pricing
+- origin закрыть от прямого доступа (только с IP CDN), иначе DDoS-защита обходится

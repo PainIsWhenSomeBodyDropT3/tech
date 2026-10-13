@@ -3,40 +3,47 @@
 
 -- TCP
 - connection-oriented (handshake + teardown)
-- reliable: ACK, retransmit, упорядочивание
+- reliable: ACK, retransmit, упорядочивание, отброс дубликатов
 - congestion + flow control
-- stream байт (не «сообщения»)
-- дороже latency/CPU на setup и control
+- stream байт (не «сообщения»): 2 вызова send могут прийти одним recv и наоборот
+  * → приложение само делит поток на сообщения (framing: префикс длины, разделитель \n)
+- заголовок 20–60 байт
+- дороже по latency (handshake) и CPU/памяти (state, буферы)
 
 -- UDP
 - connectionless datagrams
-- нет гарантии доставки / порядка / дубликатов
+- нет гарантии доставки / порядка / отсутствия дубликатов
+- сохраняет границы сообщений: 1 send = 1 datagram = 1 recv
 - нет congestion control из коробки
-- простой, низкий overhead
+- простой, заголовок 8 байт
 - app сам чинит reliability если нужно
 
 -- Сравнение (шпаргалка)
 - соединение: да / нет
 - доставка: гарантия / best-effort
 - порядок: да / нет
-- скорость старта: handshake / сразу send
+- данные: поток байт / отдельные сообщения
+- скорость старта: handshake 1 RTT / сразу send
 - контроль перегрузки: да / нет (обычно)
-- failover пути: state на ends / каждый пакет независим
+- state: на обоих концах (буферы, seq, таймеры) / нет
 
 -- Когда TCP
-- деньги, RPC, файлы, HTTP, SSH
+- деньги, RPC, файлы, HTTP/1.1 и HTTP/2, SSH, БД
 - нужна корректность байт-стрима
 
 -- Когда UDP
-- realtime: VoIP, игры, video (с кодеком + jitter buffer)
-- DNS (часто), discovery, QUIC поверх UDP
-- custom reliability (QUIC, WebRTC)
+- realtime: VoIP, игры, video (с кодеком + jitter buffer) — лучше потерять пакет, чем ждать ретрансмит
+- DNS (UDP 53; TCP для больших ответов), DHCP, discovery, метрики (StatsD)
+- custom reliability поверх UDP: QUIC (HTTP/3), WebRTC
 
--- Маршрутизация
+-- Маршрутизация и NAT
 - TCP не фиксирует path; state только на endpoints
-- UDP «проще» для middleboxes иногда наоборот (NAT timeouts)
+- NAT/firewall видят у TCP начало (SYN) и конец (FIN) соединения, у UDP — нет
+  * → mapping для UDP держится по таймауту (часто 30–120 с), нужен keepalive
 
 -- Подводные камни
-- «UDP всегда быстрее» — при loss TCP может выиграть goodput
-- TCP head-of-line blocking (HTTP/1; частично HTTP/2)
-- firewall: UDP часто жёстче фильтруют
+- «UDP всегда быстрее» — при потерях TCP может выиграть goodput (полезную скорость), если app чинит потери плохо
+- TCP head-of-line blocking: потерян 1 сегмент → все следующие байты ждут его ретрансмита
+  * HTTP/2 мультиплексирует много запросов в одном TCP → одна потеря тормозит все стримы
+  * HTTP/3 (QUIC over UDP) решает: потеря блокирует только свой стрим
+- firewall: UDP часто фильтруют жёстче

@@ -20,13 +20,18 @@
 
 -- Visibility Timeout
 - на время обработки сообщение «невидимо» другим consumer’ам
-- 0 … 12 часов; слишком коротко → duplicate storm; слишком длинно → retry lag
+- 0 … 12 часов (default 30 с); слишком коротко → duplicate storm; слишком длинно → retry lag
+- пример: timeout 30 с, обработка 60 с → через 30 с сообщение снова видно → второй worker берёт его же → дубль
 
 -- Dead-Letter Queue (DLQ)
-- после maxReceiveCount — в DLQ; без алерта = тихая помойка
+- отдельная очередь для «ядовитых» сообщений, которые раз за разом падают при обработке
+- после maxReceiveCount получений без delete — в DLQ; без алерта = тихая помойка
+- DLQ того же типа (FIFO → FIFO DLQ); retention DLQ ставят больше, чем у основной
 
 -- Delay / Long polling / SSE
-- DelaySeconds; ReceiveMessage WaitTimeSeconds>0
+- DelaySeconds (0–15 мин) — отложить видимость новых сообщений
+- long polling: ReceiveMessage WaitTimeSeconds>0 (до 20 с) — ждать появления сообщения вместо мгновенного пустого ответа
+  (short polling опрашивает лишь часть серверов → пустые ответы, лишние $)
 - SSE: SQS-managed или KMS
 
 -- Настройка / практика

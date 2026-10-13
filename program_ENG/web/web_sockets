@@ -1,26 +1,38 @@
 --- WebSocket
-- full-duplex channel over TCP after HTTP Upgrade
+- full-duplex channel over TCP after HTTP Upgrade (both sides write whenever they want, independently)
 - persistent connection: server can push without a new HTTP request
+- URL schemes: ws:// (unencrypted) and wss:// (over TLS, the only option in prod)
 
 -- Handshake
-- client: HTTP GET + Upgrade: websocket, Connection: Upgrade, Sec-WebSocket-Key
-- server: 101 Switching Protocols + Sec-WebSocket-Accept
-- then — binary framing, not HTTP request/response
+- client: HTTP/1.1 GET + Upgrade: websocket, Connection: Upgrade, Sec-WebSocket-Key (random base64)
+- server: 101 Switching Protocols + Sec-WebSocket-Accept = base64(SHA1(key + fixed GUID))
+  → proves the server understands WebSocket (not security/authentication)
+- then on the same TCP — binary framing, not HTTP request/response
 
 -- Framing
-- data is cut into frames
-- opcode: text / binary / ping / pong / close
-- FIN=1 — last fragment of the message
-- masking on client→server (spec)
+- data is cut into frames (2–14 byte header — much less overhead than HTTP)
+- opcode: text / binary / continuation / ping / pong / close
+- FIN=1 — last fragment of the message (a large message can be sent as several frames)
+- masking: client→server frames must be masked (XOR with a random key) —
+  protects intermediate proxies from cache poisoning, not encryption
+- ping/pong — heartbeat: check that the connection is alive
+- close frame with a code (1000 normal, 1001 going away, ...) — graceful close
 
 -- Why
-- chats, live UI, online presence, collaborative editors
+- chats, live UI, online presence, collaborative editors, stock quotes, games
 - lower overhead than a new HTTP for every small message
+
+-- Authentication and security
+- the browser WebSocket API does not allow custom headers (Authorization) →
+  cookie, token in the first message, or a short-lived ticket in the query
+- check Origin on the handshake — otherwise Cross-Site WebSocket Hijacking (a foreign page opens WS with the user's cookies)
+- the token may expire in the middle of a long connection — need a strategy (reconnect / re-auth message)
 
 -- Limitations
 - stateful connections → harder to scale (sticky / pubsub bus)
 - proxies/LB must support Upgrade + long-lived
-- no auto-reconnect in the protocol — client does it
+- no auto-reconnect in the protocol — the client does it (with backoff)
+- no application-level delivery guarantee: disconnect → messages lost, need ack/ids
 - backpressure: slow consumer fills buffers
 
 -- vs HTTP polling / SSE
@@ -29,6 +41,8 @@
 - polling: simpler ops, higher latency/traffic
 
 -- Scaling
-- Redis/NATS pubsub between nodes
-- connection limit per instance
+- Redis/NATS pubsub between nodes (user A on node1 writes to user B on node2)
+- connection limit per instance (FDs, buffer memory)
 - heartbeat / idle timeout aligned with LB
+- graceful shutdown: on deploy close connections with code 1001, clients reconnect to other nodes
+- in Go: gorilla/websocket, coder/websocket (formerly nhooyr); one goroutine writes, one reads

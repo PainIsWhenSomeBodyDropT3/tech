@@ -1,35 +1,44 @@
 --- Race condition / data race
-- result depends on the execution order of concurrent threads
-- data race (strict): concurrent write+write or write+read without sync → UB (C/C++/Go race detector)
+- race condition: the result depends on the execution order of concurrent threads (a logic bug)
+- data race (strict term): two threads access the same memory at the same time, at least one writes, and there is no synchronization between them
+  * C/C++ — undefined behavior; Go — unpredictable results, for multi-word values (interface, slice, string) — even memory corruption
+- they are different things: a race condition can exist without a data race (check-then-act on atomics) and vice versa
 
 -- When it appears
 - shared mutable state without synchronization
-- check-then-act: if (!exists) create — two threads both create
+- check-then-act: if (!exists) create — both threads check, both create
 - init once without Once/call_once
 
 -- Example
-- counter++ is not atomic: read-modify-write races apart
-- map write without mutex in Go → panic / corruption
+- counter++ is not atomic: it's 3 steps read → modify → write; two threads read 5, both write 6 → one increment is lost
+  var n int
+  for i := 0; i < 1000; i++ { go func() { n++ }() }   // result is often < 1000
+- concurrent map writes in Go → the runtime crashes with "fatal error: concurrent map writes" (not a panic, recover won't help)
 
 -- How to prevent
 -- Mutex / RWMutex
-- exclusive critical section
+- exclusive critical section (RWMutex: many readers or one writer)
 
 -- Atomic / CAS
 - for simple counters and flags
 
+-- Monitor
+- mutex + condition variables tied to an object: "lock, check the condition, if not met — sleep releasing the lock"
+- Java synchronized + wait/notify; Go analogue — sync.Mutex + sync.Cond
+
 -- Channels / message passing
-- share memory by communicating (Go style)
+- share memory by communicating (Go style): data has one owner, others send it messages
 
 -- Immutable / copy-on-write
 - no shared writes
 
 -- Hardware primitives under the hood
-- TSL / test-and-set — spinlock building block
-- XCHG — atomic exchange
-- CAS — compare-and-swap without an "object lock" at API level
+- TSL / test-and-set — atomically "write 1 and return the old value"; spinlock building block
+- XCHG — atomic exchange (swap a register and memory in one atomic operation)
+- CAS — compare-and-swap: write only if the value hasn't changed
+- futex — Linux mechanism for mutexes: uncontended lock is a single atomic in user space; a syscall only to sleep/wake
 
 -- Detection
-- ThreadSanitizer (C/C++), go test -race
+- ThreadSanitizer (C/C++), go test -race / go run -race (catches only races that actually happen → needs tests under load)
 - stress tests under load
 - code review: who owns the write?

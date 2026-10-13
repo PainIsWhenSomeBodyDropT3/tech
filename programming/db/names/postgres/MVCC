@@ -1,6 +1,7 @@
 --- MVCC (PostgreSQL)
-- Multi-Version Concurrency Control — версии строк вместо жёстких read locks
-- readers не блокируют writers и наоборот (на уровне строк, в типичных случаях)
+- Multi-Version Concurrency Control — у строки может быть несколько версий (tuple), каждая транзакция видит «свою»
+- readers не блокируют writers и наоборот: SELECT читает старую версию, пока UPDATE пишет новую
+- блокируются только writers между собой (два UPDATE одной строки — второй ждёт)
 - основа изоляции транзакций в Postgres
 
 -- Зачем
@@ -9,27 +10,59 @@
 - реализовать isolation levels через видимость версий
 
 -- Как работает (упрощённо)
-- UPDATE/DELETE не затирают in-place «насовсем» — создают новую версию / помечают старую
-- каждая версия несёт xmin (создавшая tx) и xmax (удалившая/обновившая tx)
-- транзакция видит строки по правилам snapshot + isolation level
-- «мёртвые» версии потом чистит VACUUM
+- каждая транзакция получает xid (32-битный номер транзакции)
+- у каждой версии строки есть служебные поля:
+  * xmin — xid транзакции, которая создала версию (INSERT/UPDATE)
+  * xmax — xid транзакции, которая удалила/заменила версию (0 = версия живая)
+- INSERT → новая версия с xmin = мой xid
+- DELETE → старой версии ставится xmax = мой xid (физически строка остаётся)
+- UPDATE = DELETE + INSERT: старой версии xmax, рядом новая версия с xmin
+- версия видна мне, если: xmin закоммичен и попал в мой snapshot, а xmax пуст / откатился / ещё не виден в snapshot
+- «мёртвые» версии (не видны уже никому) потом чистит VACUUM
+- пример: T1 делает UPDATE balance, но не коммитит; T2 делает SELECT → видит старую версию (xmax=T1 ещё не закоммичен), не ждёт
 
--- Snapshot
-- набор транзакций, видимых на момент snapshot
-- REPEATABLE READ / SERIALIZABLE держат snapshot дольше → больше bloat risk
+-- Snapshot (снимок)
+- «фотография» состояния: какие транзакции уже закоммичены на момент снимка, а какие ещё в процессе
+  * хранит xmin (все xid меньше — завершены), xmax (все xid ≥ — ещё не начались), список активных xid
+- изменения транзакций, не закоммиченных на момент снимка, не видны
+- когда берётся snapshot — определяется уровнем изоляции (см. ниже)
+
+-- Уровни изоляции в PG (как MVCC их реализует)
+- Read Uncommitted — в PG работает как Read Committed (грязного чтения в PG нет вообще)
+- Read Committed (default) — новый snapshot на КАЖДЫЙ statement
+  * два SELECT в одной транзакции могут увидеть разные данные (non-repeatable read, phantom возможны)
+  * при UPDATE строки, которую уже меняет другая tx: ждёт её коммита и перечитывает свежую версию
+  * lost update возможен в паттерне «прочитал в app → посчитал → записал» (лечится FOR UPDATE / UPDATE x = x + 1 / версия)
+- Repeatable Read — один snapshot на всю транзакцию (берётся на первом запросе)
+  * в PG защищает и от фантомов (сильнее, чем требует стандарт) — это Snapshot Isolation
+  * если пытаешься изменить строку, которую изменила и закоммитила другая tx после твоего snapshot →
+    ERROR: could not serialize access (SQLSTATE 40001) → транзакцию надо повторить (так PG ловит lost update)
+  * не защищает от write skew (см. Serializable)
+- Serializable — RR + SSI (Serializable Snapshot Isolation)
+  * PG отслеживает зависимости чтение/запись между транзакциями (predicate locks, не блокируют)
+  * если результат невозможен ни при каком последовательном порядке → одна tx падает с 40001
+  * пример write skew: правило «хотя бы 1 врач на смене»; два врача одновременно читают «нас двое» и каждый уходит →
+    на RR оба коммитятся (0 врачей), на Serializable одна tx получит ошибку
+  * приложение ОБЯЗАНО уметь ретраить транзакции
+- задать: BEGIN ISOLATION LEVEL REPEATABLE READ; или SET TRANSACTION ISOLATION LEVEL …
 
 -- vs классические блокировки
--- Lock-based old school
-- reader/writer queue, низкий параллелизм
+-- Lock-based (2PL, старые СУБД)
+- reader берёт shared lock, writer — exclusive → читатели и писатели ждут друг друга, низкий параллелизм
 
 -- MVCC
 - версии + row locks только когда конфликтуют writers
-- цена: bloat, vacuum, HOT updates subtleties
+- цена: bloat (мёртвые версии занимают место), нужен vacuum, wraparound
 
 -- Связанные механизмы
-- VACUUM / autovacuum — сборка мёртвых tuple
-- Heap Only Tuple (HOT) — оптимизация UPDATE без index touch
-- xmin horizon, long transactions — враги
+- VACUUM / autovacuum — удаляет мёртвые tuple, обновляет Visibility Map
+- HOT (Heap Only Tuple) — если UPDATE не меняет индексированные колонки и на той же странице есть место,
+  новая версия кладётся на ту же страницу без новых записей в индексах → UPDATE дешевле, меньше bloat индексов
+- fillfactor (напр. 80–90 для таблицы) — оставляет свободное место на странице, чтобы HOT срабатывал чаще
+- xmin horizon — самый старый snapshot среди живых транзакций; версии новее него vacuum удалить не может
+- transaction ID wraparound: xid 32-битный (~4 млрд), счётчик «заворачивается»
+  * чтобы старые строки не стали «из будущего», vacuum делает FREEZE — помечает их видимыми всем
+  * если freeze не успевает (autovacuum выключен, долгие tx) → PG принудительно останавливает запись
 
 -- Плюсы
 - отличные concurrent reads+writes
@@ -37,17 +70,18 @@
 - foundation для isolation levels
 
 -- Минусы
-- long-running tx / idle in transaction → не дают чистить
-- больше storage чем «in-place update» идеал
+- long-running tx / idle in transaction → держат xmin horizon, vacuum не может чистить → bloat
+- больше storage, чем при in-place update (UPDATE всегда пишет новую версию)
+- UPDATE «тяжелее», чем в СУБД с undo-логом (Oracle/MySQL InnoDB)
 
 -- Подводные камни
 - держать транзакцию открытой часами
 - отключить autovacuum «для производительности»
-- путать MVCC с «нет блокировок вообще» — writers всё ещё конфликтуют
-- SERIALIZABLE без понимания SSI retries
+- путать MVCC с «нет блокировок вообще» — writers всё ещё конфликтуют, DDL берёт table lock
+- REPEATABLE READ / SERIALIZABLE без ретраев на 40001
 
 -- Практика
-- короткие транзакции
-- мониторить n_dead_tup, wraparound, vacuum lag
-- заполнять fillfactor где частые UPDATEs
-- см. также vacuum, WAL, isolation notes
+- короткие транзакции; idle_in_transaction_session_timeout
+- мониторить n_dead_tup, age(datfrozenxid) (wraparound), vacuum lag
+- fillfactor < 100 для часто обновляемых таблиц
+- см. также vacuum, WAL, locks, db/ACID

@@ -3,10 +3,19 @@
 - value semantics: assignment/pass copies fields (shallow)
 
 -- Comparison
-- == allowed if all fields comparable (no slice/map/func)
-- different named types with same fields — need different identifiers; cast possible if underlying identical
-- anonymous / "shadow" struct literal with same fields can compare/assign without type name in some cases
-- reflect.DeepEqual — for tests, not production logic
+- == allowed if all fields are comparable (no slice/map/func) — compares field by field; otherwise a compile error
+- a comparable struct can be used as a map key
+- different named types (type A struct{X int}; type B struct{X int}) can't be compared or assigned directly:
+  an explicit conversion A(b) is needed — allowed if the fields match (names, types, order; tags ignored)
+- an anonymous struct (struct{X int}{1}) with the same fields is assignable/comparable to a named one without conversion
+  (rule: at least one of the types is unnamed)
+- reflect.DeepEqual — for tests, not production logic (slow; in tests go-cmp is more common)
+
+-- Alignment and padding
+- fields are aligned by their size → the compiler inserts empty bytes between fields
+  struct{ a bool; b int64; c bool } — 24 bytes;  struct{ b int64; a bool; c bool } — 16 bytes
+- ordering fields from big to small reduces the size (matters for millions of objects); check with unsafe.Sizeof
+- the fieldalignment linter suggests the optimal order
 
 -- struct{}{}
 - empty struct: size 0, often no allocation per element
@@ -19,5 +28,5 @@
 - read via reflect; typo in tag = silent bug
 
 -- Embedding
-- embedding anonymous field promotes methods/fields
+- embedding anonymous field promotes methods/fields (more in OOP)
 - JSON/embedding semantics depend on encoder

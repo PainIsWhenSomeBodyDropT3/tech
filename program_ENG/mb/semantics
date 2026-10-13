@@ -1,32 +1,55 @@
 --- Delivery semantics
-- contract of "how many times and with what risks" a message may be delivered
+- contract of "how many times and with what risks" a message may be delivered/processed
 - end-to-end semantics = broker + producer + consumer + side-effects together
-- marketing "exactly-once" often = "once in a narrow scope"
+  * a broker may guarantee exactly-once internally, but if the consumer writes to a DB / calls HTTP, that is outside the broker
+- marketing "exactly-once" often = "once in a narrow scope" (e.g. only inside Kafka)
 
 -- at most once
-- ≤1 attempt; message may be lost
+- ≤1 attempt; a message may be lost, but there are no duplicates
+- how you get it: producer doesn't retry; consumer commits/acks first, then processes
 - simplicity, low latency, minimal coordination
-- no hard delivery guarantee
 - ok for logs/metrics/telemetry where gaps are tolerable
+- examples: core NATS, Kafka acks=0, RabbitMQ auto-ack
 
 -- at least once
-- on failures there will be retries → duplicates possible, no loss (if retries fix it)
+- on failures there are retries → duplicates possible, no loss
+- how you get it: producer retries until the broker acks; consumer acks/commits ONLY after processing
+  * crashed after processing but before commit → message is delivered again → duplicate
 - need idempotency / dedup on consumer (id in store, upsert, unique key)
 - most common practical choice for business events and task queues
 
+-- Idempotency (key concept)
+- idempotent operation: repeating it gives the same result as doing it once
+  * SET balance=100 — idempotent; balance=balance+10 — not
+- idempotent consumer: store processed message_ids (dedup table / unique constraint)
+    INSERT INTO processed(msg_id) VALUES ($1) ON CONFLICT DO NOTHING;
+    -- 0 rows affected → already processed, skip
+  * insert into processed + business change — in one DB transaction
+- idempotent producer: the broker itself drops retry duplicates (Kafka PID+seq, NATS Nats-Msg-Id)
+
 -- exactly once
 - processing effect exactly once: no loss and no double side-effects
+- in practice = at-least-once delivery + dedup (idempotency), not "magic single delivery"
 - usually: idempotent producer + transactional outbox / broker tx + idempotent consumer
-- in Kafka: idempotent producer, transactional.id, read_committed, EOS API
-- expensive in latency/complexity; ack/state sync is heavy
+- in Kafka (EOS): idempotent producer + transactions (transactional.id) + consumer isolation.level=read_committed
+  * works for a read → process → write chain INSIDE Kafka (offset is committed in the same transaction)
+  * a write to an external DB is not covered by the Kafka transaction → need dedup/outbox
+- expensive in latency/complexity
 - critical for money/billing — and still verify transaction boundaries
+
+-- Transactional outbox (frequently asked)
+- dual-write problem: "write to DB" and "send to broker" are two systems; one can fail in between
+- solution: in the same DB transaction write business data + a row into an outbox table
+- a separate relay (poller or CDC, e.g. Debezium) reads outbox and publishes to the broker → at-least-once
+- on the receiver side — inbox/dedup table (idempotent consumer)
 
 -- How it "assembles" in practice
 - producer retries without idempotency → dupes in broker
 - consumer commit before side-effect → effect lost; after without dedup → effect dupes
-- DLQ/retry without idempotency key → poison multiplies
+- DLQ (dead letter queue — queue for "broken" messages) / retry without idempotency key → poison multiplies
+- poison message — a message that always fails processing; without a retry limit it blocks the queue
 
--- Pros of choosing the "right" semantics
+-- Choosing semantics
 - at-most: speed and simplicity
 - at-least + idempotency: realistic reliable default
 - exactly: strong invariants where error cost is high

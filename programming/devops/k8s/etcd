@@ -1,33 +1,40 @@
 --- etcd
 - distributed key-value store — мозг Kubernetes control plane
-- хранит всё состояние API: pods, secrets, RS, config…
+- хранит всё состояние API: pods, secrets, RS, config… (ключи вида /registry/pods/<ns>/<name>)
 
 -- Зачем
 - единый source of truth для cluster state
-- watch/API consistency для controllers
+- watch: API server подписывается на изменения ключей → controllers узнают о событиях без polling
 
--- Модель
-- Raft consensus: quorum на запись
-- типичный размер: 3 или 5 members (odd)
-- majority: 3 → терпит 1 fail; 5 → 2 fail
+-- Модель (Raft)
+- Raft consensus: один leader, остальные followers; все записи идут через leader
+- запись подтверждена (committed), когда её сохранило большинство (quorum = floor(n/2) + 1)
+- leader умер → followers не получают heartbeat → выборы нового leader (если есть quorum)
+- типичный размер: 3 или 5 members (нечётное)
+  * 3 → quorum 2, терпит 1 fail; 5 → quorum 3, терпит 2 fail
+  * 4 → quorum 3, терпит всё равно 1 fail → чётное число не добавляет надёжности, только latency
+- потерян quorum → кластер read-only: записи невозможны (новые pod не создать), работающие pod'ы живут
 
 -- Данные
 - всё через API server (клиенты не ходят в etcd напрямую)
-- compact + defrag — обязательная гигиена
-- лимит размера БД (часто alert на 2–8 Gi)
+- MVCC: каждое изменение = новая revision; старые версии копятся
+  * compaction — удаляет старые revisions (API server делает регулярно)
+  * defrag — возвращает освободившееся место на диске
+- лимит размера БД: --quota-backend-bytes (default 2 GiB, рекомендуют ≤ 8 GiB)
+  → превышен — alarm NOSPACE, etcd перестаёт принимать записи
 
 -- HA / reliability
-- нечётное число members
-- отдельные диски низкой latency (SSD), не shared noisy
+- нечётное число members, лучше в разных AZ
+- отдельные диски низкой latency (SSD), не shared noisy — etcd делает fsync на каждую запись
 - бэкапы: etcdctl snapshot save по расписанию
 - restore — rehearsed runbook, не «первый раз в инцидент»
 
 -- Плюсы
-- сильная consistency (linearizable reads/writes при правильных настройках)
+- сильная consistency (linearizable reads/writes — читаешь последнее записанное значение)
 - проверенный store для K8s
 
 -- Подводные камни
-- etcd на том же диске что и heavy IO
+- etcd на том же диске что и heavy IO → медленный fsync → leader re-elections, API тормозит
 - нет snapshot → потеря кластера = потеря state
-- 2 members — нет нормального quorum HA (не делай)
-
+- 2 members — quorum 2 из 2, падение любого = нет записи (хуже, чем 1 member)
+- много больших объектов / событий (Events, огромные ConfigMap) раздувают БД

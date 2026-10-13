@@ -1,13 +1,19 @@
 -- TDD (test driven development)
 - develop code through tests
 - aimed at functional correctness
-- by phases "red" - write test, "green" - write code, refactor
+- a three-phase cycle:
+  * red — write a test for the new behavior, run it — it fails (no code yet)
+  * green — write the minimal code to make the test pass
+  * refactor — clean up code and tests, tests stay green
+- example: test Sum(2, 3) == 5 fails → write return a + b → green → refactor → next test (overflow, empty input…)
 
 -- Main ideas
 - test first — test before production code
 - Red-Green-Refactor cycle
 - minimal code to pass the test, then refactor
-- difference from test-after: design through tests, coverage by construction
+- difference from test-after:
+  * design through tests — the test is the first "user" of the API, so an awkward API is visible immediately
+  * coverage by construction — no code appears without a test, coverage comes by itself
 
 -- TDD vs test-after vs alternatives
 -- test-after
@@ -17,11 +23,12 @@
 -- BDD (Behavior Driven Development)
 - Given-When-Then, specs in domain language
 - Cucumber, Gherkin — collaboration with business
-- TDD at behavior level, BDD at scenario level
+- difference: TDD — developer tests at the function/module level; BDD — scenarios of system behavior in business language, readable by non-programmers
+- BDD example: Given a cart with an item, When the user pays, Then the order is in status paid
 
 -- Characterization tests
 - fix current behavior of legacy code without spec
-- "golden master" — refactor safety net
+- "golden master" — run the code on many inputs, save outputs as the reference; after refactoring the output must match — safety net
 - not TDD, but useful for legacy
 
 -- when TDD is appropriate
@@ -42,13 +49,14 @@
 
 -- cons
 - slow at the start
-- problems start if requirements change often
+- with frequently changing requirements both code and tests have to be rewritten
 - can write tests on implementation details
 
 -- antipatterns
 - write code first, then test (not TDD)
 - interdependent tests — execution order matters, shared mutable state
 - tests as performance testing — unit tests != load tests
+  * performance is measured separately: microbenchmarks (go test -bench), load tests (k6, vegeta, JMeter) on a prod-like environment
 - fragile tests — break on any refactor (assert internal calls, exact mock setup)
 - too big fixtures — setup 100 lines, unclear what is tested
 - testing implementation instead of behavior — assert private methods, mock everything

@@ -6,11 +6,18 @@
 - scheduler — G на M через P
 - GC — concurrent mark/sweep
 - netpoller — epoll/kqueue/IOCP, parking на I/O
-- allocator — mcache/mcentral/mheap
+- allocator — mcache/mcentral/mheap (как tcmalloc):
+  * объекты делятся по ~68 size classes; mcache — кэш на каждый P (аллокация без локов),
+    mcentral — общий список span'ов одного класса, mheap — вся память, берет у ОС страницами
+  * мелкие объекты без указателей (< 16 байт) склеиваются tiny allocator'ом; большие (> 32KB) — сразу из mheap
 - stacks — contiguous, copy on grow; self-clean после return
 
 -- Stack
-- старт G ~2 KB (зависит от версии) vs OS thread MB
+- старт G — 2 KB (с Go 1.19 runtime может стартовать с среднего размера стеков программы) vs OS thread — MB
+- рост: в прологе функции проверка «хватит ли стека»; если нет — выделяется стек ×2, старый копируется,
+  указатели на стек переписываются (поэтому стек «contiguous», а не сегментированный)
+- сжатие: GC уменьшает стек вдвое, если используется < 1/4
+- максимум 1 GB (64-bit) → бесконечная рекурсия = fatal error: stack overflow (не recover'ится)
 - поэтому миллионы G реалистичны, threads — нет
 
 -- GMP

@@ -1,5 +1,5 @@
 --- Прикладной уровень (OSI L7)
-- интерфейс для приложений: «как будто нижних уровней нет»
+- интерфейс для приложений: работают «как будто нижних уровней нет»
 - данные, семантика сообщений, user-facing protocols
 
 -- Задачи
@@ -10,15 +10,27 @@
 
 -- «Эмуляция прозрачности сети»
 - app видит stream/messages, не ARP/IP routing
-- ошибки всё равно всплывают (timeout, reset, DNS fail)
+- ошибки всё равно всплывают (timeout, reset, DNS fail) → app должен их обрабатывать
 
--- Протоколы L7 (примеры)
-- HTTP / HTTPS
-- DNS (часто считают application)
-- SMTP / IMAP / POP3
-- FTP / SFTP
-- SSH, Telnet
-- gRPC (HTTP/2), WebSocket (upgrade over HTTP)
+-- Протоколы L7 (примеры, порт по умолчанию)
+- HTTP (80) / HTTPS (443) — подробнее [web/http]
+- DNS (53)
+- SMTP (25/587) — отправка почты; IMAP / POP3 — чтение почты
+- FTP (21); SFTP — это не FTP, а передача файлов поверх SSH (22)
+- SSH (22), Telnet (23, без шифрования — устарел)
+- gRPC (поверх HTTP/2), WebSocket (upgrade поверх HTTP)
+
+-- DNS (Domain Name System)
+- переводит имя (example.com) в IP; распределённая иерархическая база
+- иерархия: root (.) → TLD (.com) → authoritative сервер домена (example.com)
+- рекурсивный резолвер (провайдера, 8.8.8.8, 1.1.1.1) обходит иерархию за клиента:
+  * клиент делает 1 «рекурсивный» запрос, резолвер — серию «итеративных» (root → TLD → authoritative)
+- кеши на каждом шаге: браузер → ОС (+ /etc/hosts) → резолвер; запись живёт в кеше TTL секунд
+- типы записей: A (IPv4), AAAA (IPv6), CNAME (алиас на другое имя), MX (почтовый сервер), NS (кто authoritative для зоны),
+  TXT (верификация домена, SPF), SRV (host+port сервиса), PTR (обратный: IP → имя)
+- транспорт: UDP 53; TCP 53 для больших ответов и zone transfer; DoH/DoT — DNS поверх HTTPS/TLS (шифрование запросов)
+- практика: новый IP «виден не сразу» из-за кешей → перед миграцией заранее понижают TTL
+- инструменты: dig, nslookup
 
 -- vs Presentation / Session в OSI
 - OSI разделяет L5/L6/L7
@@ -27,6 +39,8 @@
 
 -- Где живёт логика
 - serialization (JSON, Protobuf) — app concern
-- retries, idempotency keys — app
+- retries, timeouts, idempotency keys — app
 - connection pooling — app/library
 
+-- См. также
+- полный путь запроса от URL до страницы — [networks/url_in_browser]

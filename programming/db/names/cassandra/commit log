@@ -9,16 +9,20 @@
 - отделяет durability от Memtable/SSTable lifecycle
 
 -- Write path (упрощённо)
-1. клиент пишет → coordinator
-2. append в CommitLog (durable)
-3. запись в Memtable (RAM)
-4. ack клиенту (после нужного consistency level на репликах)
+1. клиент пишет → coordinator (любой узел), он пересылает запись на все реплики ключа
+2. каждая реплика: append в CommitLog
+3. каждая реплика: запись в Memtable (RAM) → ack координатору
+4. ack клиенту, когда ответило нужное по consistency level число реплик (ONE / QUORUM / ALL)
 5. позже Memtable flush → SSTable; CommitLog segments можно recycle
 
 -- Свойства
 - только append → высокая write throughput
 - сегменты ротируются по размеру
-- sync: periodic vs batch vs periodic+group commit (зависит от настроек)
+- commitlog_sync — когда делать fsync на диск:
+  * periodic (default): fsync раз в commitlog_sync_period (10 c), ack сразу → при падении узла можно потерять до ~10 c
+    (обычно не страшно: данные есть на других репликах)
+  * batch: ack только после fsync → надёжнее, медленнее
+  * group: как batch, но fsync пачками по окну времени
 
 -- Связь с Memtable / SSTable
 - CommitLog = durability buffer

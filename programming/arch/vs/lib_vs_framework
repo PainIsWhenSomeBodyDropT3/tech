@@ -4,7 +4,11 @@
 
 -- IoC (Inversion of Control)
 - контроль потока у framework: lifecycle, routing, DI
+- «Hollywood principle»: don't call us, we'll call you — ты регистрируешь обработчики, framework решает когда их вызвать
 - библиотека: ты сам решаешь когда и что вызвать
+- пример в Go: http.HandleFunc("/", h) — ты не вызываешь h сам, его вызывает net/http при запросе (IoC в малом)
+- DI (dependency injection) — одна из форм IoC: зависимости передают объекту снаружи, а не создаются внутри
+  (подробнее principals/di_ioc_iocc)
 
 -- Библиотека
 - узкая задача: json, crypto, HTTP client
@@ -15,6 +19,8 @@
 - задаёт структуру приложения (конвенции, папки, lifecycle)
 - DI container, middleware pipeline, config
 - примеры: Spring, Django, NestJS, Gin+wire patterns
+- в Go принято «библиотеки + стандартная библиотека» (net/http, chi) вместо тяжёлых фреймворков;
+  Gin/Echo — скорее лёгкие web-фреймворки/роутеры
 
 -- Плюсы библиотеки
 - гибкость, меньше lock-in
@@ -29,7 +35,7 @@
 - единый стиль в команде
 
 -- Минусы framework
-- vendor/framework lock-in
+- vendor/framework lock-in (бизнес-код пронизан аннотациями/типами фреймворка — уйти дорого)
 - magic (annotations, reflection) — сложнее debug
 - апгрейд major — боль
 

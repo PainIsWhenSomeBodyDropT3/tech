@@ -4,30 +4,46 @@
 
 -- Why
 - decouple services (producer doesn't know consumers)
-- async processing, buffering peaks
+- async processing, buffering peaks (the broker accumulates messages, the consumer drains them at its own pace)
 - fan-out (one event → many subscribers)
+
+-- Command vs Event vs Query (message types)
+- command — a request to do something: «ChargePayment»; imperative, one recipient, may be rejected
+- event — a fact that already happened: «PaymentCharged»; past tense, 0..N recipients, can't be undone
+- query — a request for data, we wait for the answer (usually sync)
 
 -- Event types
 -- Domain event
 - «OrderCreated», «PaymentFailed» — a fact in the domain
 - past tense, immutable, business meaning
+- lives inside a bounded context
 
 -- Integration event
 - event for another bounded context / external system
-- may be a subset of a domain event (not everything goes outside)
+- may be a subset of a domain event (not everything goes outside) — it's a public contract, change it carefully
 
 -- Broker vs Bus
 -- Message broker (Kafka, Rabbit, NATS)
 - central infra, topics/queues, persistence (depends on the broker)
 
 -- Event bus (in-process or lightweight)
-- Guava EventBus, MediatR — inside a monolith
-- not a replacement for a distributed broker
+- Guava EventBus, MediatR — inside a monolith (in Go — your own dispatcher on channels/callbacks)
+- not a replacement for a distributed broker: no persistence, events are lost when the process dies
 
--- Publish / Subscribe
-- publisher → topic → N subscribers (consumer groups in Kafka)
+-- Point-to-point (queue) vs Publish / Subscribe
+- queue: each message is received by ONE of the consumers (work distribution, competing consumers)
+- pub/sub: publisher → topic → N subscribers, each gets a copy
 - subscriber doesn't know who the publisher is
 - filtering by topic/routing key/schema
+- Kafka combines both: each consumer group gets all messages (pub/sub),
+  inside a group partitions are split between consumers (queue)
+
+-- Delivery guarantees (delivery semantics)
+- at-most-once — no more than once: ack before processing → on crash the message is lost
+- at-least-once — at least once: ack after processing → crash before ack causes redelivery (duplicates) — the most common
+- exactly-once — "exactly once" end-to-end in practice = at-least-once + idempotent consumer
+  (Kafka EOS works only inside Kafka: read-process-write transactions)
+- more in mb/semantics
 
 -- Event-based synchronization
 - service A emits event → B, C update their read models
@@ -39,6 +55,8 @@
 - at-least-once → duplicates are inevitable
 - dedup: event_id in processed table
 - handler must be safe on redelivery
+  * bad: balance += amount (a repeat = double credit)
+  * good: INSERT ... ON CONFLICT (event_id) DO NOTHING in the same transaction as the balance change
 
 -- Pros
 - loose coupling, scale independently
@@ -56,13 +74,15 @@
   - notification — only id → consumer fetches data (e.g. gRPC/REST to another service)
   - notification cons: sync coupling, latency, producer must be available
   - hybrid is more common: key fields in event + id to fetch details via gRPC/REST when needed
-- ordering: only within a partition/key
-- synchronous RPC disguised as events — antipattern
+- ordering: only within a partition/key (in Kafka — send all events of one order_id with key=order_id)
+- synchronous RPC disguised as events — antipattern (send an event and block waiting for a reply)
 - confusing with event sourcing (storing a log ≠ sending to Kafka)
+- poison message — a message that always fails processing and blocks the queue → DLQ
 
 -- Setup (checklist)
 - define event schema (Avro/JSON + registry)
 - outbox for publish
-- consumer: idempotency + dead letter queue
+- consumer: idempotency + dead letter queue (DLQ — a separate queue where messages go
+  after N failed attempts so they don't block the rest; inspected manually/replayed)
 - correlation_id in headers for tracing
 - retry + backoff policy

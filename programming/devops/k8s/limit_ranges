@@ -1,18 +1,29 @@
 --- LimitRange
 - политика default/min/max ресурсов на уровне namespace
-- на контейнер/pod/PVC — не путать с ResourceQuota (суммарные лимиты)
+- действует на каждый отдельный объект (Container / Pod / PVC) — не путать с ResourceQuota (сумма по namespace)
+- работает как admission: применяется при создании pod; уже запущенные pod'ы не трогает
 
 -- Зачем
-- чтобы в namespace нельзя было создать pod без requests/limits
+- чтобы pod без requests/limits получил разумные defaults (а не стал BestEffort)
 - поставить разумные default'ы новичкам
-- запретить «дай мне 64 CPU» на одном контейнере
+- запретить «дай мне 64 CPU» на одном контейнере (pod с превышением max отклоняется)
 
 -- Что задаёт
-- default — limits если не указаны
-- defaultRequest — requests если не указаны
-- min / max — границы на container или pod
-- maxLimitRequestRatio — насколько limit может быть больше request
+- default — limits, если в контейнере не указаны
+- defaultRequest — requests, если не указаны
+- min / max — границы на container или pod; вне границ → pod не создаётся (403 Forbidden)
+- maxLimitRequestRatio — во сколько раз limit может быть больше request (limit 2Gi / request 256Mi = 8)
 - для PVC: min/max storage
+
+-- Пример
+  kind: LimitRange
+  spec:
+    limits:
+    - type: Container
+      defaultRequest: {cpu: 100m, memory: 128Mi}
+      default:        {cpu: 500m, memory: 512Mi}
+      max:            {cpu: "2", memory: 2Gi}
+  → контейнер без resources получит request 100m/128Mi и limit 500m/512Mi (QoS Burstable)
 
 -- LimitRange vs ResourceQuota
 -- LimitRange
@@ -26,6 +37,8 @@
 -- Типичный tandem
 - LimitRange: defaults + max на container
 - ResourceQuota: hard cap на namespace sum(requests/limits)
+- зачем вместе: quota на requests.cpu требует, чтобы у каждого pod были requests →
+  LimitRange подставит default, и pod без resources не будет отклонён
 
 -- Плюсы
 - защита от забытых requests

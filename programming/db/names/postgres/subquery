@@ -11,33 +11,47 @@
 -- Виды
 -- Scalar
 - один столбец, одна строка — в SELECT list или сравнении
+- SELECT name FROM products WHERE price > (SELECT avg(price) FROM products);
+- вернул 0 строк → NULL; вернул >1 строки → ошибка
 
 -- Row / Table
 - IN (subquery), FROM (subquery) AS t
-- derived table должна иметь alias
+- derived table должна иметь alias (в PG 16+ alias необязателен)
 
 -- Correlated
 - ссылается на столбцы внешнего запроса
+  SELECT u.name, (SELECT count(*) FROM orders o WHERE o.user_id = u.id) FROM users u;
 - логически выполняется «на каждую строку» outer → часто медленно
-- оптимизатор иногда decorrelate, но не всегда
+- оптимизатор иногда decorrelate (EXISTS/IN → semi-join), но скалярные подзапросы в SELECT list — нет
 
 -- Uncorrelated
-- независим от outer — можно вычислить один раз
+- независим от outer — вычисляется один раз (в EXPLAIN — InitPlan)
+
+-- LATERAL (PG)
+- подзапрос в FROM, которому разрешено ссылаться на таблицы слева — «коррелированный derived table»
+- типичный кейс: top-N на группу
+  SELECT u.id, o.* FROM users u
+  CROSS JOIN LATERAL (SELECT * FROM orders WHERE user_id = u.id ORDER BY created_at DESC LIMIT 3) o;
 
 -- EXISTS vs IN vs JOIN
 -- EXISTS
 - semi-join семантика, хорош для «есть ли хотя бы одна»
-- короткое замыкание
+- короткое замыкание: остановится на первой найденной строке
+- NOT EXISTS корректно работает с NULL — предпочтительный способ для «нет ни одной»
 
 -- IN
-- NULL-семантика коварна; большие списки → лучше JOIN/EXISTS
+- NULL-семантика коварна:
+  * x NOT IN (1, 2, NULL) → никогда не TRUE (результат NULL) → запрос вернёт 0 строк
+  * т.е. если подзапрос в NOT IN вернул хоть один NULL — результат пустой
+- большие списки значений → лучше JOIN/EXISTS или = ANY(array)
 
 -- JOIN
 - когда нужны колонки из обеих сторон или меньше корреляций
+- внимание: JOIN 1:N размножает строки, EXISTS — нет
 
 -- CTE (WITH)
-- читаемость; в старых PG иногда optimization fence
-- RECURSIVE — отдельный кейс
+- читаемость; до PG 12 — всегда optimization fence (материализация), с PG 12 обычно встраивается
+- RECURSIVE — отдельный кейс (см. CTE)
 
 -- Плюсы
 - выразительность, локальность логики
@@ -50,9 +64,10 @@
 
 -- Подводные камни
 - коррелированный агрегат в SELECT list на огромной таблице
+- NOT IN с подзапросом, который может вернуть NULL
 - «подзапрос всегда медленнее JOIN» — миф; смотри EXPLAIN
 
 -- Практика
-- корреляцию → JOIN / WINDOW / CTE где plan лучше
+- корреляцию → JOIN / WINDOW / LATERAL / CTE где plan лучше
 - индекс на колонки связи
 - EXPLAIN (ANALYZE) до и после переписывания

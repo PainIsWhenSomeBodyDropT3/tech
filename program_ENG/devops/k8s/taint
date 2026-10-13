@@ -1,6 +1,6 @@
---- Taint & Toleration
-- taint on node: "don't place pods here without toleration"
-- toleration on pod: "I'm allowed on a node with this taint"
+--- Taint & Toleration, Affinity, nodeSelector
+- taint on node: "don't place pods here without toleration" (repels)
+- toleration on pod: "I'm allowed on a node with this taint" (permits, but does NOT attract)
 - together with affinity/nodeSelector — full placement control
 
 -- Why
@@ -11,25 +11,53 @@
 -- Taint format
 - key=value:Effect
 - Effects:
-  - NoSchedule — new pods without toleration aren't scheduled
+  - NoSchedule — new pods without toleration aren't scheduled (running ones stay)
   - PreferNoSchedule — soft: tries not to place
   - NoExecute — new ones aren't placed + existing without toleration are evicted
 
 -- Toleration
-- key, operator (Equal/Exists), value, effect
+- key, operator (Equal — key and value match / Exists — key is enough), value, effect
+- operator: Exists without key — tolerates any taint
 - tolerationSeconds — for NoExecute: how long to tolerate before eviction
+  * example: tolerations: [{key: dedicated, operator: Equal, value: gpu, effect: NoSchedule}]
+
+-- Built-in
+- control-plane: node-role.kubernetes.io/control-plane:NoSchedule
+- node.kubernetes.io/not-ready, unreachable — NoExecute, set by the node lifecycle controller when a node disappears
+  * every pod gets a default toleration for them with tolerationSeconds: 300
+  * → that's why pods from a dead node are recreated elsewhere only after ~5 min
+- memory-pressure, disk-pressure (NoSchedule) — set by k8s itself based on node condition
 
 -- Relation to affinity
 - taint = repulsion (who should NOT)
 - nodeAffinity / nodeSelector = attraction (who SHOULD)
+- toleration without affinity: the pod may land on a GPU node or on a regular one
 - typical pattern: taint GPU nodes + toleration + nodeAffinity gpu=true
+  (others don't get onto GPU nodes, and ours go only there)
 
--- Built-in
-- control-plane: node-role.kubernetes.io/control-plane:NoSchedule
-- NotReady/Unreachable — NoExecute (kubelet)
+--- Affinity and nodeSelector (attraction)
+-- nodeSelector
+- simplest: pod only on nodes with these labels (exact match)
+  * nodeSelector: {disktype: ssd}
 
+-- nodeAffinity
+- same, but more expressive: operators In, NotIn, Exists, DoesNotExist, Gt, Lt
+- requiredDuringSchedulingIgnoredDuringExecution — hard rule (no matching nodes → pod Pending)
+- preferredDuringSchedulingIgnoredDuringExecution — soft, with weight (better there, but elsewhere is OK)
+- IgnoredDuringExecution — if the node label changes after start, the pod isn't evicted
+
+-- podAffinity / podAntiAffinity (relative to other pods)
+- podAffinity — place next to pods X (app next to its redis cache → lower latency)
+- podAntiAffinity — do NOT place together: replicas of one app on different nodes/zones (HA)
+- topologyKey — what "together" means: kubernetes.io/hostname (same node), topology.kubernetes.io/zone (same AZ)
+  * example: anti-affinity to app=api by hostname → 2 api replicas are never on the same node
+
+-- topologySpreadConstraints
+- spread pods evenly across zones/nodes: maxSkew: 1 → difference in pod count between zones ≤ 1
+- softer and more flexible than anti-affinity (required anti-affinity: more replicas than nodes → extras Pending)
 
 -- Setup
 - kubectl taint nodes node1 dedicated=gpu:NoSchedule
 - remove: kubectl taint nodes node1 dedicated=gpu:NoSchedule-
+- kubectl label nodes node1 gpu=true — label for nodeSelector/affinity
 - pod.spec.tolerations + affinity in one manifest

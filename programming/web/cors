@@ -1,35 +1,51 @@
 --- CORS (Cross-Origin Resource Sharing)
 - браузерный механизм: когда страница с Origin A может читать ответ с Origin B
-- это не firewall сервера и не полная CSRF-защита; это Same-Origin Policy + явные разрешения
+- origin = схема + домен + порт: https://app.com и https://api.app.com — разные origin; http vs https — тоже
+- это не firewall сервера и не полная CSRF-защита; это ослабление Same-Origin Policy через явные разрешения сервера
 
 -- Зачем
-- SOP по умолчанию запрещает JS читать чужой origin
+- SOP (Same-Origin Policy) по умолчанию запрещает JS читать ответы чужого origin
 - легитимный фронт app.com → api.other.com нужен CORS headers от API
-- без CORS «простой» cross-origin для credentialed XHR/fetch блокируется в браузере
+- без CORS-заголовков браузер для «простого» запроса всё равно ОТПРАВИТ его (сервер его выполнит),
+  но не отдаст ответ JS; «непростой» запрос не уйдёт вовсе — его остановит неудачный preflight
+
+-- Простой (simple) запрос — без preflight
+- метод GET / HEAD / POST
+- только «безопасные» заголовки (Accept, Content-Language, ...)
+- Content-Type только: text/plain, application/x-www-form-urlencoded, multipart/form-data
+- т.е. то, что и так умела отправить обычная HTML-форма
 
 -- Ключевые заголовки
 - Request: Origin
 - Response: Access-Control-Allow-Origin (конкретный origin или * без credentials)
 - Allow-Methods, Allow-Headers — что можно в реальном запросе
-- Allow-Credentials: true — куки/Authorization; тогда ACAO не может быть *
-- Expose-Headers — какие response headers видны JS
+- Allow-Credentials: true — куки/Authorization (на фронте fetch с credentials: "include");
+  тогда ACAO не может быть * — только конкретный origin
+- Expose-Headers — какие response headers видны JS (по умолчанию только базовые)
+- Max-Age — сколько секунд браузер кэширует результат preflight
+- Vary: Origin — если ACAO подставляется динамически, чтобы CDN/кэш не отдал ответ с чужим origin
 
 -- Preflight
-- OPTIONS перед «непростым» запросом (кастомные headers, JSON Content-Type, и т.д.)
-- сервер отвечает, что разрешено; затем идёт GET/POST
-- плюс безопасность конфигурирования; минус +RTT
+- OPTIONS перед «непростым» запросом (PUT/DELETE, кастомные headers, Content-Type: application/json, и т.д.)
+- запрос содержит Access-Control-Request-Method / -Headers
+- сервер отвечает, что разрешено; если ок — браузер шлёт реальный запрос
+- смысл: старые серверы не ожидали cross-origin PUT/JSON от браузера → сначала спрашиваем разрешения
+- минус: +RTT (лечится Max-Age)
 
 -- CORS ≠ CSRF
 - CORS ограничивает чтение ответа чужим JS; браузер всё ещё может отправить cookie на простой запрос
 - CSRF — заставить браузер пользователя дернуть ваш сайт действием
 
--- CSRF (кратко)
-- жертва залогинена; злодейская страница инициирует запрос к вашему сайту с cookies
-- защита: SameSite cookies, CSRF token, проверка Origin/Referer на state-changing, не полагаться только на CORS
+-- CSRF (Cross-Site Request Forgery, кратко)
+- жертва залогинена в bank.com; злодейская страница содержит форму/запрос POST bank.com/transfer
+  → браузер сам прикладывает cookies bank.com → перевод выполнен
+- атакующему не нужен ответ, ему нужен побочный эффект → CORS тут не помогает
+- защита: SameSite cookies, CSRF token (случайный токен в форме/заголовке, которого нет у чужой страницы),
+  проверка Origin/Referer на state-changing запросах, не менять state через GET
+- токен в Authorization header (не cookie) CSRF не подвержен — браузер его сам не прикладывает
 
 -- Подводные камни
-- отражать любой Origin динамически без whitelist — дыра
+- отражать любой Origin динамически без whitelist (+ Allow-Credentials) — дыра: любой сайт читает данные юзера
 - считать CORS защитой API от curl/postman — нет, это только браузер
 - Access-Control-Allow-Origin: * на private API
 - забытый OPTIONS на API gateway → «CORS error» при живом POST
-

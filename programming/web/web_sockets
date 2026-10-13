@@ -1,26 +1,38 @@
 --- WebSocket
-- полнодуплексный канал поверх TCP после HTTP Upgrade
+- полнодуплексный канал поверх TCP после HTTP Upgrade (обе стороны пишут когда угодно, независимо)
 - постоянное соединение: server может push без нового HTTP request
+- схемы URL: ws:// (без шифрования) и wss:// (поверх TLS, в проде только он)
 
 -- Handshake
-- клиент: HTTP GET + Upgrade: websocket, Connection: Upgrade, Sec-WebSocket-Key
-- сервер: 101 Switching Protocols + Sec-WebSocket-Accept
-- дальше — бинарный framing, не HTTP request/response
+- клиент: HTTP/1.1 GET + Upgrade: websocket, Connection: Upgrade, Sec-WebSocket-Key (случайный base64)
+- сервер: 101 Switching Protocols + Sec-WebSocket-Accept = base64(SHA1(key + фикс. GUID))
+  → доказывает, что сервер понимает WebSocket (не защита/аутентификация)
+- дальше по тому же TCP — бинарный framing, не HTTP request/response
 
 -- Framing
-- данные режутся на frames
-- opcode: text / binary / ping / pong / close
-- FIN=1 — последний fragment сообщения
-- masking на клиент→сервер (спека)
+- данные режутся на frames (заголовок 2–14 байт — overhead гораздо меньше HTTP)
+- opcode: text / binary / continuation / ping / pong / close
+- FIN=1 — последний fragment сообщения (большое сообщение можно послать несколькими frames)
+- masking: клиент→сервер frames обязательно маскируются (XOR со случайным ключом) —
+  защита промежуточных прокси от cache poisoning, не шифрование
+- ping/pong — heartbeat: проверить, что соединение живо
+- close frame с кодом (1000 normal, 1001 going away, ...) — graceful закрытие
 
 -- Зачем
-- чаты, live UI, online presence, collaborative editors
+- чаты, live UI, online presence, collaborative editors, биржевые котировки, игры
 - ниже overhead, чем новый HTTP на каждое мелкое сообщение
+
+-- Аутентификация и безопасность
+- браузерный WebSocket API не позволяет ставить свои заголовки (Authorization) →
+  cookie, токен в первом сообщении, или short-lived ticket в query
+- проверять Origin на handshake — иначе Cross-Site WebSocket Hijacking (чужая страница откроет WS с cookies юзера)
+- токен может истечь посреди долгого соединения — нужна стратегия (переподключение / re-auth сообщение)
 
 -- Ограничения
 - stateful connections → сложнее scale (sticky / pubsub bus)
 - прокси/LB должны поддерживать Upgrade + long-lived
-- нет авто-reconnect в протоколе — делает клиент
+- нет авто-reconnect в протоколе — делает клиент (с backoff)
+- нет гарантии доставки на уровне приложения: обрыв → сообщения потеряны, нужны ack/id
 - backpressure: медленный consumer забивает buffers
 
 -- vs HTTP polling / SSE
@@ -29,7 +41,8 @@
 - polling: проще ops, выше latency/traffic
 
 -- Масштабирование
-- Redis/NATS pubsub между node'ами
-- connection limit per instance
+- Redis/NATS pubsub между node'ами (юзер A на node1 пишет юзеру B на node2)
+- connection limit per instance (FD, память на buffers)
 - heartbeat / idle timeout согласовать с LB
-
+- graceful shutdown: при деплое закрыть соединения кодом 1001, клиенты переподключатся к другим node'ам
+- в Go: gorilla/websocket, coder/websocket (бывший nhooyr); одна горутина пишет, одна читает

@@ -1,7 +1,13 @@
 --- Operator
+- Operator = CRD (новый тип ресурса) + свой controller, который им управляет
+- идея: зашить знания админа («как поднять кластер БД, сделать failover, бэкап, апгрейд») в код,
+  который работает в кластере 24/7; пользователь просто пишет YAML «хочу Postgres из 3 нод»
+- примеры: CloudNativePG / Zalando (Postgres), Strimzi (Kafka), Prometheus Operator, cert-manager
+
 -- написать можно используя
-- Operator framework (go библиотека или helm или ansible)
-- kubebuilder
+- kubebuilder — Go-фреймворк (генерит CRD, скелет controller'а) поверх библиотеки controller-runtime
+- Operator SDK (часть Operator Framework) — тоже на kubebuilder для Go, плюс варианты на Helm / Ansible
+  без кода (Helm-оператор = «helm upgrade при изменении CR»)
 
 --- что нужно
 -- Custom Resource Definition (CRD)
@@ -30,6 +36,16 @@ ConfigMap’ов, PVC и т.п.).
 он предпринимает действия, чтобы привести систему в нужное состояние (создаёт/обновляет Pod’ы, ConfigMap’ы, StatefulSet’ы и т.д.).
 - оператор = long-running процесс; Reconcile вызывается на create/update/delete CR и по requeue (не «cron раз в N»).
 - идемпотентность обязательна: повторный Reconcile не должен ломать уже правильное состояние.
+- level-triggered, а не edge-triggered: Reconcile получает только имя объекта (не «что изменилось»)
+  и каждый раз смотрит на полное текущее состояние → пропущенное событие не страшно.
+- читает объекты из локального кэша (informer), а не каждый раз из API — дёшево вызывать часто.
+
+-- ownerReferences и finalizers
+- ownerReference на CR в дочерних объектах (StatefulSet, Service) → удалил CR — k8s GC удалит детей;
+  плюс изменение ребёнка будит Reconcile родителя (Owns(...) в controller-runtime)
+- finalizer — строка в metadata.finalizers: пока она есть, объект не удаляется (только ставится DeletionTimestamp)
+  → controller успевает почистить внешнее (S3 bucket, DNS запись, облачная БД), потом снимает finalizer
+- баг в controller'е / удалённый оператор → объекты с finalizer висят в Terminating
 
 -- этапы Reconcile (буквально)
 1. Event / trigger — watch: CR создали/изменили/удалили, или дочерний объект изменился, или сработал RequeueAfter
@@ -49,7 +65,7 @@ ConfigMap’ов, PVC и т.п.).
 ```go
 func (r *OrderClusterReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
     // 1. загрузить CR
-    var oc appsv1.OrderCluster
+    var oc ordersv1.OrderCluster
     if err := r.Get(ctx, req.NamespacedName, &oc); err != nil {
         return ctrl.Result{}, client.IgnoreNotFound(err) // CR удалён — ок
     }
@@ -112,3 +128,8 @@ func (r *OrderClusterReconciler) Reconcile(ctx context.Context, req ctrl.Request
 -- Наблюдение за здоровьем
 - Оператор может следить за статусом приложения (с помощью probes, логов или метрик)
 и пытаться предпринимать действия по самовосстановлению.
+
+-- Когда оператор НЕ нужен
+- stateless сервис: Deployment + Service + Helm/Kustomize хватает
+- оператор = свой код в control path кластера: его надо тестировать, обновлять, мониторить
+- для БД/брокеров лучше взять зрелый готовый оператор, чем писать свой

@@ -1,35 +1,70 @@
 --- chan
-- mechanism for safe data exchange in goroutines
+- mechanism for safe data exchange between goroutines (typed queue + synchronization)
+- "Don't communicate by sharing memory; share memory by communicating"
+- ch := make(chan T) / make(chan T, n); a channel variable is a pointer to hchan (passing to a function doesn't copy the channel)
+- directions: chan<- T — send only, <-chan T — receive only (type-level restriction in signatures)
+- len(ch) — how many elements are in the buffer now, cap(ch) — buffer size
 
 --- internal struct
 -- *hchan
-- elemSize, elemType - size and type of element in channel
-- *buf - pointer to array of elements in buffer
-- bufSize - buffer size
-- sendx, recvx indices for sending and receiving element
-- sendq, recvq - queue of blocked senders and receivers
+- elemsize, elemtype - size and type of element in channel
+- buf - pointer to a ring buffer (array of elements); qcount — how many are in it now
+- dataqsiz - buffer size
+- sendx, recvx - ring buffer indexes for the next send and receive
+- sendq, recvq - queues (linked lists of sudog) of blocked senders and receivers
 - closed - flag indicating whether channel is closed or not
-- mutex
+- lock - mutex protecting all fields (a channel is a queue under a mutex, not lock-free)
 
 -- types
-- unbuffered - buffer equals 0 (buffered with size 0 is also unbuffered)
-- buffered - buffer greater than 0
+- unbuffered: make(chan T) or make(chan T, 0) — buffer 0, send waits for a receiver (rendezvous, synchronous handoff)
+- buffered: make(chan T, n), n > 0 — send doesn't block while there is room in the buffer
 
--- read\write from open\close chan buf\unbuf init\not init
-- see chans.png 
+-- behavior by state (frequent question; see also chans.png in the RU tree)
+- nil channel (var ch chan int, no make):
+  * send — blocks forever
+  * recv — blocks forever
+  * close — panic
+- open channel:
+  * send — unbuffered: waits for a receiver; buffered: writes to buffer, if full — waits
+  * recv — waits for a value (unbuffered — waits for a sender; buffered — if buffer is empty)
+  * close — ok
+- closed channel:
+  * send — panic: send on closed channel
+  * recv — first returns remaining buffered elements, then immediately zero value and ok=false (doesn't block)
+  * close — panic: close of closed channel
+- if ALL goroutines are blocked → fatal error: all goroutines are asleep - deadlock!
+  if only some are blocked — the runtime is silent: that's a goroutine leak
 
--- if channel is closed
-- we can read from it and always get default value
-- through ok - can check that channel is closed
+-- closing a channel
+- v, ok := <-ch — ok=false means: channel is closed AND buffer is empty
+- for v := range ch — reads until the channel is closed and drained, then exits the loop
+- close is a "no more data" signal to ALL receivers at once (broadcast)
+- the sender (owner) closes, not the receiver; with several senders — close after all of them finish (WaitGroup)
+- closing is not mandatory: an unreferenced unclosed channel is collected by GC; close is only a signal for receivers
 
--- select 
-- if several channels are ready simultaneously, it's randomly chosen which channel to use
+-- select
+- waits for the first ready operation among several cases (send or recv)
+- if several channels are ready simultaneously, one is chosen randomly (to avoid starvation)
+- default — runs if no case is ready → non-blocking send/receive
+- a case with a nil channel is never selected → trick to "disable a branch": ch = nil after it's closed
+- select {} — blocks forever
+- timeout: case <-time.After(d) or case <-ctx.Done()
 
 -- why no panic if we can write\read to uninitialized channel
-- because *hchan = nil, so when sending\receiving there's check for *hchan==nil 
-and if condition is met, then goroutine blocks forever
+- because *hchan = nil, so on send\receive there's a check hchan == nil
+  and if it holds, the goroutine is parked forever (gopark with no way to wake it)
+- in select such a case is simply never ready — that's what the trick uses
 
--- with unbuffered channel, when sending\receiving value is performed,
-current goroutine blocks and is placed in sendq\recvq and waits until another 
-blocked goroutine appears in recvq\sendq (REVERSE ORDER) to pass\receive value from it (synchronize with it)
-- from this conclusion that goroutines write\read to each other's stack 
+-- how send works (recv is symmetric)
+1. if there is a waiting receiver in recvq — the value is copied straight into its stack, the receiver is woken (buffer unused)
+2. otherwise, if the buffer has room — the value goes into buf[sendx]
+3. otherwise the goroutine is put into sendq and parked (gopark) until a receiver wakes it
+- for an unbuffered channel it's always step 1 or 3: sender and receiver "meet",
+  and one goroutine writes directly into the other's stack (the only place in the runtime where a G writes to another G's stack)
+- recv with a full buffer and a waiting sender: takes the element from the buffer head and puts the sender's value at the tail
+
+-- guarantees (happens-before)
+- a send happens-before the corresponding receive completes
+- a close happens-before a receive that returns zero value because of the close
+- for unbuffered: the receive happens-before the send completes
+- so a channel is a synchronization tool, not only a data transfer

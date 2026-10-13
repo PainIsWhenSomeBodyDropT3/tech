@@ -8,6 +8,7 @@
 
 -- variables.tf (имя условное)
 - variable "name" { type, description, default, sensitive, validation }
+- использование в коде: var.name
 - это input variables — интерфейс root/module
 - без default и без value → prompt или ошибка в CI
 
@@ -17,8 +18,14 @@
 - иной файл: -var-file=prod.tfvars
 - secrets не в git (TF_VAR_*, CI secrets, Vault, SSM)
 
--- Источники value (упрощённо)
-- -var / -var-file → TF_VAR_* → tfvars/auto → default → prompt
+-- Приоритет источников value (от сильного к слабому; более поздний перетирает более ранний)
+1. -var / -var-file в CLI (если несколько — побеждает последний в командной строке)
+2. *.auto.tfvars (в алфавитном порядке файлов)
+3. terraform.tfvars.json, затем terraform.tfvars
+4. env TF_VAR_name
+5. default в блоке variable
+6. ничего нет → интерактивный prompt (в CI — ошибка)
+- пример: default = "t3.micro", TF_VAR_instance_type=t3.small, -var instance_type=t3.large → t3.large
 
 -- Типы
 - string, number, bool, list, set, map, object, tuple
@@ -26,11 +33,15 @@
 
 -- Validation / sensitive
 - validation { condition, error_message }
-- sensitive = true скрывает в UI/logs, но не из state
+- sensitive = true скрывает значение в выводе plan/apply и логах, но в state оно лежит открытым текстом
 
 -- Module inputs
 - module "x" { source = "..." var = ... }
-- outputs другого module → inputs текущего
+- outputs другого module → inputs текущего: db_host = module.database.endpoint
+
+-- Outputs и locals (для полноты)
+- output "name" { value = ... } — «return» модуля; root outputs печатаются после apply (terraform output)
+- locals { name = "${var.env}-app" } — вычисляемые внутренние константы, снаружи не передаются
 
 -- Настройка
 - объявить variable (type + description + default?)

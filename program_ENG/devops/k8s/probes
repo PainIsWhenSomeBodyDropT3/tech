@@ -1,45 +1,65 @@
 --- K8s Probes (health checks)
 - kubelet periodically hits a container endpoint/command
-- result affects pod restart and traffic routing
+- result affects container restart and traffic routing
+- without probes kubelet considers the container healthy and ready as long as the process is alive
 
 -- Liveness probe
-- «is the process alive»
-- fail → kubelet restarts the container
+- "is the process alive"
+- fail → kubelet restarts the container (in the same pod)
 - use when the app can hang (deadlock) but the process is still alive
+- check only the process itself, not external dependencies
 
 -- Readiness probe
-- «ready to accept traffic»
+- "ready to accept traffic"
 - fail → pod is removed from Service endpoints (no traffic)
-- container is NOT restarted
-- use at startup (cache warmup, migrations), temporary DB unavailability
+- container is NOT restarted; checked for the pod's whole life (not only at startup)
+- use at startup (cache warmup, migrations), temporary overload
+- Deployment considers a new pod ready via readiness → safe rolling update depends on it
 
 -- Startup probe
 - for slow-starting apps (Java, heavy init)
 - until startup succeeds — liveness/readiness are not checked
-- fail on startup → restart
+- fail (failureThreshold times in a row) → restart
 - solves the problem when liveness kills the pod before init finishes
+- gives up to failureThreshold × periodSeconds to start (30 × 10s = 5 min)
 
 -- When to use which
 - startup — if init > a few seconds, otherwise liveness will kill the pod too early
-- readiness — always for stateful deps (DB, broker unavailable → don't send traffic)
+- readiness — almost always: don't send traffic until ready (and while overloaded)
 - liveness — only if you know a restart will help; otherwise flapping
 
 -- Probe types
-- httpGet (path, port, headers)
-- tcpSocket (port open)
-- exec (command in container)
-- grpc (K8s 1.24+) — gRPC health checking protocol
+- httpGet (path, port, headers) — success if code 200–399
+- tcpSocket — success if the port accepts a TCP connection
+- exec — command in the container, success on exit code 0
+- grpc (beta 1.24, GA 1.27) — standard gRPC health checking protocol (grpc.health.v1)
 
--- Parameters
-- initialDelaySeconds — pause before the first check
-- periodSeconds — interval
-- timeoutSeconds — timeout of one check
-- failureThreshold — how many consecutive fails before action
-- successThreshold — for readiness (usually 1)
+-- Parameters (defaults)
+- initialDelaySeconds — pause before the first check (0)
+- periodSeconds — interval (10)
+- timeoutSeconds — timeout of one check (1)
+- failureThreshold — how many consecutive fails before action (3)
+- successThreshold — consecutive successes to be OK again (1; must be 1 for liveness/startup)
+- time to restart a hung container ≈ periodSeconds × failureThreshold (10 × 3 = 30 sec)
+
+-- Example
+  livenessProbe:
+    httpGet: {path: /health/live, port: 8080}
+    periodSeconds: 10
+    failureThreshold: 3
+  readinessProbe:
+    httpGet: {path: /health/ready, port: 8080}
+    periodSeconds: 5
+  startupProbe:
+    httpGet: {path: /health/live, port: 8080}
+    failureThreshold: 30
+    periodSeconds: 10
 
 -- Pitfalls
-- liveness on the same endpoint as readiness — dangerous (DB down → restart won't help, only flapping)
-- too aggressive failureThreshold=1 + short period → false restarts
+- liveness checks the DB — DB goes down → ALL pods restart, though a restart won't help (cascading failure)
+- liveness on the same endpoint as readiness — same problem
+- too aggressive failureThreshold=1 + short period + timeout 1s → false restarts during GC pauses / load
+- a heavy health endpoint (DB query every 5 sec × all pods) creates load by itself
 
 -- Setup (example logic)
 - /health/live — process is alive only (liveness)

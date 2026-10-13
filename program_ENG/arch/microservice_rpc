@@ -1,38 +1,60 @@
 --- Choosing interaction mechanism between services
 --- synchronous
-- services communicate in real time, waiting for response
-- hard to scale such interaction
+- services communicate in real time: the client sends a request and waits for the response
+- temporal coupling: both services must be alive at the moment of the call
+- in a chain A → B → C latencies add up, and C failing takes down the whole chain (cascade failure)
+- hard to scale such interaction → needs timeouts, retries, circuit breaker
+- fits when the answer is needed right now (check balance, get data for a screen)
 
 -- Rest
-- using http
-- bad for internal network usage
-- suitable for communication with front end
+- uses http (usually HTTP/1.1 + JSON), resources + methods GET/POST/PUT/DELETE
+- simple, human-readable, cacheable with HTTP tools, works from the browser
+- widely used inside the network too, but loses to gRPC: text JSON is heavier,
+  no strict contract out of the box (only OpenAPI), no streaming
+- suitable for communication with front end and public APIs
 
 -- GRPC
-- uses http2
-- faster than Rest
-- strong typing
-- for communication inside network
-- complexity of front end integration
+- uses HTTP/2 (multiplexing — many requests over one connection) + Protobuf (binary format)
+- faster than Rest: smaller payload, cheaper serialization, persistent connection
+- strong typing: contract in .proto, client and server are generated (codegen)
+- 4 call types: unary, server streaming, client streaming, bidirectional streaming
+- deadlines / cancellation propagate along the call chain
+- for communication inside the network (service-to-service)
+- complexity of front end integration: browsers can't do native gRPC → need gRPC-Web or grpc-gateway (REST → gRPC)
+- not human-readable (need grpcurl etc. for debugging)
+- more: [web/grpc]
 
 -- GraphQL
-- using http
-- suitable for communication with front end
+- uses http (usually a single endpoint POST /graphql)
+- the client describes which fields it needs → no over-fetching (extra fields) and no under-fetching (many requests)
+- suitable for communication with front end (especially many different screens/clients)
 - reducing data redundancy
 - flexibility in requests
-- bad for internal network usage
+- cons: N+1 queries in resolvers (fixed with DataLoader/batching), harder HTTP caching,
+  heavy queries from clients (need depth/complexity limits)
+- rarely used for service-to-service
 
 --- asynchronous
-- message exchange without waiting for response
-- message broker appears that stores messages and delivers them
+- message exchange without waiting for response: send to the broker and move on
+- a message broker appears that stores messages and delivers them
+- services don't have to be alive at the same time; the broker smooths load peaks
 - another component that needs to be deployed and maintained
-- can become bottle neck problem
--- need to consider many factors when choosing broker
-- scalability
-- delivery guarantee
-- delivery order
-- concurrency handling
-- disk flush (reliability)
-- fault tolerance
+- can become a bottleneck / single point of failure (so brokers are clustered)
+- eventual consistency, harder to trace
 
--- Message brokers - Kafka, RabbitMQ, NATS, GCP (see mb/names section)
+-- need to consider many factors when choosing broker
+- scalability (throughput, partitioning)
+- delivery guarantee (at-most-once / at-least-once / exactly-once)
+- delivery order (ordering: global, per partition/key, or none)
+- concurrency handling (competing consumers, consumer groups)
+- disk flush (reliability: will messages survive a broker restart)
+- fault tolerance (replication)
+- retention/replay: Kafka keeps the log and you can re-read from any offset;
+  RabbitMQ deletes a message after ack
+- model: push (Rabbit delivers to the consumer itself) vs pull (Kafka consumer fetches batches itself)
+- routing: Rabbit — flexible (exchanges, routing keys); Kafka — topic + partition
+
+-- Message brokers - Kafka, RabbitMQ, NATS, GCP Pub/Sub (see mb/names section)
+- Kafka — event streaming, huge throughput, replay, order within a partition
+- RabbitMQ — classic task queues, flexible routing, per-message ack
+- NATS — lightweight and fast pub/sub; JetStream adds persistence

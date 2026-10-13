@@ -5,22 +5,40 @@
 - защищает critical section / несколько ресурсов как одно целое
 - поток блокируется (sleep или spin→sleep) пока lock занят
 - риск deadlock при неправильном порядке locks
-- медленнее atomic на коротких ops из-за kernel/futex path под contention
+- медленнее atomic на коротких ops: без конкуренции lock/unlock = пара atomic-операций, под contention — syscall (futex) и засыпание
 
 -- Atomic
-- атомарная операция над одной ячейкой (load/store/CAS/add)
+- атомарная операция над одной ячейкой (load/store/CAS/add), выполняется одной инструкцией CPU
 - поток не «владеет» секцией — нет lock object
 - deadlock на atomic «как на mutex» нет (но retry livelock возможен)
 - быстрее на low contention simple ops
 
 -- Внутренности mutex (упрощённо)
 - atomic flag: locked / unlocked
-- при contest: spin коротко → park в очередь waiters (futex)
+- при конкуренции: коротко spin (вдруг скоро отпустят) → park в очередь waiters (futex)
 - unlock → wake waiter
-- unfair vs fair — политика выбора следующего владельца
+- unfair vs fair — политика выбора следующего владельца (Go: обычный режим + starvation mode — [os/starving])
+
+-- Spinlock vs mutex
+- spinlock крутится в цикле, не засыпая: дёшево, если lock держат наносекунды, но жжёт CPU
+- mutex засыпает: дорого (syscall, context switch), но не тратит CPU на ожидание
+- в user space почти всегда нужен mutex (гибрид spin→sleep); чистые spinlock — в ядре
+
+-- Futex (fast userspace mutex, Linux)
+- без конкуренции lock берётся одним CAS в user space, без входа в ядро
+- syscall futex() только чтобы уснуть при занятом lock или разбудить ждущих
+- на нём построен pthread_mutex; Go sync.Mutex устроен похоже (atomic fast path + очередь), но усыпляет goroutine через семафоры runtime, а не поток через futex
+
+-- Monitor
+- mutex + condition variable(s): поток захватывает lock, ждёт условие (отпуская lock), его будят по signal/broadcast
+- Java synchronized + wait/notify; Go — sync.Mutex + sync.Cond
+
+-- RWMutex
+- много читателей одновременно ИЛИ один писатель
+- выгоден, когда чтений >> записей; иначе дороже обычного mutex — [go/vs/mutex_vs_RWmutex]
 
 -- Когда mutex
-- инвариант из нескольких полей
+- инвариант из нескольких полей (напр. balance и history должны меняться вместе)
 - сложная логика, I/O внутри секции (лучше минимизировать)
 - map + struct updates
 
@@ -31,6 +49,6 @@
 
 -- Сравнение (шпаргалка)
 - scope: block/resources vs one variable
-- blocking: да vs обычно нет (spin retry)
+- blocking: да vs нет (Add — одна инструкция; CAS-цикл может крутиться)
 - deadlock: возможен vs нет (классический)
 - speed: медленнее vs быстрее (простые случаи)

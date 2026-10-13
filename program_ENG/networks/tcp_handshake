@@ -1,6 +1,7 @@
 --- TCP handshake (three-way)
-- goal: agree on initial sequence numbers and establish connection state
-- before handshake there is usually no application data
+- goal: agree on the initial sequence numbers (ISN) of both sides and create connection state
+- before the handshake there is no application data (exception — TCP Fast Open)
+- cost: 1 RTT before data can be sent (TLS on top adds another 1–2 RTT)
 
 -- Steps
 -- 1. SYN (client → server)
@@ -13,27 +14,40 @@
 
 -- 3. ACK (client → server)
 - client: ACK=1, ack=ISN_s+1
-- connection ESTABLISHED on both sides
+- connection ESTABLISHED on both sides; data may already ride along with this ACK
+
+-- What seq / ack mean
+- seq — number of the first data byte in the segment (TCP numbers bytes, not packets)
+- ack — "I expect the byte with this number", i.e. everything before it was received
+- SYN and FIN "consume" 1 number, hence ack = ISN+1
+- ISN is random: so segments of old connections are not confused with new ones and an attacker cannot guess seq
 
 -- Why 3-way, not 2
-- both sides learn the peer is alive and ready
-- seq agreed in both directions (full duplex)
+- each side must send its ISN and get confirmation that it was received
+- with 2 steps the server does not know whether its ISN reached the client
+- with 2 steps an old delayed SYN would open a "ghost" connection; the third step lets the client reject it
+- the connection is full duplex → seq is agreed in both directions
 
 -- States (simplified)
 - client: SYN_SENT → ESTABLISHED
 - server: LISTEN → SYN_RCVD → ESTABLISHED
-- listen backlog / SYN queue — limits under SYN flood
+- SYN queue — half-open (SYN received, waiting for ACK); accept queue — established, waiting for the app's accept()
+- listen backlog — size of the accept queue; when full, new connections are dropped
 
--- Teardown (for contrast)
-- FIN/ACK four-way (or FIN+ACK combinations)
-- TIME_WAIT — protection from delayed segments
+-- Teardown
+- 4 steps: FIN → ACK, then FIN → ACK (each direction is closed separately); often ACK+FIN merge → 3 segments
+- whoever closes first goes into TIME_WAIT for 2*MSL (60 s on Linux)
+- TIME_WAIT is needed to resend the last ACK if it was lost and to keep late segments out of a new connection with the same 4-tuple
+- many TIME_WAIT on a client → ephemeral ports run out → fix with keep-alive / connection pool
+- many CLOSE_WAIT on a server = the app never calls close() (connection leak, a bug in code)
 
 -- Security / attacks
-- SYN flood — exhaustion of half-open
-- SYN cookies — protection without storing full state
-- ISN prediction (historically) — harder now
+- SYN flood — attacker sends SYNs and never ACKs → the SYN queue fills with half-open connections
+- SYN cookies — server stores no state, encodes it into its ISN and restores it when the ACK arrives
+- ISN prediction (historically) — connection hijacking; ISN is random now
 
 -- Practice
 - tcpdump/wireshark: SYN, SYN-ACK, ACK
-- connect() timeout = handshake did not complete
-- RST — refusal / no listener
+- connect() timeout = nobody answered the SYN (firewall silently drops / host unreachable)
+- connection refused = an RST came back (port closed, nobody listening)
+- RST is also an abortive close without FIN

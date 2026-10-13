@@ -1,0 +1,45 @@
+--- SOLID
+- 5 OOP design principles (Robert Martin); goal — code that is easy to change, extend and test
+- Go has no classes, but the principles apply to packages, structs and interfaces
+
+-- S — Single Responsibility Principle (SRP)
+- a module should have one reason to change (one area of responsibility / one "customer" of changes)
+- bad: UserService validates, writes to the DB, sends email and builds a report
+- good: validator, repository, notifier — separate components; the service orchestrates them
+- it does not mean "one method per struct" — it means don't mix unrelated reasons for change
+
+-- O — Open/Closed Principle (OCP)
+- open for extension, closed for modification: new behavior is added with new code, not by editing old code
+- bad: switch paymentType { case "card": ... case "paypal": ... } — every new type = editing a working function
+- good: type PaymentProvider interface { Pay(ctx, amount) error }; new provider = new implementation
+- tools: interfaces, strategies, middleware/decorators, plugins
+
+-- L — Liskov Substitution Principle (LSP)
+- an implementation (subtype) can replace the base type/interface and the program stays correct
+- an implementation must not strengthen preconditions, weaken postconditions, suddenly panic or return "not supported"
+- classic: Square extends Rectangle → SetWidth also changes height → code that relied on independent sides breaks
+- in Go: any io.Writer implementation must behave like a Writer (returned n < len(p) → err != nil is mandatory)
+
+-- I — Interface Segregation Principle (ISP)
+- clients should not depend on methods they don't use → many small interfaces are better than one "fat" one
+- Go style: io.Reader, io.Writer — one method each; combined when needed: io.ReadWriter
+- the interface is declared on the consumer side with only the methods it needs → easy to mock in tests
+
+-- D — Dependency Inversion Principle (DIP)
+- high-level modules (business logic) don't depend on low-level ones (DB, HTTP); both depend on abstractions
+- abstractions don't depend on details: the interface describes domain needs (OrderRepo.Save), not the Postgres API
+- "inversion": the code dependency points from infrastructure to domain (package postgres imports domain and implements its interface), not the other way around
+- DIP — a principle; DI — a technique to implement it (pass the implementation from outside) [principals/di_ioc_iocc]
+
+-- DIP example (Go)
+// package domain
+type OrderRepo interface { Save(ctx context.Context, o Order) error }
+type OrderService struct { repo OrderRepo }   // depends only on the abstraction
+// package postgres
+type OrderRepo struct { db *sql.DB }          // implements domain.OrderRepo
+- domain does not import postgres → the service is tested with a fake, the DB can be replaced without touching the domain
+
+-- Pitfalls
+- blind following → over-engineering: an interface for every struct, 10 layers for a CRUD
+- an interface with a single implementation "for the future" is often YAGNI (exception — infrastructure boundary for tests) [principals/dry_kiss_yagni]
+- principles are heuristics for managing change, not rules for the sake of rules

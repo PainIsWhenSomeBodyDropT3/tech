@@ -3,16 +3,18 @@
 - OS thread (M) — поток ядра; много G на меньше M (GMP)
 
 -- OS thread
-- тяжёлый: большой fixed stack (часто MB)
-- create/switch через ядро — дорого
+- тяжёлый: большой fixed stack (часто 1–8 MB, задается при создании)
+- create/switch через ядро — дорого (переключение ~микросекунды: syscall, сохранение всех регистров, сброс кэшей/TLB)
 - планирует OS scheduler
 
 -- Goroutine
-- лёгкая: маленький dynamic stack (~KB, растёт)
-- switch в user-space — без syscall в типичном случае
+- лёгкая: маленький dynamic stack (старт 2 KB, растёт копированием до 1 GB)
+- switch в user-space — без syscall в типичном случае (~сотни наносекунд, сохраняется лишь несколько регистров)
+- нет ID, приоритетов и способа «убить» снаружи: завершить можно только кооперативно (context, закрытие канала)
 - планирует Go scheduler (GOMAXPROCS P); N:M модель
 
 -- Stack / switch
 - thread: const большой → лимит по числу threads
 - G: grow/shrink → дешевле спавнить
 - blocking syscall: G занимает M → runtime может добавить M
+- итого: 1 млн goroutines ≈ несколько GB памяти и реально; 1 млн OS threads — нет

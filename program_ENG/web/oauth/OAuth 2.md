@@ -14,18 +14,21 @@ OAuth 2.0 — this is a framework protocol for authorization, allowing an applic
     Authorization server that is responsible for verifying user authenticity (authentication) and issuing tokens (authorization code, access token, refresh token etc.).
 
 4. **Resource Server**  
-    Resource server that stores protected data. When receiving request for resource access, it checks token validity. Often this can be the same server as Authorization Server, but in theory they can be separated.
+    Resource server (API) that stores protected data. When receiving a request for resource access, it checks token validity. Sometimes it is the same server as the Authorization Server (small systems), but usually they are separate (e.g. Google Accounts issues tokens, the Google Calendar API accepts them).
 
 ---
 
 ## **Main types (flows) in OAuth 2.0**
 
-1. **Authorization Code Grant** (most common and secure for server applications)  
-2. **Implicit Grant** (was used in client SPA applications; now often replaced by using PKCE or other modern techniques)  
-3. **Resource Owner Password Credentials Grant** (not recommended, because requires sharing login/password)  
-4. **Client Credentials Grant** (for service-to-service interaction without user participation)
+1. **Authorization Code Grant** (+ **PKCE**) — the main flow for any app with a user: server-side, SPA, mobile  
+2. **Implicit Grant** — **deprecated**: was used in SPAs, the token came right in the URL and could leak. Removed in OAuth 2.1 and forbidden by the Security BCP (RFC 9700); use Authorization Code + PKCE instead  
+3. **Resource Owner Password Credentials Grant** — **deprecated**: the client itself receives the user's login/password, which contradicts the idea of OAuth. Removed in OAuth 2.1  
+4. **Client Credentials Grant** (for service-to-service interaction without user participation)  
+5. **Device Authorization Grant** (Smart TV, CLI — devices without a convenient browser) and **Refresh Token Grant** (renewing the access token)
 
-Below we will examine **Authorization Code Grant** — this is the classic scenario, most often used in web applications, when user is redirected to login page (or access confirmation) on third-party authorization server.
+> Client types: **confidential** (backend, can keep a `client_secret`) and **public** (SPA, mobile/desktop app — nowhere to keep a secret, since the code is in the user's hands). PKCE is mandatory for public clients; OAuth 2.1 recommends PKCE for all.
+
+Below we will examine **Authorization Code Grant** with PKCE — the classic scenario, most often used in web applications, when the user is redirected to a login (or consent) page on a third-party authorization server.
 
 ---
 
@@ -37,7 +40,7 @@ Below we will examine **Authorization Code Grant** — this is the classic scena
 
    * Developer (client developer) goes to provider portal (for example, Google, Facebook, GitHub etc.) and registers their application.  
    * During registration process Redirect URI is specified (link to which authorization provider will send user after successful authorization).  
-   * As result you receive **Client ID** and **Client Secret**.  
+   * As a result you receive a **Client ID** and (for a confidential client, i.e. an app with a backend) a **Client Secret**. A public client (SPA/mobile) gets no secret — PKCE is used instead.  
 2. **Setting permissions (Scopes)**
 
    * During application registration can be specified set of permissions (scopes), for example, right to read user profile, email etc.
@@ -55,7 +58,8 @@ Below we will examine **Authorization Code Grant** — this is the classic scena
    * `client_id` (your application identifier),  
    * `redirect_uri` (where user will return after authorization),  
    * `scope` (list of permissions that client requests),  
-   * `state` (optional, but highly recommended parameter to protect from CSRF attacks and ensure session integrity).  
+   * `state` (formally optional, but highly recommended parameter to protect from CSRF attacks and ensure session integrity),  
+   * `code_challenge` and `code_challenge_method=S256` (PKCE): the client generates a random string `code_verifier`, keeps it, and puts `code_challenge = BASE64URL(SHA256(code_verifier))` into the request.  
 3. Request example (simplified):
 
 ```
@@ -64,7 +68,9 @@ GET https://authorization-server.com/auth?
     client_id=YOUR_CLIENT_ID&
     redirect_uri=https://your-app.com/callback&
     scope=profile email&
-    state=xyz123
+    state=xyz123&
+    code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&
+    code_challenge_method=S256
 ```
 
 ### **3. User authorization (Authentication & Consent)**
@@ -102,7 +108,8 @@ GET https://your-app.com/callback?code=4f3dab...&state=xyz123
      * `grant_type=authorization_code`,  
      * `code` (that same received Authorization Code),  
      * `redirect_uri` (must match what you specified in authorization request),  
-     * `client_id` and `client_secret` (application identification, most often in Authorization header or in request body).  
+     * `client_id` and `client_secret` (application identification, most often in Authorization header or in request body; `client_secret` — only for a confidential client),  
+     * `code_verifier` (PKCE) — the original string; the server computes its SHA256 and compares with the `code_challenge` from step 2. Someone who intercepted only the `code` cannot get a token without the `code_verifier`.  
 2. Request example:
 
 ```
@@ -113,7 +120,8 @@ grant_type=authorization_code&
 code=4f3dab...&
 redirect_uri=https://your-app.com/callback&
 client_id=YOUR_CLIENT_ID&
-client_secret=YOUR_CLIENT_SECRET
+client_secret=YOUR_CLIENT_SECRET&
+code_verifier=dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk
 ```
 
 3.   
@@ -202,16 +210,29 @@ client_secret=YOUR_CLIENT_SECRET
    * It's usually relatively short (for example, 1 hour), so if token is compromised, risk is limited.  
 5. **Refresh token**
 
-   * The most "valuable" token, because allows getting new access token without user participation. Store it only on protected side (server application) or securely in client (provided using special protection methods, for example, in mobile application or SPA).
+   * The most "valuable" token, because it allows getting a new access token without user participation. Store it only on the protected side (server application) or securely in the client: in a mobile app — in the OS secure storage (Keychain/Keystore); for an SPA prefer the BFF pattern (Backend-for-Frontend: the backend holds tokens, the browser gets only an httpOnly cookie), not localStorage.  
+   * For public clients — **refresh token rotation**: each refresh issues a new refresh token and invalidates the old one; reuse of an old one = sign of theft → the server revokes the whole chain.  
+6. **PKCE**
+
+   * Mandatory for public clients and recommended for all (OAuth 2.1). Protects against `code` interception (e.g. by a malicious app that registered the same custom URL scheme).  
+7. **Exact `redirect_uri` match**
+
+   * The authorization server must compare `redirect_uri` with the registered one character by character (no wildcards), otherwise an attacker can steal the `code` to their domain.  
+8. **Do not use Implicit and Password grants**
+
+   * Both are deprecated (OAuth 2.1, RFC 9700). The access token is never passed in the URL (query/fragment) — it ends up in browser history, logs and Referer.  
+9. **Authentication ≠ authorization**
+
+   * An access token does not say *who* the user is. "Sign in with Google" uses **OpenID Connect**: `scope=openid` → an `id_token` additionally arrives (a JWT with `iss`, `aud`, `sub`, `exp`, `nonce`), which the client verifies.
 
 ---
 
 ## **Final scheme (Authorization Code Flow)**
 
-1. Client (application) redirects user to authorization page (Authorization Server).  
+1. Client (application) generates `state` and `code_verifier`, redirects the user to the authorization page (Authorization Server) with `code_challenge`.  
 2. User logs in to authorization server and gives consent to grant access.  
-3. Authorization server redirects user back to `redirect_uri`, while `code` appears in address bar.  
-4. Application (server part) sends POST-request to Token Endpoint with `code`, `client_id`, `client_secret`.  
+3. Authorization server redirects user back to `redirect_uri`, while `code` appears in address bar (plus `state`, which the client checks).  
+4. Application (server part) sends POST-request to Token Endpoint with `code`, `code_verifier`, `client_id` (+ `client_secret` for a confidential client).  
 5. Authorization server returns `access_token` (and if necessary `refresh_token`).  
 6. Application uses `access_token` in Authorization header for protected resource request.  
 7. When `access_token` expires application can renew it using `refresh_token`.

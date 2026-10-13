@@ -1,0 +1,67 @@
+--- gRPC
+- RPC-фреймворк от Google: вызов метода удалённого сервиса как локальной функции (client.GetUser(ctx, req))
+- транспорт — HTTP/2, сериализация по умолчанию — Protocol Buffers (бинарный формат)
+- контракт описывается в .proto → protoc генерирует клиент (stub) и интерфейс сервера для многих языков
+- типичное применение: синхронное общение микросервисов внутри сети (см. arch/microservice_rpc)
+
+-- Пример .proto
+syntax = "proto3";
+service UserService {
+  rpc GetUser(GetUserRequest) returns (User);
+  rpc Watch(WatchRequest) returns (stream Event);
+}
+message GetUserRequest { int64 id = 1; }
+message User { int64 id = 1; string name = 2; }
+- = 1, = 2 — номера полей: на проводе передаются номера, а не имена → менять номер/переиспользовать нельзя
+  (детали совместимости — arch/schema_types)
+
+-- Почему быстрее REST+JSON
+- protobuf компактнее и быстрее парсится, чем JSON (нет имён полей, varint-числа)
+- HTTP/2: одно долгое соединение, мультиплексирование, сжатие заголовков (HPACK)
+- кодоген: нет ручной сериализации/валидации типов
+
+--- 4 типа RPC
+- unary — 1 запрос → 1 ответ (как обычный REST-вызов)
+- server streaming — 1 запрос → поток ответов (подписка на события, выгрузка большого списка)
+- client streaming — поток запросов → 1 ответ (загрузка файла чанками, батч метрик)
+- bidirectional streaming — оба шлют потоки независимо (чат, realtime-синхронизация)
+- streams живут поверх HTTP/2 streams
+
+--- Ключевые механизмы
+-- Deadlines / timeouts
+- клиент задаёт deadline через context (context.WithTimeout) → передаётся серверу в заголовке grpc-timeout
+- сервер видит ctx.Done() и прекращает работу; deadline распространяется по цепочке вызовов
+- правило: всегда ставить deadline, иначе зависший сервис вешает всю цепочку
+
+-- Status codes (свои, не HTTP)
+- OK, INVALID_ARGUMENT, NOT_FOUND, ALREADY_EXISTS, PERMISSION_DENIED, UNAUTHENTICATED,
+  RESOURCE_EXHAUSTED (rate limit), DEADLINE_EXCEEDED, UNAVAILABLE (можно ретраить), INTERNAL
+- в Go: return nil, status.Error(codes.NotFound, "user not found"); на клиенте status.Code(err)
+- HTTP-статус почти всегда 200, реальный код — в trailer grpc-status
+
+-- Metadata
+- аналог HTTP-заголовков: key-value (auth токен, request-id, trace-id)
+- в Go: metadata.NewOutgoingContext / metadata.FromIncomingContext
+
+-- Interceptors
+- middleware для gRPC: логирование, auth, метрики, tracing, recovery от panic, retries
+- unary и stream interceptors, на клиенте и на сервере
+
+-- Прочее
+- health checking protocol (grpc.health.v1) — для k8s probes и LB
+- server reflection — клиенты (grpcurl, Postman) узнают схему без .proto
+- retries / hedging настраиваются в service config клиента
+- auth: TLS / mTLS между сервисами + токен в metadata
+
+--- Проблемы / ограничения
+- браузер не умеет «чистый» gRPC (нет контроля над HTTP/2 фреймами и trailers)
+  → gRPC-Web + прокси (Envoy), или grpc-gateway (генерирует REST/JSON API из .proto), или Connect
+- бинарный протокол → сложнее дебажить (нужны grpcurl, reflection)
+- балансировка: L4 LB (k8s Service) балансирует соединения, а не запросы → вся нагрузка на один pod
+  → client-side LB (headless Service + round_robin) или L7 proxy / service mesh (см. devops/k8s/tips/grpc+loadbalance)
+- нужна дисциплина с .proto: общий репозиторий/реестр схем, проверка breaking changes (buf breaking)
+
+--- gRPC vs REST vs GraphQL (когда что)
+- gRPC: сервис↔сервис внутри сети, низкая latency, строгий контракт, стриминг
+- REST: публичные API, браузер, простота, HTTP-кэширование, понятен всем
+- GraphQL: фронтенд/мобильные клиенты с разными потребностями в данных, агрегация многих источников

@@ -1,28 +1,45 @@
 --- PV, PVC, StorageClass
-- PV — a chunk of storage in the cluster (disk, NFS, cloud volume)
-- PVC — app request "give me X Gi with these properties"
-- StorageClass — "how to dynamically create a PV" (provisioner + params)
+- PV (PersistentVolume) — a chunk of storage in the cluster (disk, NFS, cloud volume); cluster-scoped object
+- PVC (PersistentVolumeClaim) — app request "give me X Gi with these properties"; lives in a namespace
+- StorageClass — "how to dynamically create a PV" (provisioner/CSI driver + params: disk type, iops)
+- analogy: PV ≈ node (resource), PVC ≈ pod (resource consumer)
+- data in a PV survives pod restart and recreation (unlike emptyDir — lives only as long as the pod)
 
 -- Why
 - separate app from disk details (EBS type, zone, iops)
 - dynamic provision instead of manual PVs
 
 -- Binding
-- static: admin created PV → PVC binds by capacity/accessModes/class
-- dynamic: PVC references StorageClass → provisioner creates PV
+- static: admin created a PV in advance → PVC binds to a matching one by capacity/accessModes/class
+- dynamic: PVC references a StorageClass → provisioner creates the cloud disk and the PV itself
+- PVC↔PV binding is one-to-one
+- StorageClass volumeBindingMode:
+  * Immediate — disk is created right when the PVC is created (may end up in a different AZ than the pod later)
+  * WaitForFirstConsumer — disk is created once the scheduler picked a node for the pod → in the right zone
+- default StorageClass (annotation is-default-class) — used when the PVC specifies no class
 
--- Access modes
-- RWO — ReadWriteOnce (one node) — typical cloud disk
-- ROX — ReadOnlyMany
-- RWX — ReadWriteMany (NFS, EFS, CephFS) — many nodes/pods
+-- Access modes (about nodes, not pods)
+- RWO — ReadWriteOnce: read-write from one node (several pods on that node can) — typical cloud disk (EBS)
+- RWOP — ReadWriteOncePod (GA 1.29): strictly one pod
+- ROX — ReadOnlyMany: read-only from many nodes
+- RWX — ReadWriteMany (NFS, EFS, CephFS) — read-write from many nodes/pods
 
--- Reclaim policy (PV)
-- Retain — after delete PVC the disk remains (manual cleanup)
-- Delete — delete volume in cloud
+-- PV lifecycle
+- Available (free) → Bound (bound to a PVC) → Released (PVC deleted, data still on disk) → deleted / manual cleanup
+- a Released PV is not bound to a new PVC automatically (protects someone else's data)
+
+-- Reclaim policy (PV) — what to do with the disk after the PVC is deleted
+- Retain — disk and PV stay (manual cleanup, data can be recovered)
+- Delete — delete the volume in the cloud (default for dynamic PVs from a StorageClass)
 - Recycle — deprecated
 
+-- Other
+- allowVolumeExpansion: true in StorageClass → PVC size can be increased (not decreased)
+- CSI (Container Storage Interface) — standard storage plugin (aws-ebs-csi-driver, …)
+- VolumeSnapshot — snapshots via CSI
+
 -- StatefulSet
-- volumeClaimTemplates → own PVC per pod-0, pod-1…
+- volumeClaimTemplates → own PVC per pod-0, pod-1… (data-app-0, data-app-1)
 
 -- Setup
 - create StorageClass (or take cloud default)

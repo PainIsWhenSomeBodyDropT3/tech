@@ -1,22 +1,28 @@
 --- RabbitMQ Exchange
 - точка входа publish: producer шлёт в exchange, не напрямую в queue
-- по bindings решает, в какие queues копировать сообщение
+- сам ничего не хранит; по bindings решает, в какие queues положить копию сообщения
+- ни один binding не подошёл → сообщение unroutable → молча дропается (если нет mandatory/AE)
 
 -- Зачем exchange
 - развязка publishers и consumers
-- разные паттерны маршрутизации без смены consumer кода
+- разные паттерны маршрутизации без смены producer/consumer кода
 - одна публикация → много queues (fanout/topic)
 
 -- Типы
 -- direct — routing key == binding key (commands/work)
--- fanout — broadcast во все bound queues
--- topic — * / # patterns (order.created, order.*.eu)
--- headers — x-match по headers (реже, тяжелее ops)
--- default (nameless) — routing key = имя queue; только для простых кейсов
+  * publish key=pdf → в queue, привязанную с key=pdf
+-- fanout — broadcast во все bound queues, routing key игнорируется
+-- topic — шаблоны по словам через точку: * = ровно одно слово, # = ноль или больше
+  * binding order.*.eu → матчит order.created.eu, не матчит order.eu
+  * binding order.# → матчит order, order.created, order.created.eu
+-- headers — x-match all/any по headers (routing key игнорируется; реже, медленнее)
+-- default (nameless "") — direct exchange, к которому каждая queue привязана по своему имени
+  * publish("", "my_queue") = положить прямо в my_queue
 
 -- Свойства
-- durable / auto-delete / internal (E2E)
-- alternate-exchange — куда слать unroutable
+- durable — переживает restart; auto-delete — удаляется, когда отвязана последняя queue
+- internal — клиенты не могут публиковать в него напрямую, только через exchange-to-exchange binding
+- alternate-exchange (AE) — куда слать unroutable
 
 -- Настройка
 - явное имя + type + durable=true в IaC

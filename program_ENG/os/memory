@@ -4,30 +4,55 @@
 
 -- Levels (top to bottom)
 -- Registers
-- units of bytes, latency ~1 CPU cycle
+- inside the CPU, 8 bytes each (x86-64), a few dozen in total; latency ~1 CPU cycle
 - hold operands of the current instruction
 
 -- Cache L1 / L2 / L3
-- L1: per-core, KB, fastest
-- L2: per-core, larger than L1
-- L3: shared across cores, MB
+- L1: per-core, tens of KB, ~1 ns (≈4 cycles)
+- L2: usually per-core, hundreds of KB – a few MB, ~3–5 ns
+- L3: shared across cores, a few to tens of MB, ~10–40 ns
 - cache miss → access next level / RAM
+- caches work in 64-byte blocks (cache lines) → sequential access (array) is much faster than pointer chasing (linked list)
+- false sharing: threads on different cores write different variables in the same cache line → the line "bounces" between cores, big slowdown → padding between fields
 
 -- RAM (main memory)
-- GB, latency ~100ns
+- GB, latency ~100 ns
 - volatile — empty after reboot
 - virtual memory: process sees VA, OS+MMU → PA
 
 -- Secondary storage (SSD/HDD)
-- hundreds of GB–TB, latency ms (HDD) / μs (SSD)
-- persistent; page/swap when RAM is scarce
+- hundreds of GB–TB, latency ~10–100 μs (SSD) / ~5–10 ms (HDD)
+- persistent; swap when RAM is scarce
 
--- Virtual memory basics
-- page / frame — unit of VA→PA mapping
-- page fault — page not in RAM → OS loads it
-- TLB — cache of VA→PA translations
+-- Virtual memory
+- each process sees its own contiguous virtual address space (VA); the MMU in the CPU translates VA → physical address (PA) using page tables
+- why:
+  * isolation — a process physically cannot address another's memory
+  * can allocate more than physical RAM (unused parts are in swap or not backed yet)
+  * simplicity — every program sees the "same" address layout
+  * shared pages — one copy of libc for all processes, copy-on-write after fork
+- page — a block of virtual memory (usually 4 KB; huge pages 2 MB / 1 GB); frame — a block of physical memory of the same size
+- page table — "virtual page → frame + flags (present, read/write/exec, user/kernel)"; multi-level (x86-64: 4 levels) so you don't store a table for the whole space
+- TLB — the CPU's cache of VA→PA translations; TLB miss → page table walk (several memory accesses)
+
+-- Page fault
+- access to a page that is not in RAM or not mapped → the CPU traps, the kernel handles it
+- minor — the page is already in memory, just needs mapping (first touch after malloc, copy-on-write) → cheap
+- major — must be read from disk (swap / mmap'ed file) → expensive
+- invalid — access to a forbidden address → SIGSEGV (segmentation fault)
+- lazy allocation: malloc/mmap only reserves VA, physical memory is assigned on first write → RSS (actually in RAM) < VSZ (reserved)
+
+-- Running out of memory
+- swap — evicting rarely used pages to disk
+- thrashing — constant swapping in and out, the system does almost no useful work
+- OOM killer (Linux) kills a process when memory runs out; in k8s/Docker — OOMKilled when the cgroup memory limit is exceeded
+
+-- Stack vs Heap
+- stack: one per thread; allocation = moving a pointer (very cheap), freed automatically on function return; limited size
+- heap: shared by the process, any size and lifetime; allocation is more expensive (allocator), freed by free / GC
+- in Go the compiler decides where a variable lives (escape analysis): one that "escapes" the function (e.g. a returned pointer) → heap — [go/compiler]
 
 -- Flashcard
 - register → cache → RAM → disk
 - faster = more expensive = smaller
-- VA ≠ PA; MMU + page tables
+- VA ≠ PA; MMU + page tables + TLB

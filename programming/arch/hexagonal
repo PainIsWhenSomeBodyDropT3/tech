@@ -1,7 +1,8 @@
 --- Hexagonal architecture (Ports & Adapters)
-- архитектура где бизнес-логика изолирована от инфраструктуры
+- архитектура где бизнес-логика изолирована от инфраструктуры (автор — Alistair Cockburn)
 - ядро (domain/application) не знает про HTTP, SQL, Kafka — только интерфейсы (ports)
 - адаптеры реализуют ports для конкретных технологий
+- близкие родственники: Onion, Clean Architecture (Uncle Bob) — та же идея: зависимости направлены к домену
 
 -- Зачем
 - тестировать domain без БД/HTTP (mock adapters)
@@ -14,19 +15,35 @@
 - чистая бизнес-логика, zero imports инфраструктуры
 
 -- Ports (interfaces)
-- inbound (driving): API handlers вызывают use cases (ApplicationService.CreateOrder)
-- outbound (driven): OrderRepository, PaymentGateway, EventPublisher — интерфейсы
+- inbound (driving) — что ядро умеет делать: интерфейс use case (CreateOrderUseCase);
+  его вызывают снаружи (HTTP handler, consumer)
+- outbound (driven) — что ядру нужно от мира: OrderRepository, PaymentGateway, EventPublisher — интерфейсы,
+  которые ядро вызывает, а реализует инфраструктура
 
 -- Adapters
-- inbound: REST controller, gRPC, CLI, message consumer → вызывает port
-- outbound: PostgresOrderRepository, StripeClient, KafkaProducer → реализует port
+- inbound (driving): REST controller, gRPC, CLI, message consumer → переводит запрос в вызов port
+- outbound (driven): PostgresOrderRepository, StripeClient, KafkaProducer → реализует port
+
+-- Пример (Go)
+```
+// application: port объявлен там, где используется
+type OrderRepository interface {
+    Save(ctx context.Context, o *domain.Order) error
+}
+// adapters/out/postgres: реализует интерфейс неявно
+type PgOrderRepo struct{ db *sql.DB }
+func (r *PgOrderRepo) Save(ctx context.Context, o *domain.Order) error { ... }
+// main: wiring — svc := app.NewOrderService(&PgOrderRepo{db})
+```
+- в тестах вместо PgOrderRepo подставляем in-memory fake
 
 -- Связь с DDD layers
 - Domain layer = hexagon center
 - Application layer = use cases + orchestration, тоже внутри
 - Infrastructure = adapters (DB, HTTP, messaging)
 - Presentation = inbound adapters
-- dependency rule: стрелки только внутрь (infra → app → domain)
+- dependency rule: стрелки зависимостей только внутрь (infra → app → domain)
+  * достигается через DIP (dependency inversion): ядро объявляет интерфейс, инфраструктура его реализует
 
 -- Плюсы
 - testability, swap infrastructure
@@ -36,11 +53,13 @@
 -- Минусы
 - больше boilerplate (interfaces, mappers DTO ↔ domain)
 - overkill для CRUD
-- легко превратить в «анemic domain + fat adapters»
+- легко превратить в «anemic domain + fat adapters» (логика утекает в адаптеры)
 
 -- Подводные камни
 - слишком много портов на каждый чих — YAGNI
-- путать с layered architecture (слои ≠ порты)
+- путать с layered architecture (слои ≠ порты):
+  * классический layered: presentation → business → data access, бизнес-слой ЗАВИСИТ от слоя БД
+  * hexagonal: зависимость инвертирована — адаптер БД зависит от интерфейса ядра; нет «верха/низа», есть «внутри/снаружи»
 
 -- Организация кода (типично)
 ```

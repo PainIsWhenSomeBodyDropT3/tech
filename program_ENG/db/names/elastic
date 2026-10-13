@@ -1,34 +1,57 @@
 --- Elasticsearch
-- NoSQL
-- OLAP
-- BASE
-- all data in JSON
-- no joins, no transactions
+- distributed search engine built on Apache Lucene; data — JSON documents
+- use cases: full-text search (products, articles), logs and metrics (ELK: Elasticsearch + Logstash + Kibana),
+  analytics via aggregations
+- NoSQL, BASE, near real-time (a document becomes searchable about 1 s after the write)
+- no joins, no transactions (limited nested / parent-child exist)
+- usually NOT the primary DB: source of truth is PG etc., data is duplicated into Elastic (CDC / queue) for search
 
---- node 
-- another separate Elasticsearch process on different server (when talking about cluster)
-- used for storing shards (both primary and replica), but there's limitation
-that same node cannot have primary and replica shard that belong to same index
-- uses cache to avoid re-requesting data
+--- Inverted index — why search is fast
+- for each word (term) it stores the list of documents containing it
+  * doc1: "red apple", doc2: "green apple" → apple → [1,2]; red → [1]; green → [2]
+- searching "apple" = take a ready list instead of scanning all texts (like LIKE '%apple%' in SQL)
+- analyzer at index and search time: tokenizer (split into words) + filters (lowercase, stemming "apples" → "apple", stop words)
+- relevance (score) — BM25: the more often a word is in the document and the rarer across the corpus → the higher the rank
 
---- index 
-- group of shards that are somehow related
+--- node
+- a separate Elasticsearch process (usually on its own server), cluster = several nodes
+- used for storing shards (both primary and replica)
+- limitation: a primary shard and its own replica can't live on the same node (a node failure would kill both copies);
+  shards with different numbers on one node are fine
+- roles: master (manages the cluster: which indexes exist, where shards are), data (stores shards, executes queries),
+  ingest (document preprocessing), coordinating (receives a request, fans it out to shards, gathers the answer)
+- caches (query cache, request cache) to avoid recomputing identical queries
 
---- shards 
-- group of documents
-- shards are distributed between nodes
+--- index
+- a logical collection of similar documents (≈ table), e.g. products, logs-2024.10.14
+- physically split into shards
+- the number of primary shards is set on creation and can't change later (only reindex / split / shrink);
+  the number of replicas can be changed at any time
+
+--- shards
+- a shard = a separate Lucene index, stores part of the index's documents
+- shards are distributed between nodes → parallel search and scaling
+- which shard a document goes to: shard = hash(_routing, _id by default) % number_of_primary_shards
+  * that's why the number of primary shards can't be changed — the calculation would break
 
 -- shard types
-- primary
-- replica
+- primary — receives the write first, then forwards it to replicas
+- replica — copy of the primary: fault tolerance (promoted to primary if a node dies) + serves reads/search
 
 --- Document
-- simply our data in JSON
+- simply our data in JSON, each has an _id
+- an update = reindexing the whole document (new version, the old one is marked deleted)
+- optimistic concurrency: if_seq_no + if_primary_term on write (like a version column in SQL)
 
--- mappings 
-- schema definition that contains data types, fields
-- generated dynamically for every index for every field in index
-- if we want to change mapping - we need to reindex
-- to optimize search - remove dynamic mappings, remove some fields from mapping that are not used in search
-
-
+-- mappings
+- schema definition that contains data types, fields (≈ table schema)
+- dynamic mapping: if a field is not in the mapping, its type is guessed from the first value
+- text vs keyword:
+  * text — goes through the analyzer, for full-text search
+  * keyword — stored as is, for exact match, sorting, aggregations (status, email)
+- if we want to change mapping (type of an existing field) - we need to reindex:
+  create a new index with the new mapping → _reindex API → switch the alias to the new index
+  * adding a NEW field is possible without reindex
+- to optimize search - disable dynamic mapping (explicit mapping), don't index fields that are never searched
+  (index: false) — less space, faster
+- mapping explosion: dynamic mapping on arbitrary JSON keys → thousands of fields → the cluster degrades

@@ -7,18 +7,26 @@
 -- requests
 - guaranteed share of CPU (cpu units, 1 = 1 core; 250m = 0.25 core)
 - used by the scheduler: sum(requests) <= node allocatable
+- under CPU contention on the node, time is split proportionally to requests (cgroup cpu weight);
+  if CPU is free — a container may use more than its request (up to limit)
 
 -- limits
-- hard cap on CPU time (CFS quota)
+- hard cap on CPU time (CFS quota): limit 500m = 50ms of CPU time per every 100ms
 - exceed → throttle (not kill), process slows down
+- multithreading trap: 8 threads on a 1 CPU limit burn the quota in ~12ms and stall the remaining ~88ms → latency spikes
+- Go: GOMAXPROCS defaults to the node's CPU count (64), not the limit → extra throttling;
+  since Go 1.25 the runtime respects the cgroup CPU limit; before that — uber-go/automaxprocs
 
 -- Memory
 -- requests
 - considered by the scheduler for placement
+- and for eviction: a pod whose usage > request is evicted first
 
 -- limits
 - hard cap
 - exceed → OOMKilled (container is killed, may restart per restartPolicy)
+- memory can't be "slowed down" like CPU, so the only option is kill
+- Go: GOMEMLIMIT ≈ 80–90% of the limit → GC works harder before the OOM killer arrives
 
 -- QoS classes (quality of service under node resource pressure)
 - not a separate YAML field — kubelet computes the pod class from container requests/limits
@@ -29,11 +37,14 @@
 - node is out of memory → kubelet picks a victim to save the node
 - eviction order (simplified): BestEffort → Burstable → Guaranteed
 - within Burstable: higher eviction priority for pods that exceed their request more (usage vs request)
+- more precisely kubelet ranks by: usage > request? → pod PriorityClass → how much usage exceeds request;
+  the QoS order follows from that (BestEffort has request = 0 → it always "exceeds")
 
 -- Guaranteed
 - every container: requests == limits for both cpu and memory (both set and equal)
 - evicted last under pressure
 - example: requests/limits both { cpu: "1", memory: "1Gi" }
+- if only limits are set — requests default to limits → also Guaranteed
 - for critical stateful (DB, payment) — when eviction should almost never happen
 
 -- Burstable
@@ -58,8 +69,11 @@
 
 -- What happens on OOM
 - container exceeded memory limit → kernel OOM killer → container exit 137
-- pod restarts if restartPolicy Allow/Always
+- the container restarts in the same pod if restartPolicy is Always/OnFailure (Last State: OOMKilled);
+  crashes again and again → CrashLoopBackOff
 - node memory pressure → kubelet evicts pods (BestEffort first, then Burstable by usage vs request)
+- if node memory runs out faster than kubelet can evict — the kernel OOM killer steps in;
+  QoS sets oom_score_adj: BestEffort is killed first, Guaranteed last
 
 -- What happens on CPU throttle
 - container hits CPU limit → throttling, latency grows

@@ -4,10 +4,12 @@
 - найти hot paths, утечки, contention, сравнить до/после
 
 -- Виды
-- cpu — где CPU time
-- heap — live memory; allocs — cumulative allocations
-- goroutine — стеки G
-- mutex/block — contention (нужны fraction/settings)
+- cpu — где тратится CPU time (семплирование ~100 раз/сек, по умолчанию профиль за 30 сек)
+- heap — память: inuse_space — что живо сейчас (утечки), alloc_space — сколько всего аллоцировали (давление на GC)
+- allocs — то же по всем аллокациям с начала программы
+- goroutine — стеки всех G (поиск утечек goroutines: тысячи G висят в одном месте)
+- mutex — где goroutines ждали освобождения мьютекса; block — где ждали на каналах/select/локах
+  * по умолчанию выключены: runtime.SetMutexProfileFraction(n), runtime.SetBlockProfileRate(n)
 
 -- Sampling
 - runtime семплирует стеки / alloc sites
@@ -18,4 +20,9 @@
 - import _ "net/http/pprof" → /debug/pprof/
 - runtime/pprof в файл; go test -cpuprofile/-memprofile
 - go tool pprof URL или файл; top/list/web; -diff_base
+  * go tool pprof http://localhost:6060/debug/pprof/profile?seconds=30
+  * top — функции с наибольшим временем (flat — в самой функции, cum — вместе с вызываемыми); list Func — по строкам кода
+  * -http=:8080 — веб UI с flame graph
+- /debug/pprof не выставлять наружу (отдельный внутренний порт): утечка внутренностей + нагрузка
+- continuous profiling (Pyroscope, Parca) — профили с прода постоянно
 

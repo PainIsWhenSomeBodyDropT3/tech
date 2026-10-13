@@ -1,42 +1,57 @@
 --- Triggers — DB reaction to an event
-- set of actions (usually SQL/PL) that fires on DML/DDL/event
-- "invisible" logic: calling UPDATE doesn't see what else happened
+- a function the DBMS calls itself on INSERT/UPDATE/DELETE/TRUNCATE (or DDL — event triggers)
+- runs in the same transaction as the triggering command: an error in the trigger rolls back the whole operation
+- "invisible" logic: the calling UPDATE doesn't see what else happened
 
 -- Why
 - audit (who/when changed a row)
-- denormalized fields, derived columns
-- complex invariants that constraint can't express
-- legacy: emulate FK/cascade where ordinary FK can't
+- denormalized fields, derived columns (updated_at, counters)
+- complex invariants that a constraint can't express
+- legacy: emulate FK/cascade where a regular FK isn't possible
 
--- Types by moment
-- BEFORE — can change NEW; cancel operation (RETURN NULL in row trigger)
-- AFTER — data already written; convenient for audit / notify
-- INSTEAD OF — for VIEW (replace behavior)
-- DDL / event triggers (PG) — on CREATE/DROP etc.
+-- Example (PG): auto-filling updated_at
+  CREATE FUNCTION set_updated_at() RETURNS trigger LANGUAGE plpgsql AS $$
+  BEGIN
+    NEW.updated_at := now();
+    RETURN NEW;
+  END $$;
+  CREATE TRIGGER trg_updated BEFORE UPDATE ON orders
+    FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+- NEW — new row version (INSERT/UPDATE), OLD — old one (UPDATE/DELETE); TG_OP — which operation
+
+-- Types by timing
+- BEFORE — before the write: can modify NEW; RETURN NULL in a row trigger = skip the operation for that row
+- AFTER — data already written (but the transaction isn't committed yet); convenient for audit / notify
+- INSTEAD OF — only for VIEWs: run custom logic instead of the operation on the view (makes a view "updatable")
+- event triggers (PG) — on DDL: CREATE/ALTER/DROP (e.g. forbid DROP TABLE in prod)
 
 -- Level
-- ROW (FOR EACH ROW) — for each affected row
-- STATEMENT (FOR EACH STATEMENT) — once per command (even if 0 rows — depends on DBMS)
+- ROW (FOR EACH ROW) — for every affected row (UPDATE of 1M rows = 1M calls)
+- STATEMENT (FOR EACH STATEMENT, default) — once per command; in PG fires even if 0 rows were affected
+  * in PG 10+ a statement trigger can see all changed rows via transition tables (REFERENCING NEW TABLE AS …)
+- WHEN (condition) — the trigger fires only if the condition is true: WHEN (OLD.status IS DISTINCT FROM NEW.status)
 
 -- Pros
-- centralized rules next to data
-- can't "forget" audit from one of the clients
+- centralized rules next to the data
+- can't "forget" the audit in one of the clients
 - BEFORE — validation/normalization before write
 
 -- Cons
-- heavily slow frequent CUD (especially trigger chains)
+- heavily slow down frequent INSERT/UPDATE/DELETE (especially trigger chains)
 - hidden control flow → debug hell ("why did the row change?")
-- trigger recursion / mutating tables (in some DBMS)
-- extra load on DB instead of app/workers
+- trigger recursion (trigger modifies the table → fires again) / mutating tables (in Oracle)
+- extra load on the DB instead of app/workers
 
 -- Pitfalls
-- heavy trigger on hot table (orders) → latency spike
+- heavy trigger on a hot table (orders) → latency spike
 - business logic only in triggers → nobody understands the system
-- AFTER + external HTTP from trigger — antipattern (keep outbox)
-- forget DISABLE on bulk load → hours instead of minutes
+- AFTER + external HTTP call from a trigger — antipattern: the transaction may roll back after the request was sent (use outbox)
+- forgetting about triggers on bulk load → hours instead of minutes
 
 -- Practice (PG)
 - CREATE FUNCTION … RETURNS trigger; CREATE TRIGGER … BEFORE INSERT ON t FOR EACH ROW EXECUTE FUNCTION …
 - for audit: separate audit table, thin trigger
-- bulk: session_replication_role / disable triggers deliberately
-- prefer constraints + app events; trigger — when otherwise impossible
+- bulk: ALTER TABLE t DISABLE TRIGGER …; or SET session_replication_role = replica
+  (disables regular triggers AND FK checks — FKs in PG are implemented with system triggers; careful)
+- pg_notify in an AFTER trigger — notifies listeners (LISTEN) after COMMIT
+- prefer constraints + app events; trigger — when there's no other way

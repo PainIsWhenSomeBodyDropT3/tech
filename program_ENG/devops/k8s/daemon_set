@@ -1,29 +1,35 @@
 --- DaemonSet
-- guarantees one (or N) pod on each matching node
+- guarantees exactly one pod on each matching node (not N replicas — there is no replicas field)
 - when a node is added — automatically creates a pod; when removed — removes it
 
 -- Why
-- node-level agents: log collector, metrics (node-exporter), CNI, storage daemon, security agent
+- node-level agents: log collector (Fluent Bit), metrics (node-exporter), CNI (Calico/Cilium agent),
+  kube-proxy, storage daemon, security agent
 - not for app replicas — for infrastructure on every machine
+- often use hostPath / hostNetwork to see the node's own logs and metrics
 
 -- Key fields
-- selector + template (like Deployment)
-- updateStrategy: RollingUpdate | OnDelete
-- maxUnavailable / maxSurge (RollingUpdate)
+- selector + template (like Deployment, but without replicas)
+- updateStrategy: RollingUpdate (default) | OnDelete (updated only after you delete the pod manually)
+- RollingUpdate: maxUnavailable (default 1 — one node at a time) / maxSurge
 - nodeSelector / affinity / tolerations — which nodes to place on
 
 -- Scheduling
-- by default on all nodes (respecting taints)
-- control-plane: needs toleration for master taint
-- can restrict with affinity (linux only, worker pool only)
+- by default on all nodes, except those whose taints the pod doesn't tolerate
+- control-plane: needs a toleration for node-role.kubernetes.io/control-plane:NoSchedule
+- can restrict with nodeSelector/affinity (linux only, GPU pool only)
+- DaemonSet pods automatically get tolerations for not-ready, unreachable, disk/memory-pressure,
+  unschedulable → not evicted on node problems or on cordon
+  * that's why kubectl drain needs --ignore-daemonsets
 
 -- DaemonSet vs Deployment
-- Deployment: N replicas, scheduler picks nodes
-- DaemonSet: 1 per node (or per matching node), not "scale replicas"
+- Deployment: N replicas, scheduler picks nodes (may put 2 on one node)
+- DaemonSet: 1 per node (or per matching node), scales with the number of nodes, not replicas
 
 -- Pros
 - auto-covers new nodes
 - ideal for observability/security agents
 
 -- Cons
-- RollingUpdate across all nodes can be slow
+- RollingUpdate across all nodes can be slow (100 nodes, maxUnavailable=1)
+- agent resources × number of nodes — the agent's requests "eat" every node

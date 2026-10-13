@@ -1,35 +1,64 @@
 -- Sharding
-- database optimization by dividing table data into several independent shards (servers)
+- horizontal scaling: table rows are split across several independent servers (shards),
+  each shard stores only its part of the data
+- example: users with id 1..1M on shard 1, 1M..2M on shard 2
+- needed when one machine can't handle the data volume or the writes (reads are usually scaled with replicas first)
+- shard key — the column that decides which shard a row goes to (user_id, tenant_id, region)
 
 --- types
--- range 
-- divided based on some range (1-10, 11-20)
-- simplicity
+-- range
+- divided based on some range (1-10, 11-20, or by dates)
+- simple; range queries (id BETWEEN, for a month) hit 1 shard
 - possible uneven distribution
+- hot spot: with auto-increment id / date all new writes go to the last shard
 - also problem if need to add new ranges\divide old ones and then reshard
 
--- GEO 
+-- GEO
 - based on geographical location
-- reduced access latency for users 
-- what to do if user moved to another region?
-- uneven load distribution
-
--- Round robin
-- simple
-- even distribution (but problem arises if new shard is added - need to reshard)
-- range queries will cover several shards - which is clearly a minus
+- reduced access latency for users, compliance with data residency laws
+- what to do if a user moved to another region? (move data between shards)
+- uneven load distribution (big city vs small region)
 
 -- Hash
+- shard = hash(key) % N
 - even distribution
-- possible collisions
-- works poorly with range queries (can be fixed if using hash + date\user_id)
+- works poorly with range queries (neighboring ids on different shards → query hits all shards)
+  * can be fixed with a composite scheme: hash(user_id) picks the shard, inside the shard data is ordered by date
+- main problem: add a shard (N → N+1) → almost every key changes its shard → mass data migration
+  * fix: consistent hashing (a ring, adding a node moves only ~1/N of keys)
+  * or a fixed number of virtual shards (e.g. 1024 buckets) that are distributed over servers
+- hash "collisions" are not a problem here — many keys are supposed to land on the same shard
+
+-- Directory (lookup)
+- a separate table/service "key → shard"
+- flexible: any key can be moved, new shards are easy to add
+- con: the lookup service is an extra hop and a point of failure (gets cached)
+
+-- Round robin
+- rows are placed in turn: 1st to shard 1, 2nd to shard 2...
+- simple, even distribution
+- but you CAN'T compute where a row lives from its key → lookup by id hits all shards; almost never used for OLTP
+- range queries will cover several shards - which is clearly a minus
+- a new shard breaks the distribution, need to reshard
+
+-- how to choose a shard key
+- high cardinality and even spread (not bool, not country when 90% are from one country)
+- present in almost every query (WHERE user_id = ?) → the query goes to 1 shard
+- related data with the same key lives together (user's orders on the user's shard)
+- no "hot" keys (celebrity: one popular account overloads its shard)
 
 -- pros
-- database offloading, overall optimization
-- improved availability - i.e. if shard dies, system still lives 
+- scale writes and data volume beyond one machine
+- partial availability - i.e. if a shard dies, the rest of the data is available (but each shard should be replicated)
+- less data per node → indexes fit in RAM, faster backups
 
 -- cons (for sql)
-- join queries from multiple shards (solution - reconsider sharding key or architecture entirely, then use CTE 
-or table replication)
-- ensuring consistency (because transaction may affect several shards during execution and then each machine
-must confirm that data arrived) 
+- join queries across several shards
+  * fix: choose the key so related data is on one shard (colocation by tenant_id/user_id);
+    replicate small lookup tables to all shards (reference tables); denormalization; join in the application;
+    CTE with early filtering by shard key to move less data between nodes
+- ensuring consistency: a transaction touching several shards needs 2PC (all shards confirm prepare,
+  then commit) or saga → expensive and complex, better design so a transaction lives within one shard
+- unique ids: auto-increment on each shard gives duplicates → UUID / Snowflake ID / id ranges per shard
+- resharding (moving data when adding shards) is a complex operation
+- aggregates over all data (COUNT, ORDER BY ... LIMIT) = scatter-gather: query all shards + merge results

@@ -1,6 +1,7 @@
 --- MVCC (PostgreSQL)
-- Multi-Version Concurrency Control — row versions instead of hard read locks
-- readers don't block writers and vice versa (at row level, in typical cases)
+- Multi-Version Concurrency Control — a row can have several versions (tuples); each transaction sees "its own" one
+- readers don't block writers and vice versa: SELECT reads the old version while UPDATE writes a new one
+- only writers block each other (two UPDATEs of the same row — the second waits)
 - foundation of transaction isolation in Postgres
 
 -- Why
@@ -9,27 +10,59 @@
 - implement isolation levels via version visibility
 
 -- How it works (simplified)
-- UPDATE/DELETE don't wipe in-place "for good" — create a new version / mark the old one
-- each version carries xmin (creating tx) and xmax (deleting/updating tx)
-- transaction sees rows by snapshot + isolation level rules
-- "dead" versions later cleaned by VACUUM
+- every transaction gets an xid (32-bit transaction id)
+- every row version has system fields:
+  * xmin — xid of the transaction that created the version (INSERT/UPDATE)
+  * xmax — xid of the transaction that deleted/replaced the version (0 = version is alive)
+- INSERT → new version with xmin = my xid
+- DELETE → the old version gets xmax = my xid (the row physically stays)
+- UPDATE = DELETE + INSERT: old version gets xmax, a new version with xmin is written
+- a version is visible to me if: xmin is committed and visible in my snapshot, and xmax is empty / aborted / not yet visible in my snapshot
+- "dead" versions (visible to nobody anymore) are later cleaned by VACUUM
+- example: T1 does UPDATE balance but hasn't committed; T2 does SELECT → sees the old version (xmax=T1 not committed yet), doesn't wait
 
 -- Snapshot
-- set of transactions visible at snapshot moment
-- REPEATABLE READ / SERIALIZABLE hold snapshot longer → more bloat risk
+- a "photo" of state: which transactions were already committed at that moment and which were still in progress
+  * stores xmin (all xids below are finished), xmax (all xids ≥ haven't started yet), list of active xids
+- changes of transactions not committed at snapshot time are invisible
+- when a snapshot is taken depends on the isolation level (see below)
+
+-- Isolation levels in PG (how MVCC implements them)
+- Read Uncommitted — in PG behaves as Read Committed (PG has no dirty reads at all)
+- Read Committed (default) — new snapshot for EVERY statement
+  * two SELECTs in one transaction may see different data (non-repeatable read, phantoms possible)
+  * on UPDATE of a row another tx is already changing: waits for its commit and re-reads the fresh version
+  * lost update possible in the "read into app → compute → write back" pattern (fix: FOR UPDATE / UPDATE x = x + 1 / version column)
+- Repeatable Read — one snapshot for the whole transaction (taken at the first query)
+  * in PG also prevents phantoms (stronger than the standard requires) — this is Snapshot Isolation
+  * if you try to modify a row that another tx changed and committed after your snapshot →
+    ERROR: could not serialize access (SQLSTATE 40001) → the transaction must be retried (this is how PG catches lost update)
+  * does not protect from write skew (see Serializable)
+- Serializable — RR + SSI (Serializable Snapshot Isolation)
+  * PG tracks read/write dependencies between transactions (predicate locks, they don't block)
+  * if the result is impossible under any serial order → one tx fails with 40001
+  * write skew example: rule "at least 1 doctor on shift"; two doctors simultaneously read "there are two of us" and both leave →
+    on RR both commit (0 doctors), on Serializable one tx gets an error
+  * the application MUST be able to retry transactions
+- set it: BEGIN ISOLATION LEVEL REPEATABLE READ; or SET TRANSACTION ISOLATION LEVEL …
 
 -- vs classic locks
--- Lock-based old school
-- reader/writer queue, low parallelism
+-- Lock-based (2PL, older DBMS)
+- reader takes a shared lock, writer — exclusive → readers and writers wait for each other, low parallelism
 
 -- MVCC
 - versions + row locks only when writers conflict
-- cost: bloat, vacuum, HOT updates subtleties
+- cost: bloat (dead versions take space), vacuum required, wraparound
 
 -- Related mechanisms
-- VACUUM / autovacuum — collect dead tuples
-- Heap Only Tuple (HOT) — UPDATE optimization without index touch
-- xmin horizon, long transactions — enemies
+- VACUUM / autovacuum — removes dead tuples, updates the Visibility Map
+- HOT (Heap Only Tuple) — if UPDATE doesn't change indexed columns and the same page has free space,
+  the new version goes to the same page with no new index entries → cheaper UPDATE, less index bloat
+- fillfactor (e.g. 80–90 for a table) — leaves free space on each page so HOT works more often
+- xmin horizon — the oldest snapshot among live transactions; vacuum can't remove versions newer than it
+- transaction ID wraparound: xid is 32-bit (~4 billion), the counter "wraps around"
+  * so old rows don't appear to be "from the future", vacuum does FREEZE — marks them visible to everyone
+  * if freezing falls behind (autovacuum off, long tx) → PG forcibly stops accepting writes
 
 -- Pros
 - excellent concurrent reads+writes
@@ -37,17 +70,18 @@
 - foundation for isolation levels
 
 -- Cons
-- long-running tx / idle in transaction → prevent cleanup
-- more storage than ideal "in-place update"
+- long-running tx / idle in transaction → hold the xmin horizon, vacuum can't clean → bloat
+- more storage than in-place update (UPDATE always writes a new version)
+- UPDATE is "heavier" than in DBMSs with an undo log (Oracle/MySQL InnoDB)
 
 -- Pitfalls
-- keep a transaction open for hours
-- disable autovacuum "for performance"
-- confusing MVCC with "no locks at all" — writers still conflict
-- SERIALIZABLE without understanding SSI retries
+- keeping a transaction open for hours
+- disabling autovacuum "for performance"
+- confusing MVCC with "no locks at all" — writers still conflict, DDL takes table locks
+- REPEATABLE READ / SERIALIZABLE without retries on 40001
 
 -- Practice
-- short transactions
-- monitor n_dead_tup, wraparound, vacuum lag
-- set fillfactor where UPDATEs are frequent
-- see also vacuum, WAL, isolation notes
+- short transactions; idle_in_transaction_session_timeout
+- monitor n_dead_tup, age(datfrozenxid) (wraparound), vacuum lag
+- fillfactor < 100 for frequently updated tables
+- see also vacuum, WAL, locks, db/ACID

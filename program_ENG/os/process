@@ -1,39 +1,48 @@
 --- Process
 - a program during execution + resources allocated by the OS
-- isolation: its own address space (usually)
+- isolation: its own (virtual) address space
 
 -- What belongs to a process
 -- Address space
 - code (text) — executable code
-- data — global/static (initialized + BSS)
-- heap — dynamic alloc (malloc/new)
-- stack — frames: locals, args, return addr
+- data — global/static (initialized + BSS — uninitialized, zero-filled)
+- heap — dynamic alloc (malloc/new), grows as you allocate
+- stack — frames: locals, args, return addr (each thread has its own stack)
 - memory-mapped regions (libs, mmap files)
 
 -- Kernel metadata (PCB / task_struct)
-- PID, PPID, state, priority, credentials
+- PCB (process control block) — the kernel structure describing a process; task_struct in Linux
+- PID, PPID, state, priority, credentials (uid/gid)
 - open file descriptors / handles
 - CPU accounting, signals pending
 - cwd, env, resource limits (ulimit)
 
 -- Lifecycle
-- create: fork/clone / CreateProcess
-- ready → running → blocked (I/O, wait)
-- exit / kill → zombie until parent wait → reaped
+- create (Unix): fork() — copy of the parent, then exec() — replace the process code with another program
+  * memory is copied lazily on fork: copy-on-write (pages are shared until someone writes) → fork is cheap
+- create (Windows): CreateProcess — a new program right away
+- states: new → ready (waiting for CPU) → running → blocked (waiting for I/O, lock, sleep) → ready … → terminated
+- zombie — the process has exited but the parent hasn't called wait() to collect the exit code yet; an entry stays in the process table
+- orphan — the parent died before the child; the child is "adopted" by init/systemd (PID 1), which waits for it
+- Docker: if PID 1 is your app and it doesn't wait() → zombies pile up (fix: tini / docker run --init)
 
 -- Isolation
-- one process does not write into another's memory (without IPC/shared mem)
+- one process does not write into another's memory (without IPC/shared mem) — virtual memory guarantees this
 - process crash ≠ whole machine crash (usually)
-- security boundary (user, capabilities, namespaces)
+- security boundary (user, capabilities, namespaces — containers are built on them)
 
--- Process vs Thread
+-- Process vs Thread vs Goroutine
 -- Process
-- heavy: own memory, FD table, expensive create/switch
+- heavy: own memory, FD table; expensive create and switch (page table switch, TLB flush)
 
 -- Thread
 - light: shared address space, own stack/regs
-- create/switch cheaper
+- create/switch cheaper, but switching still goes through the kernel (~a few μs)
+
+-- Goroutine
+- even lighter: ~2 KB initial stack (grows), scheduled by the Go runtime in user space, switch ~hundreds of ns
+- thousands to millions of goroutines run on a few OS threads (M:N) — [go/vs/goroutine_vs_os_thread]
 
 -- IPC between processes
-- pipes, sockets, shared memory, message queues, files
-- more expensive and more explicit than shared-memory threads
+- pipes, sockets, shared memory, message queues, files, signals
+- more expensive and more explicit than threads sharing memory (data is copied through the kernel, or shared memory needs manual sync)

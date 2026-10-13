@@ -1,32 +1,40 @@
 --- etcd
-- distributed key-value store — brain of Kubernetes control plane
-- stores all API state: pods, secrets, RS, config…
+- distributed key-value store — brain of the Kubernetes control plane
+- stores all API state: pods, secrets, RS, config… (keys like /registry/pods/<ns>/<name>)
 
 -- Why
 - single source of truth for cluster state
-- watch/API consistency for controllers
+- watch: API server subscribes to key changes → controllers learn about events without polling
 
--- Model
-- Raft consensus: quorum on write
+-- Model (Raft)
+- Raft consensus: one leader, the rest are followers; all writes go through the leader
+- a write is committed when a majority has persisted it (quorum = floor(n/2) + 1)
+- leader dies → followers miss heartbeats → election of a new leader (if quorum exists)
 - typical size: 3 or 5 members (odd)
-- majority: 3 → tolerates 1 fail; 5 → 2 fail
+  * 3 → quorum 2, tolerates 1 fail; 5 → quorum 3, tolerates 2 fails
+  * 4 → quorum 3, still tolerates only 1 fail → an even number adds no reliability, only latency
+- quorum lost → cluster is read-only: no writes (can't create new pods), running pods keep running
 
 -- Data
 - everything via API server (clients don't talk to etcd directly)
-- compact + defrag — mandatory hygiene
-- DB size limit (often alert at 2–8 Gi)
+- MVCC: every change = new revision; old versions pile up
+  * compaction — removes old revisions (API server does it periodically)
+  * defrag — gives freed space back to the disk
+- DB size limit: --quota-backend-bytes (default 2 GiB, recommended ≤ 8 GiB)
+  → exceeded — NOSPACE alarm, etcd stops accepting writes
 
 -- HA / reliability
-- odd number of members
-- separate low-latency disks (SSD), not shared noisy
+- odd number of members, preferably across AZs
+- separate low-latency disks (SSD), not shared noisy — etcd fsyncs every write
 - backups: etcdctl snapshot save on schedule
 - restore — rehearsed runbook, not "first time in an incident"
 
 -- Pros
-- strong consistency (linearizable reads/writes with proper settings)
+- strong consistency (linearizable reads/writes — you read the latest written value)
 - proven store for K8s
 
 -- Pitfalls
-- etcd on the same disk as heavy IO
+- etcd on the same disk as heavy IO → slow fsync → leader re-elections, slow API
 - no snapshot → losing the cluster = losing state
-- 2 members — no proper quorum HA (don't do it)
+- 2 members — quorum 2 of 2, losing either = no writes (worse than 1 member)
+- many large objects / events (Events, huge ConfigMaps) bloat the DB

@@ -1,10 +1,23 @@
 --- Service
-- stable endpoint (VIP / DNS) in front of a set of pods
-- selector → Endpoints/EndpointSlice; kube-proxy (or eBPF) load-balances
+- stable endpoint (virtual IP + DNS name) in front of a set of pods
+- selector (labels) → EndpointSlice with the IPs of Ready pods → kube-proxy (or eBPF) load-balances
 
 -- Why
-- pod IPs are ephemeral — Service gives a stable name
-- service discovery: my-svc.my-ns.svc.cluster.local
+- pod IPs are ephemeral (pod recreated — new IP) — Service gives a stable name
+- service discovery via DNS: my-svc.my-ns.svc.cluster.local (within the same ns just my-svc)
+- load balancing across replicas
+
+-- Ports
+- port — the Service's own port (on the ClusterIP)
+- targetPort — container port the traffic goes to (can be a port name)
+- nodePort — port on every node (for NodePort/LoadBalancer)
+  * example: port 80 → targetPort 8080: clients call my-svc:80, app listens on 8080
+
+-- How ClusterIP works
+- ClusterIP is a virtual IP: no process listens on it
+- kube-proxy on every node installs iptables/IPVS rules: packet to ClusterIP:port → DNAT to a random pod IP
+- balancing is per TCP connection, not per request (matters for gRPC/keep-alive — see tips/grpc+loadbalance)
+- pod not Ready (readiness fail) → removed from EndpointSlice → gets no traffic
 
 -- Types
 -- ClusterIP (default)
@@ -12,25 +25,33 @@
 - main type for internal connectivity
 
 -- NodePort
-- opens a port on every node (30000–32767)
+- ClusterIP + opens a port on every node (30000–32767): NodeIP:nodePort → pod
 - for lab / in front of external LB; in prod more often LB or Ingress
 
 -- LoadBalancer
-- cloud provider creates external LB → nodes/pods
+- NodePort + cloud provider (cloud-controller-manager) creates an external LB → nodes/pods
 - expensive if per microservice
+- externalTrafficPolicy: Local — traffic only to pods on that node, client IP is preserved
+  (Cluster, default — may hop to another node, source IP is lost due to SNAT)
 
 -- ExternalName
-- CNAME to external DNS (not a proxy)
-- useful for migrations / external deps
+- DNS CNAME to an external name (db.example.com), no selector and no proxy
+- useful for migrations / external deps: the app calls my-db, the Service decides where that is
 
 -- Headless (clusterIP: None)
-- DNS returns pod IPs directly
-- StatefulSet, client-side LB (gRPC)
+- no VIP and no kube-proxy balancing: DNS returns the IPs of all Ready pods
+- StatefulSet: plus a DNS record per pod (app-0.my-svc.ns.svc.cluster.local)
+- client-side LB (gRPC), peer discovery in DB clusters
+
+-- Service without selector
+- you set endpoints manually (EndpointSlice) — e.g. to an external DB by IP
 
 -- Session affinity
-- ClientIP — sticky sessions (careful with scale)
+- sessionAffinity: ClientIP — one client IP → one pod (default timeout 3 hours)
+- careful: behind NAT all clients = one IP → load skew
 
 -- Setup
-- Service ClusterIP + Deployment labels match
-- outside: Ingress (HTTP) or LoadBalancer (need external IP)
+- Service ClusterIP + Deployment labels match (selector = labels in the pod template)
+- outside: Ingress (HTTP) or LoadBalancer (need external IP / L4)
 - headless for StatefulSet / client LB
+- check: kubectl get endpointslices -l kubernetes.io/service-name=my-svc (empty → selector mismatch or pods not Ready)
