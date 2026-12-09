@@ -1,117 +1,149 @@
 --- Exam topics (Go)
 - each question = what you can really be asked in an interview
 - notes on the topic — path in [brackets] next to the block header; if the answer is in another file, the path is next to the question
+- questions are split into three sections by interview frequency: often / sometimes / rarely
+
+========== OFTEN ASKED ==========
 
 --- Runtime and scheduler  [go/scheduler, go/runtime]
 ? What is the GMP model? What are G, M and P and how are they related?
-? What is GOMAXPROCS by default and what changes in a container?
-? How are scheduler queues organized and what is work stealing?
-? Is the Go scheduler cooperative or preemptive? What changed in Go 1.14?
 ? What happens when a goroutine makes a blocking syscall (file read)?
-? What happens when a goroutine reads from a socket and there's no data?
 ? 10,000 goroutines wait for HTTP responses. How many OS threads are created?
-? How does a goroutine stack grow and what happens on infinite recursion?
 
 --- Goroutine vs OS thread  [go/vs/goroutine_vs_os_thread]
 ? How does a goroutine differ from an OS thread and why are goroutines "cheap"?
-? Can you "kill" a goroutine from outside or get its ID?
 
 --- GC  [go/garbage_collector]
 ? What kind of GC does Go have? Explain: concurrent, mark-and-sweep, non-generational, non-compacting.
-? How does tri-color marking work and why is a write barrier needed?
-? When does GC run? What do GOGC and GOMEMLIMIT do?
-? Where is STW and how long does it last?
-? What is mark assist and why do many allocations increase latency?
 ? How to reduce GC load?
 
 --- Compiler  [go/compiler]
 ? What is escape analysis? When does a variable go to the heap?
-? What is inlining, when isn't a function inlined and how to check?
-? How to measure allocations in code?
 
 --- Slice  [go/slice]
 ? How is a slice structured internally and how does it differ from an array?
 ? How does a nil slice differ from an empty one? What happens with s[0], len(s), append(s, 1) for a nil slice?
 ? What happens on append when cap is exhausted? How does cap grow?
 ? What does the caller see if a function changes a slice: s[0] = x? append(s, x)?
-? What is the full slice expression a[low:high:max] and why is it needed?
-? What happens on concurrent append to one slice? And on writes to different indexes?
-? How can a small subslice keep a big array in memory?
 
 --- Map  [go/maps]
 ? How is a map structured internally (classic implementation before Go 1.24)?
-? What is evacuation and when does it start?
-? What changed in maps in Go 1.24?
 ? Which types can't be map keys and why?
 ? What happens on concurrent map writes? Will recover help?
-? Why can't you take &m[k] and why doesn't m[k].Field = 1 compile?
 ? What happens on read and write to a nil map?
 ? Why is map range order random? Is memory freed after delete?
 
 --- String  [go/string]
 ? How is a string structured and why is it immutable?
 ? How do len(s) and the number of characters differ? byte vs rune?
-? Why is concatenation in a loop slow and what's the right way?
-? Is memory copied on string ↔ []byte?
-
---- Struct  [go/structs]
-? When can structs be compared with ==? Can a struct be a map key?
-? Can two different structs with the same fields be assigned/converted?
-? Why is struct{} needed? How big is it?
-? What are struct tags and how are they read?
 
 --- Interface  [go/interface]
 ? How is an interface represented at runtime? How does the empty interface (any) differ from one with methods?
 ? Why doesn't type T implement an interface if the method is declared on *T?
-? What are type assertion and type switch? What happens on a wrong assertion?
-? Where should an interface be declared and how big should it be?
 
 --- OOP in Go  [go/OOP]
 ? How are encapsulation, inheritance and polymorphism done in Go?
 ? Is embedding inheritance? How does it differ?
-? How are constructors done in Go and why does a usable zero value matter?
 ? When to use a pointer receiver and when a value receiver?
 
 --- Errors  [go/err]
-? What is error in Go and why are errors values, not exceptions?
 ? How to wrap an error and check it later? How does errors.Is differ from errors.As?
 ? How does %w differ from %v in fmt.Errorf?
-? What is errgroup and how does it differ from WaitGroup?
 ? When to use panic instead of error?
 
 --- defer, panic, recover  [go/defer_panic_recover]
 ? In what order do defers run and when are their arguments evaluated?
 ? What happens if a goroutine panics and recover exists only in main?
-? Where does recover work and what can't it catch?
-? What's dangerous about defer in a loop? Does defer run on os.Exit?
 
 --- Channels  [go/chans]
-? How is a channel structured internally (hchan)?
 ? How does a buffered channel differ from an unbuffered one?
 ? What happens on send / recv / close for a nil, open and closed channel?
 ? Who should close a channel and is closing mandatory?
 ? How does select work? What if several cases are ready? Why default and a nil channel in select?
-? How does a send on an unbuffered channel hand data to the receiver?
 ? What is a goroutine leak and how do you get one with channels?
 
 --- sync  [go/sync, go/vs/mutex_vs_RWmutex, go/vs/map+mutex_vs_sync.map]
 ? When to use a Mutex and when channels?
 ? How does RWMutex differ from Mutex and when is it slower?
-? A goroutine holds RLock and calls RLock again while another goroutine called Lock — what happens?
 ? How to use WaitGroup correctly? Typical mistakes?
+? map+RWMutex or sync.Map — when to use which?
+
+--- Concurrency patterns  [go/concurrency_patterns]
+? What is a worker pool and how do you write one?
+? How to limit the number of concurrent requests without a worker pool?
+? What is context for and how to use it properly?
+
+--- testing  [go/test]
+? What are table-driven tests and why t.Run?
+
+--- pprof  [go/pprof]
+? A service's RSS keeps growing. What do you look at?
+
+========== SOMETIMES ASKED ==========
+
+--- Runtime and scheduler  [go/scheduler, go/runtime]
+? What is GOMAXPROCS by default and what changes in a container?
+? How are scheduler queues organized and what is work stealing?
+? Is the Go scheduler cooperative or preemptive? What changed in Go 1.14?
+? What happens when a goroutine reads from a socket and there's no data?
+? How does a goroutine stack grow and what happens on infinite recursion?
+
+--- Goroutine vs OS thread  [go/vs/goroutine_vs_os_thread]
+? Can you "kill" a goroutine from outside or get its ID?
+
+--- GC  [go/garbage_collector]
+? How does tri-color marking work and why is a write barrier needed?
+? When does GC run? What do GOGC and GOMEMLIMIT do?
+? Where is STW and how long does it last?
+
+--- Compiler  [go/compiler]
+? How to measure allocations in code?
+
+--- Slice  [go/slice]
+? What is the full slice expression a[low:high:max] and why is it needed?
+? What happens on concurrent append to one slice? And on writes to different indexes?
+? How can a small subslice keep a big array in memory?
+
+--- Map  [go/maps]
+? What is evacuation and when does it start?
+? Why can't you take &m[k] and why doesn't m[k].Field = 1 compile?
+
+--- String  [go/string]
+? Why is concatenation in a loop slow and what's the right way?
+? Is memory copied on string ↔ []byte?
+
+--- Struct  [go/structs]
+? When can structs be compared with ==? Can a struct be a map key?
+? Why is struct{} needed? How big is it?
+? What are struct tags and how are they read?
+
+--- Interface  [go/interface]
+? What are type assertion and type switch? What happens on a wrong assertion?
+
+--- OOP in Go  [go/OOP]
+? How are constructors done in Go and why does a usable zero value matter?
+
+--- Errors  [go/err]
+? What is error in Go and why are errors values, not exceptions?
+? What is errgroup and how does it differ from WaitGroup?
+
+--- defer, panic, recover  [go/defer_panic_recover]
+? Where does recover work and what can't it catch?
+? What's dangerous about defer in a loop? Does defer run on os.Exit?
+
+--- Channels  [go/chans]
+? How is a channel structured internally (hchan)?
+
+--- sync  [go/sync, go/vs/mutex_vs_RWmutex, go/vs/map+mutex_vs_sync.map]
+? A goroutine holds RLock and calls RLock again while another goroutine called Lock — what happens?
 ? What are sync.Once and sync.Cond for?
 ? What is sync.Pool and why can't you keep connections in it?
-? map+RWMutex or sync.Map — when to use which?
 ? What is atomic and when is it better than a mutex?
 ? Why must a Mutex/WaitGroup not be copied?
 
 --- Concurrency patterns  [go/concurrency_patterns]
-? What is a worker pool and how do you write one?
 ? What are fan-out and fan-in? Is order preserved?
 ? What is a pipeline and how to stop it when the consumer quits early?
-? What are or-done, tee, bridge, queue?
-? How to limit the number of concurrent requests without a worker pool?
-? What is context for and how to use it properly?
 ? Query 3 replicas, need the first answer — how?
 
 --- Generics  [go/generics]
@@ -119,37 +151,70 @@
 ? What is a constraint? How does a constraint interface differ from a regular interface?
 ? What does ~ mean in a constraint?
 ? What are comparable and cmp.Ordered? How do they differ?
+
+--- reflect, unsafe  [go/reflect]
+? What is reflect and when is it justified?
+
+--- testing  [go/test]
+? How does t.Parallel work? What was the trap before Go 1.22?
+? How do unit tests differ from integration tests and how to separate them?
+
+--- go.mod, go.sum  [go/go.mod_go.sum]
+? Why are go.mod and go.sum needed? Is go.sum a lock file?
+? What do require, replace, exclude, retract do? What does // indirect mean?
+? What does go mod tidy do and what does the line go 1.22 in go.mod mean?
+
+--- pprof  [go/pprof]
+? Which profiles does pprof have and what does each show?
+? How to take a profile from a running service?
+
+--- trace  [go/trace]
+? What is distributed tracing: trace, span, nesting, context propagation?
+
+========== RARELY ASKED ==========
+
+--- GC  [go/garbage_collector]
+? What is mark assist and why do many allocations increase latency?
+
+--- Compiler  [go/compiler]
+? What is inlining, when isn't a function inlined and how to check?
+
+--- Map  [go/maps]
+? What changed in maps in Go 1.24?
+
+--- Struct  [go/structs]
+? Can two different structs with the same fields be assigned/converted?
+
+--- Interface  [go/interface]
+? Where should an interface be declared and how big should it be?
+
+--- Channels  [go/chans]
+? How does a send on an unbuffered channel hand data to the receiver?
+
+--- Concurrency patterns  [go/concurrency_patterns]
+? What are or-done, tee, bridge, queue?
+
+--- Generics  [go/generics]
 ? What are the limitations of generics in Go?
 ? How are generics implemented in the compiler? Why can generic code be slower?
 
 --- reflect, unsafe  [go/reflect]
-? What is reflect and when is it justified?
 ? How does Type differ from Kind? How to change a value via reflect?
 ? What to choose to find out a value's type: reflect, type switch or %T?
 ? What is unsafe.Pointer for and why is it dangerous?
 
 --- testing  [go/test]
 ? What are testing.T, testing.B, testing.M, testing.F?
-? What are table-driven tests and why t.Run?
-? How does t.Parallel work? What was the trap before Go 1.22?
-? How do unit tests differ from integration tests and how to separate them?
 ? Which go test flags should you know?
 
 --- go.mod, go.sum  [go/go.mod_go.sum]
-? Why are go.mod and go.sum needed? Is go.sum a lock file?
 ? How does Go choose a dependency version (MVS)?
-? What do require, replace, exclude, retract do? What does // indirect mean?
 ? How to use v2 of a library?
-? What does go mod tidy do and what does the line go 1.22 in go.mod mean?
 
 --- pprof  [go/pprof]
-? Which profiles does pprof have and what does each show?
-? How to take a profile from a running service?
 ? What does sampling mean and how does flat differ from cum?
-? A service's RSS keeps growing. What do you look at?
 
 --- trace  [go/trace]
 ? How does go tool trace differ from pprof and when is it needed?
 ? How to capture a runtime trace?
-? What is distributed tracing: trace, span, nesting, context propagation?
 ? What are head-based and tail-based sampling?

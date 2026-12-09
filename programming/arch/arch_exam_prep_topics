@@ -1,157 +1,224 @@
 --- Темы к экзамену (архитектура)
 - каждый вопрос = то, что реально могут спросить на собеседовании
 - конспект по теме — путь в [скобках] у заголовка блока; если ответ в другом файле — путь указан у вопроса
+- вопросы разбиты на три секции по частоте на собеседованиях: часто / средне / редко
+
+========== ЧАСТО СПРАШИВАЮТ ==========
 
 --- CAP / PACELC  [arch/cap+pacelc]
 ? Что такое CAP-теорема? Расшифруй C, A, P.
 ? Почему говорят, что в распределённой системе выбор только между CP и AP? Что такое CA?
-? Что делают CP и AP системы при разрыве сети? Примеры и где применять.
-? Что добавляет PACELC к CAP?
-? Обязательно ли CP-система будет EC, а AP — EL?
-? Чем C в CAP отличается от C в ACID?
 
 --- CQRS  [arch/cqrs]
 ? Что такое CQRS и чем command отличается от query?
-? Как устроены write и read модели и как они синхронизируются?
-? Чем CQRS отличается от «просто разделённого API» (GET и POST endpoints)?
-? Когда в микросервисах использовать CQRS view-сервис, а когда API composition?
-? Юзер создал заказ, обновил страницу — заказа нет в списке. Почему и что делать?
-? Какие минусы у CQRS?
 
 --- Event Sourcing  [arch/event_sourcing]
 ? Что такое Event Sourcing? Приведи пример.
-? Как обрабатывается команда в event-sourced системе?
-? Что такое snapshot и зачем он нужен?
-? Как решаются конкурентные изменения одного агрегата?
-? Можно ли использовать Kafka как event store?
-? Как исправить ошибочное событие в прошлом? Как менять схему событий?
-? Плюсы и минусы ES?
-? Чем Event Sourcing отличается от event messaging?
 
 --- Event-Driven (messaging)  [arch/event_messaging]
-? Чем отличаются command, event и query как сообщения?
-? Domain event vs integration event?
 ? Чем queue (point-to-point) отличается от pub/sub? Как это в Kafka?
 ? Какие бывают гарантии доставки? Что такое exactly-once на практике?
 ? Что такое идемпотентный consumer и как его сделать?
-? Fat event vs notification event — плюсы и минусы?
 ? Как гарантируется порядок сообщений?
-? Что такое DLQ и poison message?
 
 --- Outbox / Inbox  [arch/outbox_inbox]
 ? Какую проблему решает outbox (dual write)?
 ? Как работает outbox?
-? Почему после outbox всё равно возможны дубли и что с ними делать?
-? Как работает inbox?
-? Как сохранить порядок событий одного агрегата при outbox?
 
 --- DDD  [arch/DDD]
 ? Что такое DDD? Strategic vs tactical DDD?
 ? Что такое bounded context? Приведи пример.
-? Что такое Ubiquitous Language и где он действует?
 ? Чем Entity отличается от Value Object? Примеры.
 ? Что такое Aggregate и aggregate root? Какие правила?
-? Нужно при оформлении заказа изменить Order и Customer — как поступить по DDD?
-? Что такое Repository и Domain Service в DDD?
-? Что такое Context Map? Назови типы связей.
-? Что такое Anticorruption Layer и когда он нужен?
-? Какие слои есть в DDD и что в каждом?
-? Какие типичные ошибки структуры кода в DDD-проекте?
 
 --- Hexagonal (Ports & Adapters)  [arch/hexagonal]
 ? Что такое гексагональная архитектура? Что такое port и adapter?
-? Driving (inbound) vs driven (outbound) ports — в чём разница?
-? Чем hexagonal отличается от классической слоистой архитектуры?
-? Плюсы и минусы hexagonal?
 
 --- Монолит / микросервисы  [arch/vs/monolith_vs_microservice]
 ? Плюсы и минусы монолита?
 ? Плюсы и минусы микросервисов?
 ? Когда стоит переходить на микросервисы, а когда нет?
-? Что такое distributed monolith?
-? Как разбивать монолит на микросервисы?
 
 --- Проектирование сервиса  [arch/design_microservices]
-? Что обсудить перед написанием нового микросервиса (чеклист)?
 ? Что такое Database per service и какая у него цена?
 ? Почему shared DB между сервисами — плохо?
 
 --- RPC, брокеры  [arch/microservice_rpc, web/grpc]
 ? Синхронное vs асинхронное взаимодействие — плюсы, минусы, когда что?
 ? REST vs gRPC vs GraphQL — где каждый уместен?
-? Почему gRPC быстрее REST и почему его сложно использовать из браузера?  [web/grpc]
-? Какая проблема есть у GraphQL на сервере?
 ? По каким критериям выбирают брокер? Kafka vs RabbitMQ?
-
---- Схемы: Protobuf, Avro, JSON  [arch/schema_types]
-? Что такое backward и forward compatibility?
-? Чем отличаются Protobuf, Avro и JSON и где что использовать?
-? Какие изменения ломают совместимость в Protobuf?
-? В proto3 пришло age = 0. Пользователь передал 0 или не передал поле?
-? Что такое BACKWARD/FORWARD/FULL в Schema Registry и что обновлять первым?
-
---- Raft  [arch/raft]
-? Что такое Raft и зачем он нужен? Где используется?
-? Какие роли есть в Raft и как узел меняет роль?
-? Как проходят выборы? Как избегают split vote?
-? Когда запись считается committed?
-? Что произойдёт при разделении сети 5 узлов на 3 и 2? Что такое split brain и почему его нет в Raft?
-? Почему в кластере нечётное число узлов?
 
 --- Транзакции в микросервисах  [arch/transaction_problem_in_MS]
 ? Почему в микросервисах нельзя просто использовать ACID-транзакцию?
 ? Как работает 2PC и какие у него проблемы?
 ? Что такое SAGA? Приведи пример с компенсациями.
-? Чем компенсация отличается от rollback? Каких свойств ACID нет у саги?
 ? Оркестрация vs хореография — плюсы, минусы, когда что?
-? Почему шаги и компенсации саги должны быть идемпотентны?
 
 --- Паттерны  [arch/microservice_patterns]
-? Зачем нужен rate limiter и где его ставить?
 ? Как работает Token Bucket? Чем отличается от Leaky Bucket?
-? В чём проблема Fixed Window и как её решает Sliding Window?
-? Как сделать rate limit, если инстансов сервиса 10?
 ? Что такое Circuit Breaker? Опиши состояния.
 ? Чем отличаются timeout, retry и circuit breaker и как их сочетать?
-? Что такое Bulkhead?
 ? Что такое API Gateway и BFF?
-? Что такое Sidecar и service mesh?
-? Orchestration vs Choreography — в чём разница?
 
 --- Load balancer  [arch/loadbalance_algs]
 ? Какие алгоритмы балансировки знаешь? Static vs dynamic?
-? Когда Least Connections лучше Round Robin?
-? Зачем IP Hash и в чём его проблемы? Что такое consistent hashing?
-? Что такое Power of Two Choices?
-? Чем L4 балансировка отличается от L7? Зачем health checks?
 
 --- Деплой  [arch/deployment_strats]
 ? Как работает Blue/Green? Плюсы и минусы.
 ? Чем Rolling отличается от Canary?
+
+--- Метрики  [arch/metrics]
+? Чем метрики отличаются от логов и трейсов?
+? Почему смотрят p99, а не среднее?
+? Что такое SLI, SLO, SLA и error budget?
+
+--- Библиотека vs фреймворк  [arch/vs/lib_vs_framework]
+? Чем библиотека отличается от фреймворка?
+
+========== СРЕДНЕ СПРАШИВАЮТ ==========
+
+--- CAP / PACELC  [arch/cap+pacelc]
+? Что делают CP и AP системы при разрыве сети? Примеры и где применять.
+? Что добавляет PACELC к CAP?
+? Чем C в CAP отличается от C в ACID?
+
+--- CQRS  [arch/cqrs]
+? Как устроены write и read модели и как они синхронизируются?
+? Чем CQRS отличается от «просто разделённого API» (GET и POST endpoints)?
+? Юзер создал заказ, обновил страницу — заказа нет в списке. Почему и что делать?
+? Какие минусы у CQRS?
+
+--- Event Sourcing  [arch/event_sourcing]
+? Как обрабатывается команда в event-sourced системе?
+? Что такое snapshot и зачем он нужен?
+? Можно ли использовать Kafka как event store?
+? Плюсы и минусы ES?
+? Чем Event Sourcing отличается от event messaging?
+
+--- Event-Driven (messaging)  [arch/event_messaging]
+? Чем отличаются command, event и query как сообщения?
+? Domain event vs integration event?
+? Fat event vs notification event — плюсы и минусы?
+? Что такое DLQ и poison message?
+
+--- Outbox / Inbox  [arch/outbox_inbox]
+? Почему после outbox всё равно возможны дубли и что с ними делать?
+? Как работает inbox?
+
+--- DDD  [arch/DDD]
+? Что такое Ubiquitous Language и где он действует?
+? Нужно при оформлении заказа изменить Order и Customer — как поступить по DDD?
+? Что такое Repository и Domain Service в DDD?
+? Что такое Anticorruption Layer и когда он нужен?
+? Какие слои есть в DDD и что в каждом?
+
+--- Hexagonal (Ports & Adapters)  [arch/hexagonal]
+? Driving (inbound) vs driven (outbound) ports — в чём разница?
+? Чем hexagonal отличается от классической слоистой архитектуры?
+? Плюсы и минусы hexagonal?
+
+--- Монолит / микросервисы  [arch/vs/monolith_vs_microservice]
+? Что такое distributed monolith?
+? Как разбивать монолит на микросервисы?
+
+--- Проектирование сервиса  [arch/design_microservices]
+? Что обсудить перед написанием нового микросервиса (чеклист)?
+
+--- RPC, брокеры  [arch/microservice_rpc, web/grpc]
+? Почему gRPC быстрее REST и почему его сложно использовать из браузера?  [web/grpc]
+
+--- Схемы: Protobuf, Avro, JSON  [arch/schema_types]
+? Что такое backward и forward compatibility?
+? Чем отличаются Protobuf, Avro и JSON и где что использовать?
+? Какие изменения ломают совместимость в Protobuf?
+
+--- Raft  [arch/raft]
+? Что такое Raft и зачем он нужен? Где используется?
+? Какие роли есть в Raft и как узел меняет роль?
+? Что произойдёт при разделении сети 5 узлов на 3 и 2? Что такое split brain и почему его нет в Raft?
+? Почему в кластере нечётное число узлов?
+
+--- Транзакции в микросервисах  [arch/transaction_problem_in_MS]
+? Чем компенсация отличается от rollback? Каких свойств ACID нет у саги?
+? Почему шаги и компенсации саги должны быть идемпотентны?
+
+--- Паттерны  [arch/microservice_patterns]
+? Зачем нужен rate limiter и где его ставить?
+? В чём проблема Fixed Window и как её решает Sliding Window?
+? Как сделать rate limit, если инстансов сервиса 10?
+? Что такое Bulkhead?
+? Что такое Sidecar и service mesh?
+
+--- Load balancer  [arch/loadbalance_algs]
+? Когда Least Connections лучше Round Robin?
+? Зачем IP Hash и в чём его проблемы? Что такое consistent hashing?
+? Чем L4 балансировка отличается от L7? Зачем health checks?
+
+--- Деплой  [arch/deployment_strats]
 ? Чем Canary отличается от A/B-тестирования?
-? Когда использовать Recreate?
-? Что такое «One service — multiple deployments» в k8s?
 ? Нужно переименовать колонку БД при rolling-деплое без downtime. Как?
 ? Что такое feature flags и чем deploy отличается от release?
 
 --- Метрики  [arch/metrics]
-? Чем метрики отличаются от логов и трейсов?
 ? Что собирать с сервиса? Что такое RED, USE и golden signals?
 ? Какие типы метрик в Prometheus? Histogram vs summary?
-? Почему смотрят p99, а не среднее?
-? Что такое SLI, SLO, SLA и error budget?
-? Что такое exporter? Pull vs push?
 ? Почему нельзя добавить label user_id в метрику?
 
 --- Agile  [arch/methodologies]
 ? Что такое Agile? Назови ценности манифеста.
 ? Какие роли, события и артефакты есть в Scrum?
-? Чем Sprint Review отличается от Retrospective?
 ? Что такое Kanban и что такое WIP limit?
+
+--- Библиотека vs фреймворк  [arch/vs/lib_vs_framework]
+? Что такое Inversion of Control? Пример в Go.
+
+========== РЕДКО СПРАШИВАЮТ ==========
+
+--- CAP / PACELC  [arch/cap+pacelc]
+? Обязательно ли CP-система будет EC, а AP — EL?
+
+--- CQRS  [arch/cqrs]
+? Когда в микросервисах использовать CQRS view-сервис, а когда API composition?
+
+--- Event Sourcing  [arch/event_sourcing]
+? Как решаются конкурентные изменения одного агрегата?
+? Как исправить ошибочное событие в прошлом? Как менять схему событий?
+
+--- Outbox / Inbox  [arch/outbox_inbox]
+? Как сохранить порядок событий одного агрегата при outbox?
+
+--- DDD  [arch/DDD]
+? Что такое Context Map? Назови типы связей.
+? Какие типичные ошибки структуры кода в DDD-проекте?
+
+--- RPC, брокеры  [arch/microservice_rpc, web/grpc]
+? Какая проблема есть у GraphQL на сервере?
+
+--- Схемы: Protobuf, Avro, JSON  [arch/schema_types]
+? В proto3 пришло age = 0. Пользователь передал 0 или не передал поле?
+? Что такое BACKWARD/FORWARD/FULL в Schema Registry и что обновлять первым?
+
+--- Raft  [arch/raft]
+? Как проходят выборы? Как избегают split vote?
+? Когда запись считается committed?
+
+--- Паттерны  [arch/microservice_patterns]
+? Orchestration vs Choreography — в чём разница?
+
+--- Load balancer  [arch/loadbalance_algs]
+? Что такое Power of Two Choices?
+
+--- Деплой  [arch/deployment_strats]
+? Когда использовать Recreate?
+? Что такое «One service — multiple deployments» в k8s?
+
+--- Метрики  [arch/metrics]
+? Что такое exporter? Pull vs push?
+
+--- Agile  [arch/methodologies]
+? Чем Sprint Review отличается от Retrospective?
 ? Scrum vs Kanban — когда что?
 ? Кто приоритизирует backlog?
 
 --- Библиотека vs фреймворк  [arch/vs/lib_vs_framework]
-? Чем библиотека отличается от фреймворка?
-? Что такое Inversion of Control? Пример в Go.
 ? Плюсы и минусы фреймворков? Почему в Go чаще используют библиотеки?

@@ -1,74 +1,109 @@
 --- Exam topics (networks)
 - each question = what you can really be asked in an interview
 - notes on the topic — path in [brackets] next to the block header; if the answer is in another file, the path is next to the question
+- questions are split into three sections by interview frequency: often / sometimes / rarely
+
+========== OFTEN ASKED ==========
 
 --- ISO/OSI  [networks/iso_osi]
 ? Name the OSI layers and the job of each. How does OSI differ from TCP/IP?
+
+--- Application layer  [networks/application_layer], [web/http]
+? How does DNS work? What's the difference between a recursive and an iterative query?
+
+--- What happens when you type a URL  [networks/url_in_browser]
+? What happens when you type https://example.com into the browser and press Enter?
+
+--- TCP vs UDP  [networks/vs/tcp_vs_udp]
+? How does TCP differ from UDP? When do you choose each?
+
+--- TCP handshake  [networks/tcp_handshake]
+? Describe the TCP handshake. Which flags and numbers are exchanged?
+? How is a TCP connection closed and what is TIME_WAIT?
+
+--- "Connection" in networking  [networks/wtf_is_connection]
+? What identifies a TCP connection? How does a server on a single port 443 serve thousands of clients?
+
+--- Encryption  [networks/encryption]
+? How does symmetric encryption differ from asymmetric? Why are both used in practice?
+? How does hashing differ from encryption? How should passwords be stored?
+? Describe the TLS handshake stages. How does TLS 1.3 differ from 1.2?
+
+========== SOMETIMES ASKED ==========
+
+--- ISO/OSI  [networks/iso_osi]
 ? What is encapsulation? What is the data unit called at each layer?
 ? At which layer do a hub, a switch, a router, an L4 and an L7 load balancer work?
 
 --- Physical layer  [networks/physical_layer]
-? What does the physical layer do and what transmission media exist?
 ? What's the difference between bandwidth and latency? Will a 10 Gbit/s link reduce ping to another continent?
 
 --- Data link layer  [networks/data_link_layer]
 ? What are the tasks of the data link layer? What are a frame and a MAC address?
-? How do the MAC and LLC sublayers differ?
-? Point-to-point vs point-to-multipoint: what's the difference and where do collisions come from?
 ? How is a switch different from a hub? What is a VLAN?
 ? Why is ARP needed and how does it work?
 
 --- Network layer  [networks/network_layer]
 ? What are the tasks of the network layer? How does a router decide where to send a packet?
-? How are routing tables built?
 ? What do 10.0.0.0/8 and 192.168.1.0/24 mean? How does a host decide — send directly or via the gateway?
 ? What are fragmentation and MTU? Why is fragmentation avoided?
-? What's the max IPv4 packet size and what is TTL?
-? How does IPv6 differ from IPv4?
 ? What do ICMP and DHCP do? How does traceroute work?
 ? What is NAT and what are its consequences?
 
 --- Transport layer  [networks/transport_layer]
 ? Why do we need a transport layer if there is IP? What is a port?
 ? What is an ephemeral port and why can they run out?
-? Which fields are in the UDP and TCP headers?
 ? How does flow control differ from congestion control?
 ? What is QUIC and why is it needed?
 
 --- Application layer  [networks/application_layer], [web/http]
-? Give examples of application-layer protocols and their ports.
-? How does DNS work? What's the difference between a recursive and an iterative query?
 ? Which DNS record types do you know?
 ? The server's IP was changed in DNS, but some users still hit the old one. Why, and what to do?
 
 --- What happens when you type a URL  [networks/url_in_browser]
-? What happens when you type https://example.com into the browser and press Enter?
 ? How many RTTs until the first response byte, and how to reduce them?
 
 --- TCP vs UDP  [networks/vs/tcp_vs_udp]
-? How does TCP differ from UDP? When do you choose each?
 ? Why isn't UDP always faster than TCP?
 ? What is head-of-line blocking in TCP and how does HTTP/3 solve it?
 
 --- TCP handshake  [networks/tcp_handshake]
-? Describe the TCP handshake. Which flags and numbers are exchanged?
 ? Why is the handshake three-way and not two-way?
-? How is a TCP connection closed and what is TIME_WAIT?
 ? The server has thousands of connections in CLOSE_WAIT. What does it mean?
-? What is a SYN flood and how is it mitigated?
 
 --- "Connection" in networking  [networks/wtf_is_connection]
 ? Does a TCP connection guarantee all packets take the same route?
-? What identifies a TCP connection? How does a server on a single port 443 serve thousands of clients?
 ? How do you find out the peer is "dead" if it never sent FIN/RST?
 ? How is HTTP keep-alive different from TCP keepalive?
 
 --- Encryption  [networks/encryption]
-? How does symmetric encryption differ from asymmetric? Why are both used in practice?
-? Block vs stream ciphers. What are ECB/CBC/GCM modes?
-? Why must a nonce/keystream never be reused in a stream cipher?
-? How does hashing differ from encryption? How should passwords be stored?
 ? How does a digital signature work?
 ? What is an X.509 certificate and how does a client verify the server's certificate?
-? Describe the TLS handshake stages. How does TLS 1.3 differ from 1.2?
 ? What is forward secrecy?
+
+========== RARELY ASKED ==========
+
+--- Physical layer  [networks/physical_layer]
+? What does the physical layer do and what transmission media exist?
+
+--- Data link layer  [networks/data_link_layer]
+? How do the MAC and LLC sublayers differ?
+? Point-to-point vs point-to-multipoint: what's the difference and where do collisions come from?
+
+--- Network layer  [networks/network_layer]
+? How are routing tables built?
+? What's the max IPv4 packet size and what is TTL?
+? How does IPv6 differ from IPv4?
+
+--- Transport layer  [networks/transport_layer]
+? Which fields are in the UDP and TCP headers?
+
+--- Application layer  [networks/application_layer], [web/http]
+? Give examples of application-layer protocols and their ports.
+
+--- TCP handshake  [networks/tcp_handshake]
+? What is a SYN flood and how is it mitigated?
+
+--- Encryption  [networks/encryption]
+? Block vs stream ciphers. What are ECB/CBC/GCM modes?
+? Why must a nonce/keystream never be reused in a stream cipher?

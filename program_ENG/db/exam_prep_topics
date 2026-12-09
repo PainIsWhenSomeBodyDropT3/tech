@@ -1,45 +1,31 @@
 --- Exam topics (databases)
 - each question = what you can really be asked in an interview
 - notes on the topic — path in [brackets] next to the block header; if the answer is in another file, the path is next to the question
+- questions are split into three sections by interview frequency: often / sometimes / rarely
+
+========== OFTEN ASKED ==========
 
 --- ACID and transactions  [db/ACID, db/names/postgres/MVCC]
 ? What is a transaction and what does each letter of ACID mean?
 ? What anomalies of concurrent transactions exist? Give an example of each.
 ? What isolation levels exist and which anomalies does each allow? What is the default in PostgreSQL and MySQL?
 ? How does Read committed differ from Repeatable read in practice?
-? How does Serializable work in PostgreSQL and what must the application do?
 ? How to keep consistency when an operation spans several services/DBs?
 
 --- BASE  [db/BASE]
-? What is BASE and how does it differ from ACID?
 ? What does eventual consistency mean? An example where it's acceptable and where it's not.
-? How are conflicts resolved when one record was changed on different replicas?
-? What is tunable consistency? With which R and W is a read guaranteed to see the latest write?
-
---- DML / DDL  [db/DML_DDL]
-? What are DML and DDL? What other classes of SQL commands exist?
-? Can DDL be rolled back?
-? How does TRUNCATE differ from DELETE?
 
 --- OLTP / OLAP  [db/OLAP_OLTP, db/names/clickhouse/column_db]
 ? How does OLTP differ from OLAP? Examples of systems and queries.
-? Why not just run heavy analytics on the prod OLTP DB? How is the load usually split?
-? What is a star schema?
-? Why is columnar storage faster for analytics but worse for OLTP?
 
 --- SQL vs NoSQL  [db/vs/sql_vs_nosql]
 ? How do SQL and NoSQL DBs differ? By what criteria do you choose?
-? Which NoSQL types do you know? A DB and a use case for each.
 ? A payment system with balances and transfers — what do you choose? And an event feed at 1M writes/sec?
-? Why does NoSQL usually have no JOINs and how is that compensated?
 
 --- Replication  [db/replication, db/names/postgres/WAL, db/names/postgres/replication_tools]
 ? What is replication and why is it needed? How does it differ from sharding?
 ? Compare Master-Slave and Master-Master. What problems does each have?
-? What is leaderless replication and a quorum?
-? How do Chain, Star and Full mesh topologies differ?
 ? Synchronous vs asynchronous vs semi-synchronous replication — what's the trade-off?
-? What is split-brain and how is it prevented?
 ? State the CAP theorem. Why are there no "CA systems" in the distributed world?
 
 --- Sharding vs partitioning  [db/sharding, db/vs/sharding_vs_partitioning, db/names/postgres/sharding_tools]
@@ -47,106 +33,181 @@
 ? Which sharding strategies do you know? Pros and cons of each.
 ? What happens when a shard is added if shard = hash(key) % N? How to avoid it?
 ? How to choose a shard key?
-? How to do JOINs and transactions when data lives on different shards?
-? What sharding tools exist for PostgreSQL?
-
---- Analytics storages  [db/analytics_storages]
-? How does a Data Lake differ from a Data Warehouse?
-? What are a Data Mart and a Lakehouse?
-? ETL vs ELT — what's the difference?
-? What are typical data problems in analytics?
 
 --- Locks: optimistic vs pessimistic  [db/vs/pessimist_vs_optimist_lock, db/names/postgres/locks]
 ? How does optimistic locking differ from pessimistic? How is each implemented?
-? When to choose which?
 ? What is a deadlock, how does the DB handle it and how to prevent it?
-? What row lock modes does PostgreSQL have? Does a plain SELECT lock anything?  [db/names/postgres/locks]
 
 --- PostgreSQL: MVCC  [db/names/postgres/MVCC]
 ? What is MVCC and what problem does it solve?
-? How does PostgreSQL decide whether a row version is visible to a transaction? What are xmin/xmax?
 ? What physically happens on UPDATE of a row in PostgreSQL?
 ? Why is a long transaction (or idle in transaction) harmful?
 
 --- PostgreSQL: WAL  [db/names/postgres/WAL]
 ? What is WAL and how does it provide durability?
+
+--- PostgreSQL: VACUUM  [db/names/postgres/vacuum]
+? Why does PostgreSQL need VACUUM?
+
+--- PostgreSQL: indexes  [db/names/postgres/indexes]
+? What is an index and what does it cost?
+? What index types does PostgreSQL have and what is each for?
+? Why might an index not be used even though it exists?
+
+--- PostgreSQL: query optimizer  [db/names/postgres/query_optimizator]
+? How does EXPLAIN differ from EXPLAIN ANALYZE? What to look at in a plan?
+
+--- PostgreSQL: SQL  [db/names/postgres/*]
+? What JOIN types exist? What does LEFT JOIN return when there's no match?  [db/names/postgres/join]
+? What are PK and FK? What do ON DELETE CASCADE / SET NULL / RESTRICT do?  [db/names/postgres/PK_FK]
+? How does a VIEW differ from a MATERIALIZED VIEW?  [db/names/postgres/view]
+? How does a window function differ from GROUP BY? Example task.  [db/names/postgres/window_function]
+? What are normal forms 1NF, 2NF, 3NF? When do you denormalize?  [db/names/postgres/forms]
+
+--- Redis  [db/names/redis]
+? What is Redis and why is it so fast? What is it used for?
+? What data structures does Redis have? An example task for each.
+? How does Redis persist data to disk? What can be lost on a crash?
+? What is a cache stampede and how to fight it?
+
+========== SOMETIMES ASKED ==========
+
+--- ACID and transactions  [db/ACID, db/names/postgres/MVCC]
+? How does Serializable work in PostgreSQL and what must the application do?
+
+--- BASE  [db/BASE]
+? What is BASE and how does it differ from ACID?
+? How are conflicts resolved when one record was changed on different replicas?
+? What is tunable consistency? With which R and W is a read guaranteed to see the latest write?
+
+--- DML / DDL  [db/DML_DDL]
+? Can DDL be rolled back?
+? How does TRUNCATE differ from DELETE?
+
+--- OLTP / OLAP  [db/OLAP_OLTP, db/names/clickhouse/column_db]
+? Why not just run heavy analytics on the prod OLTP DB? How is the load usually split?
+? Why is columnar storage faster for analytics but worse for OLTP?
+
+--- SQL vs NoSQL  [db/vs/sql_vs_nosql]
+? Which NoSQL types do you know? A DB and a use case for each.
+? Why does NoSQL usually have no JOINs and how is that compensated?
+
+--- Replication  [db/replication, db/names/postgres/WAL, db/names/postgres/replication_tools]
+? What is leaderless replication and a quorum?
+? What is split-brain and how is it prevented?
+
+--- Sharding vs partitioning  [db/sharding, db/vs/sharding_vs_partitioning, db/names/postgres/sharding_tools]
+? How to do JOINs and transactions when data lives on different shards?
+
+--- Analytics storages  [db/analytics_storages]
+? How does a Data Lake differ from a Data Warehouse?
+
+--- Locks: optimistic vs pessimistic  [db/vs/pessimist_vs_optimist_lock, db/names/postgres/locks]
+? When to choose which?
+? What row lock modes does PostgreSQL have? Does a plain SELECT lock anything?  [db/names/postgres/locks]
+
+--- PostgreSQL: MVCC  [db/names/postgres/MVCC]
+? How does PostgreSQL decide whether a row version is visible to a transaction? What are xmin/xmax?
+
+--- PostgreSQL: WAL  [db/names/postgres/WAL]
 ? Why is writing to WAL faster than writing to tables directly?
 ? What WAL-based replication types exist in PostgreSQL? How does physical differ from logical?
 
 --- PostgreSQL: VACUUM  [db/names/postgres/vacuum]
-? Why does PostgreSQL need VACUUM?
 ? How does VACUUM differ from VACUUM FULL?
-? What is the Visibility Map and how is it related to Index Only Scan?
 ? What is autovacuum and why must it not be disabled?
 
 --- PostgreSQL: indexes  [db/names/postgres/indexes]
-? What is an index and what does it cost?
 ? Clustered vs non-clustered index. Is there a clustered index in PostgreSQL?
-? What index types does PostgreSQL have and what is each for?
-? Does PostgreSQL have a bitmap index?
-? Why might an index not be used even though it exists?
 
 --- PostgreSQL: query optimizer  [db/names/postgres/query_optimizator]
 ? What stages does a query go through in PostgreSQL?
 ? What does the planner base its choice on? What are statistics and ANALYZE?
 ? What table scan methods exist and when is each chosen?
 ? Which JOIN algorithms do you know and when is each chosen?
-? How does EXPLAIN differ from EXPLAIN ANALYZE? What to look at in a plan?
-? Does PostgreSQL have hints?
 
 --- PostgreSQL: replication tools  [db/names/postgres/replication_tools]
 ? What does Patroni add on top of PostgreSQL's built-in replication?
-? What is BDR / multi-master in PostgreSQL and why is it rarely used?
-? What is a replication slot and why is it dangerous?
 
 --- PostgreSQL: SQL  [db/names/postgres/*]
-? What JOIN types exist? What does LEFT JOIN return when there's no match?  [db/names/postgres/join]
-? What are PK and FK? What do ON DELETE CASCADE / SET NULL / RESTRICT do?  [db/names/postgres/PK_FK]
 ? Does PostgreSQL create an index on an FK automatically? Why does it matter?  [db/names/postgres/PK_FK]
-? How does a VIEW differ from a MATERIALIZED VIEW?  [db/names/postgres/view]
 ? What is a CTE? How does MATERIALIZED differ from NOT MATERIALIZED? What is WITH RECURSIVE for?  [db/names/postgres/CTE]
-? How does a CTE help with sharded/large tables?  [db/names/postgres/CTE]
-? How does a window function differ from GROUP BY? Example task.  [db/names/postgres/window_function]
 ? How do ROW_NUMBER, RANK and DENSE_RANK differ with equal values?  [db/names/postgres/window_function]
 ? What is a correlated subquery and why can it be slow? EXISTS vs IN?  [db/names/postgres/subquery]
-? What is a cursor, what kinds exist and when to use it?  [db/names/postgres/cursor]
 ? What is a trigger? BEFORE vs AFTER, ROW vs STATEMENT. Downsides?  [db/names/postgres/triggers]
-? How does a function differ from a stored procedure in PostgreSQL?  [db/names/postgres/functions, db/names/postgres/stored_procedure]
-? What do IMMUTABLE / STABLE / VOLATILE mean for a function?  [db/names/postgres/functions]
-? What is a temporary table? How does it differ from a CTE? Pitfalls with a connection pool?  [db/names/postgres/temp_table]
-? What are normal forms 1NF, 2NF, 3NF? When do you denormalize?  [db/names/postgres/forms]
 
 --- Cassandra  [db/names/cassandra/*]
 ? What is Cassandra, what is its architecture and what is it good for?  [db/names/cassandra/general]
 ? What are the partition key and the clustering key? How are tables designed?  [db/names/cassandra/general]
-? How does tunable consistency work? What is LWT?  [db/names/cassandra/general]
 ? Describe the write path. Why are writes in Cassandra so fast?  [db/names/cassandra/commit log, db/names/cassandra/memtable, db/names/cassandra/sstable]
-? What is an SSTable and why is it immutable? How do reads work?  [db/names/cassandra/sstable]
-? Why is compaction needed? Which strategies do you know?  [db/names/cassandra/compaction]
-? What is a tombstone and what happens if repair runs less often than gc_grace_seconds?  [db/names/cassandra/compaction]
-? How does Row Cache differ from Key Cache?  [db/names/cassandra/cache]
 
 --- Redis  [db/names/redis]
-? What is Redis and why is it so fast? What is it used for?
-? What data structures does Redis have? An example task for each.
-? How does Redis persist data to disk? What can be lost on a crash?
 ? How do MULTI/EXEC transactions work? Is there rollback?
 ? How does Pub/Sub differ from Streams?
-? What is a cache stampede and how to fight it?
 ? What happens when Redis hits maxmemory?
 
 --- Elasticsearch  [db/names/elastic]
 ? What is Elasticsearch and what is it for? Why is text search in it faster than LIKE '%…%' in SQL?
 ? What are index, shard, replica, node? How are they related?
-? Why can't the number of primary shards of an existing index be changed?
-? What is a mapping? What to do if a field type must change?
 ? Can Elasticsearch be used as the primary DB?
 
 --- ClickHouse  [db/names/clickhouse/*]
 ? What is ClickHouse and when to use it instead of PostgreSQL?  [db/names/clickhouse/general]
 ? Why does columnar storage speed up analytics?  [db/names/clickhouse/column_db]
+? How to delete/update data in ClickHouse?  [db/names/clickhouse/general]
+
+========== RARELY ASKED ==========
+
+--- DML / DDL  [db/DML_DDL]
+? What are DML and DDL? What other classes of SQL commands exist?
+
+--- OLTP / OLAP  [db/OLAP_OLTP, db/names/clickhouse/column_db]
+? What is a star schema?
+
+--- Replication  [db/replication, db/names/postgres/WAL, db/names/postgres/replication_tools]
+? How do Chain, Star and Full mesh topologies differ?
+
+--- Sharding vs partitioning  [db/sharding, db/vs/sharding_vs_partitioning, db/names/postgres/sharding_tools]
+? What sharding tools exist for PostgreSQL?
+
+--- Analytics storages  [db/analytics_storages]
+? What are a Data Mart and a Lakehouse?
+? ETL vs ELT — what's the difference?
+? What are typical data problems in analytics?
+
+--- PostgreSQL: VACUUM  [db/names/postgres/vacuum]
+? What is the Visibility Map and how is it related to Index Only Scan?
+
+--- PostgreSQL: indexes  [db/names/postgres/indexes]
+? Does PostgreSQL have a bitmap index?
+
+--- PostgreSQL: query optimizer  [db/names/postgres/query_optimizator]
+? Does PostgreSQL have hints?
+
+--- PostgreSQL: replication tools  [db/names/postgres/replication_tools]
+? What is BDR / multi-master in PostgreSQL and why is it rarely used?
+? What is a replication slot and why is it dangerous?
+
+--- PostgreSQL: SQL  [db/names/postgres/*]
+? How does a CTE help with sharded/large tables?  [db/names/postgres/CTE]
+? What is a cursor, what kinds exist and when to use it?  [db/names/postgres/cursor]
+? How does a function differ from a stored procedure in PostgreSQL?  [db/names/postgres/functions, db/names/postgres/stored_procedure]
+? What do IMMUTABLE / STABLE / VOLATILE mean for a function?  [db/names/postgres/functions]
+? What is a temporary table? How does it differ from a CTE? Pitfalls with a connection pool?  [db/names/postgres/temp_table]
+
+--- Cassandra  [db/names/cassandra/*]
+? How does tunable consistency work? What is LWT?  [db/names/cassandra/general]
+? What is an SSTable and why is it immutable? How do reads work?  [db/names/cassandra/sstable]
+? Why is compaction needed? Which strategies do you know?  [db/names/cassandra/compaction]
+? What is a tombstone and what happens if repair runs less often than gc_grace_seconds?  [db/names/cassandra/compaction]
+? How does Row Cache differ from Key Cache?  [db/names/cassandra/cache]
+
+--- Elasticsearch  [db/names/elastic]
+? Why can't the number of primary shards of an existing index be changed?
+? What is a mapping? What to do if a field type must change?
+
+--- ClickHouse  [db/names/clickhouse/*]
 ? Which table engines do you know? Which one is used in prod?  [db/names/clickhouse/engines]
 ? How does MergeTree work: what are a part and a merge?  [db/names/clickhouse/merge_tree]
 ? How does the primary key in ClickHouse differ from a PK in PostgreSQL?  [db/names/clickhouse/merge_tree]
 ? How does ClickHouse compress data?  [db/names/clickhouse/merge_tree]
-? How to delete/update data in ClickHouse?  [db/names/clickhouse/general]

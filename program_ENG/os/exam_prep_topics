@@ -1,9 +1,49 @@
 --- Exam topics (OS)
 - each question = what you can really be asked in an interview
 - notes on the topic — path in [brackets] next to the block header; if the answer is in another file, the path is next to the question
+- questions are split into three sections by interview frequency: often / sometimes / rarely
+
+========== OFTEN ASKED ==========
 
 --- Process  [os/process]
 ? What is a process and what does its address space consist of?
+
+--- Thread  [os/thread]
+? How does a thread differ from a process? What do threads share and what is their own?
+? What is a context switch, when does it happen and why is it expensive?
+? How do a process, a thread and a goroutine differ in cost?  [go/vs/goroutine_vs_os_thread]
+
+--- Concurrency vs Parallelism  [os/vs/concurrency_vs_parallelism]
+? What's the difference between concurrency and parallelism?
+? Does it make sense to run 1000 goroutines on a 1-core machine?
+
+--- Races (race condition / data race)  [os/race_condition]
+? What are a race condition and a data race? Are they the same?
+? What happens on concurrent map writes from several goroutines?
+? How are races prevented?
+
+--- Mutex vs Atomic  [os/vs/mutex_vs_atomic]
+? When do you use a mutex and when an atomic?
+
+--- Deadlock vs Livelock  [os/vs/dead_lock_vs_live_lock]
+? What is a deadlock? Name the Coffman conditions.
+? How do you avoid a deadlock?
+
+--- Memory  [os/memory]
+? What is virtual memory and why is it needed?
+? How does the stack differ from the heap?
+? A service in k8s periodically restarts with OOMKilled. What's happening?
+
+--- Data structures  [os/data_structures]
+? Compare an array, a dynamic array and a linked list by operation complexity.
+? How does a hashmap work? How are collisions resolved and what is rehashing?
+
+--- POSIX, system calls, interrupts  [os/posix]
+? How does SIGTERM differ from SIGKILL? How do you do a graceful shutdown in Go?
+
+========== SOMETIMES ASKED ==========
+
+--- Process  [os/process]
 ? What does the kernel store about a process?
 ? What states can a process be in?
 ? How is a process created in Unix? Why is fork cheap?
@@ -11,70 +51,65 @@
 ? Which IPC mechanisms do you know?
 
 --- Thread  [os/thread]
-? How does a thread differ from a process? What do threads share and what is their own?
-? What is a context switch, when does it happen and why is it expensive?
-? How do a process, a thread and a goroutine differ in cost?  [go/vs/goroutine_vs_os_thread]
 ? What threading models exist (1:1, N:1, M:N)? Which one does Go use?
 ? How does preemptive multitasking differ from cooperative?
 
 --- Concurrency vs Parallelism  [os/vs/concurrency_vs_parallelism]
-? What's the difference between concurrency and parallelism?
-? Does it make sense to run 1000 goroutines on a 1-core machine?
 ? What is GOMAXPROCS?
-
---- Races (race condition / data race)  [os/race_condition]
-? What are a race condition and a data race? Are they the same?
-? What happens on concurrent map writes from several goroutines?
-? How are races prevented?
-? What are a monitor and a futex?
-? Which hardware primitives underlie synchronization (TSL, XCHG, CAS)?
 
 --- CAS  [os/CAS]
 ? How does CAS work and how do you build a lock-free counter with it?
-? What are the limitations of CAS?
-? What is the ABA problem and how is it solved?
 
 --- Mutex vs Atomic  [os/vs/mutex_vs_atomic]
-? When do you use a mutex and when an atomic?
 ? How does a mutex work internally? What does spin vs sleep mean?
-? Can there be a deadlock with atomic operations?
 ? When is RWMutex better than a plain Mutex?
 
 --- Deadlock vs Livelock  [os/vs/dead_lock_vs_live_lock]
-? What is a deadlock? Name the Coffman conditions.
-? How do you avoid a deadlock?
 ? How does livelock differ from deadlock?
 
 --- Starvation  [os/starving]
 ? What is starvation and how does it differ from deadlock?
-? What causes starvation and how is it fought?
-? What is priority inversion?
 ? How does Go protect against starvation in sync.Mutex?
 
 --- Memory  [os/memory]
 ? Describe the memory hierarchy and the order of latencies.
-? What is virtual memory and why is it needed?
 ? What are a page, a page table and the TLB?
 ? What is a page fault? Is it always an error?
-? How does the stack differ from the heap?
 ? What are a cache line and false sharing?
-? A service in k8s periodically restarts with OOMKilled. What's happening?
+
+--- File systems  [os/file_system]
+? What is an inode? How does a hard link differ from a symlink?
+? What is a file descriptor? Where does "too many open files" come from?
+
+--- Data structures  [os/data_structures]
+? What is the heap data structure and where is it used? What are the complexities?
+? How does AVL differ from a red-black tree? Why do databases use a B+tree?
+
+--- POSIX, system calls, interrupts  [os/posix]
+? What is a system call and why is it more expensive than a normal function call?
+
+========== RARELY ASKED ==========
+
+--- Races (race condition / data race)  [os/race_condition]
+? What are a monitor and a futex?
+? Which hardware primitives underlie synchronization (TSL, XCHG, CAS)?
+
+--- CAS  [os/CAS]
+? What are the limitations of CAS?
+? What is the ABA problem and how is it solved?
+
+--- Mutex vs Atomic  [os/vs/mutex_vs_atomic]
+? Can there be a deadlock with atomic operations?
+
+--- Starvation  [os/starving]
+? What causes starvation and how is it fought?
+? What is priority inversion?
 
 --- File systems  [os/file_system]
 ? How do FAT32, exFAT, NTFS and ext4 differ?
 ? What is journaling in a FS and what does it protect against?
-? What is an inode? How does a hard link differ from a symlink?
-? What is a file descriptor? Where does "too many open files" come from?
 ? write() returned success and the server immediately lost power. Is the data on disk?
-
---- Data structures  [os/data_structures]
-? Compare an array, a dynamic array and a linked list by operation complexity.
-? What is the heap data structure and where is it used? What are the complexities?
-? How does AVL differ from a red-black tree? Why do databases use a B+tree?
-? How does a hashmap work? How are collisions resolved and what is rehashing?
 
 --- POSIX, system calls, interrupts  [os/posix]
 ? What is POSIX and why is it needed?
-? What is a system call and why is it more expensive than a normal function call?
 ? How does a hardware interrupt differ from a system call and a signal?
-? How does SIGTERM differ from SIGKILL? How do you do a graceful shutdown in Go?

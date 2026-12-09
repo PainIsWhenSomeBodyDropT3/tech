@@ -1,126 +1,128 @@
 --- Темы к экзамену (DevOps)
 - каждый вопрос = то, что реально могут спросить на собеседовании
 - конспект по теме — путь в [скобках] у заголовка блока; если ответ в другом файле — путь указан у вопроса
+- вопросы разбиты на три секции по частоте на собеседованиях: часто / средне / редко
+
+========== ЧАСТО СПРАШИВАЮТ ==========
 
 --- Docker  [devops/docker/docker]
 ? Чем image отличается от container?
-? Из каких компонентов состоит Docker и кто что делает?
 ? Как контейнер изолирован от хоста?
 ? Что такое слои образа и Union FS? Почему порядок инструкций в Dockerfile важен?
 ? Что такое multi-stage build и зачем?
 ? CMD vs ENTRYPOINT? Почему exec-форма ["/app"] лучше shell-формы?
-? Какие бывают volumes и когда какой?
-? Удалили контейнер с Postgres без volume — что с данными?
-? Какие сетевые драйверы есть? Как контейнеры в compose находят друг друга по имени?
 
 --- Контейнер vs VM  [devops/docker/vs/docker_vs_VM]
 ? В чём принципиальная разница контейнера и виртуальной машины?
-? Что лучше по ресурсам и старту, а что по изоляции? Когда выбрать VM?
-? Type-1 vs Type-2 гипервизор?
-? Root в контейнере безопасен, ведь это контейнер?
 
 --- Kubernetes: архитектура  [devops/k8s/arch]
 ? Из чего состоит control plane и что делает каждый компонент?
 ? Что работает на worker node?
 ? Что происходит после kubectl apply -f deployment.yaml?
-? Что значит «декларативная модель» / reconciliation loop?
-? Почему Docker «убрали» из Kubernetes и сломались ли Docker-образы?
-
---- etcd  [devops/k8s/etcd]
-? Что хранит etcd и кто к нему обращается?
-? Почему etcd ставят в нечётном количестве (3/5)? Сколько нод может упасть?
-? Что будет, если etcd потерял кворум? Как защититься от потери данных?
 
 --- Pod  [devops/k8s/pod]
 ? Что такое Pod и почему в нём может быть несколько контейнеров?
-? Что такое init containers и зачем?
-? Почему не создают «голый» Pod в проде?
-? Какие фазы у Pod и что такое restartPolicy?
 
 --- Probes  [devops/k8s/probes]
 ? Чем отличаются liveness, readiness и startup probe? Что делает kubelet при fail каждой?
-? Когда нужна startup probe?
 ? Liveness проверяет доступность БД — что будет, если БД упала?
-? Какие типы проб и параметры есть?
 
 --- Requests, Limits, QoS  [devops/k8s/qos_requests_limits]
 ? Чем requests отличаются от limits?
 ? Что будет при превышении CPU limit и memory limit?
-? Какие QoS классы есть и как они определяются?
-? В каком порядке выселяются pod'ы при нехватке памяти на ноде? Чем eviction отличается от OOMKill?
 
 --- ReplicaSet, Deployment  [devops/k8s/replica_set, devops/k8s/deployment]
 ? Как связаны Deployment, ReplicaSet и Pod?
 ? RollingUpdate vs Recreate — разница и когда что?
-? Как откатить Deployment и что такое revisionHistoryLimit?
-? Что значат minReadySeconds и progressDeadlineSeconds?
-? Новая версия не проходит readiness — что будет при RollingUpdate с maxUnavailable: 0?
 
 --- Service  [devops/k8s/service]
 ? Зачем нужен Service, если у pod'а есть IP?
 ? ClusterIP vs NodePort vs LoadBalancer vs ExternalName?
+
+--- Ingress, Ingress Controller  [devops/k8s/ingress, devops/k8s/ingress_controller]
+? Чем Ingress отличается от Ingress Controller?
+
+--- StatefulSet  [devops/k8s/stateful_set]
+? Чем StatefulSet отличается от Deployment?
+
+--- HPA  [devops/k8s/HPA]
+? Как работает HPA и по какой формуле считает реплики?
+
+--- ConfigMap, Secret  [devops/k8s/config_map_secret]
+? Чем ConfigMap отличается от Secret и как передать их в pod?
+
+========== СРЕДНЕ СПРАШИВАЮТ ==========
+
+--- Docker  [devops/docker/docker]
+? Из каких компонентов состоит Docker и кто что делает?
+? Какие бывают volumes и когда какой?
+? Удалили контейнер с Postgres без volume — что с данными?
+? Какие сетевые драйверы есть? Как контейнеры в compose находят друг друга по имени?
+
+--- Контейнер vs VM  [devops/docker/vs/docker_vs_VM]
+? Что лучше по ресурсам и старту, а что по изоляции? Когда выбрать VM?
+? Root в контейнере безопасен, ведь это контейнер?
+
+--- Kubernetes: архитектура  [devops/k8s/arch]
+? Что значит «декларативная модель» / reconciliation loop?
+
+--- etcd  [devops/k8s/etcd]
+? Что хранит etcd и кто к нему обращается?
+? Почему etcd ставят в нечётном количестве (3/5)? Сколько нод может упасть?
+
+--- Pod  [devops/k8s/pod]
+? Что такое init containers и зачем?
+? Почему не создают «голый» Pod в проде?
+
+--- Probes  [devops/k8s/probes]
+? Когда нужна startup probe?
+
+--- Requests, Limits, QoS  [devops/k8s/qos_requests_limits]
+? Какие QoS классы есть и как они определяются?
+? В каком порядке выселяются pod'ы при нехватке памяти на ноде? Чем eviction отличается от OOMKill?
+
+--- ReplicaSet, Deployment  [devops/k8s/replica_set, devops/k8s/deployment]
+? Как откатить Deployment и что такое revisionHistoryLimit?
+? Новая версия не проходит readiness — что будет при RollingUpdate с maxUnavailable: 0?
+
+--- Service  [devops/k8s/service]
 ? Что такое headless Service и где он нужен?
 ? Кто реально балансирует трафик Service?
 
 --- Ingress, Ingress Controller  [devops/k8s/ingress, devops/k8s/ingress_controller]
-? Чем Ingress отличается от Ingress Controller?
 ? Зачем Ingress, если есть Service type LoadBalancer?
-? Что такое IngressClass и pathType?
-? Что такое Gateway API?
 
 --- StatefulSet  [devops/k8s/stateful_set]
-? Чем StatefulSet отличается от Deployment?
 ? Что будет с диском, если pod app-1 пересоздать или удалить StatefulSet?
-? Как организовать master-slave БД на StatefulSet?
-? Какие стратегии обновления и podManagementPolicy?
 
 --- DaemonSet  [devops/k8s/daemon_set]
 ? Что такое DaemonSet и примеры использования?
-? Как запустить DaemonSet и на control-plane нодах / только на части нод?
 
 --- Job, CronJob  [devops/k8s/job, devops/k8s/cron_job]
 ? Чем Job отличается от Deployment?
-? Что значат backoffLimit, activeDeadlineSeconds, ttlSecondsAfterFinished, completions, parallelism?
-? Почему у Job restartPolicy только Never или OnFailure? В чём разница?
-? Что делает concurrencyPolicy у CronJob?
 ? Ночной бэкап иногда идёт дольше суток — как настроить CronJob?
 
 --- HPA  [devops/k8s/HPA]
-? Как работает HPA и по какой формуле считает реплики?
 ? Что нужно, чтобы HPA по CPU работал?
 ? Как скейлить по своей метрике (RPS, длина очереди)?
 ? HPA vs VPA vs Cluster Autoscaler?
-? Как избежать «дёрганья» (flapping) реплик?
 
 --- ConfigMap, Secret  [devops/k8s/config_map_secret]
-? Чем ConfigMap отличается от Secret и как передать их в pod?
 ? Secret зашифрован? Как сделать безопасно?
 ? Поменяли ConfigMap — приложение увидит новое значение?
 
 --- PV, PVC, StorageClass  [devops/k8s/pv_pvc_storage_class]
 ? Что такое PV, PVC и StorageClass и как они связаны?
-? Static vs dynamic provisioning?
-? Что такое access modes и reclaim policy?
 
 --- Network Policy  [devops/k8s/network_policy]
 ? Что такое NetworkPolicy и как она работает по умолчанию?
-? Почему NetworkPolicy может «не работать»?
-
---- ResourceQuota, LimitRange  [devops/k8s/resource_quotas, devops/k8s/limit_ranges]
-? В чём разница ResourceQuota и LimitRange?
-? Что будет, если в namespace есть quota на CPU, а pod без requests?
 
 --- Taints, tolerations, affinity, nodeSelector  [devops/k8s/taint]
 ? Чем taint/toleration отличаются от nodeSelector/affinity?
-? Какие эффекты taint бывают?
 ? Что такое pod anti-affinity и зачем?
 
 --- Operator  [devops/k8s/operator]
 ? Что такое Kubernetes Operator?
-? Чем CRD отличается от CR?
-? Как устроен цикл Reconcile и почему он должен быть идемпотентным?
-? Зачем finalizers и ownerReferences?
-? Чем писать операторы?
 
 --- gRPC и балансировка в K8s  [devops/k8s/tips/grpc+loadbalance]
 ? gRPC сервис на 5 реплик за ClusterIP, но вся нагрузка на одну — почему?
@@ -130,21 +132,127 @@
 ? Что такое IaC и чем Terraform декларативный?
 ? Что такое provider, resource, data source, module?
 ? Terraform vs Ansible?
-? count vs for_each — в чём проблема count?
-? Что делают lifecycle create_before_destroy / prevent_destroy / ignore_changes?
 
 --- Terraform: команды  [devops/terraform/main_commands]
 ? Что делают init, validate, plan, apply, destroy?
-? Зачем plan -out=tfplan и потом apply tfplan?
-? Что делают import, refresh / apply -refresh-only, show, state rm/mv?
-? Что такое workspace и в чём его ограничение?
-? Как принудительно пересоздать ресурс?
 
 --- Terraform: state  [devops/terraform/state_file]
 ? Что такое state и зачем он нужен?
 ? Почему state — секрет и его нельзя коммитить в git?
 ? Как правильно хранить state в команде?
 ? Зачем lock? Что будет без него?
+
+--- Serverless  [devops/sky/serverless]
+? Что такое serverless и когда он выгоден/невыгоден?
+? Что такое cold start и как его уменьшить?
+
+--- AWS Lambda  [devops/sky/aws/lamda]
+? Какие способы вызова есть и кто делает retry?
+? Что такое cold/warm start и provisioned concurrency?
+
+--- AWS RDS  [devops/sky/aws/RDS]
+? Что даёт RDS по сравнению с БД на EC2?
+? Read replica vs Multi-AZ — в чём разница?
+? Пользователь обновил профиль и сразу не видит изменений — почему?
+
+--- AWS ElastiCache  [devops/sky/aws/elastic_cache]
+? Redis vs Memcached — что выбрать?
+? Cache-aside vs write-through? Что такое cache stampede?
+? Можно ли хранить в кэше единственную копию данных?
+
+--- AWS Route 53  [devops/sky/aws/route53]
+? A / AAAA / CNAME / Alias — разница?
+
+--- AWS SQS  [devops/sky/aws/sqs/general, devops/sky/aws/sqs/queue]
+? Standard vs FIFO очередь?
+? Что такое visibility timeout? Что будет, если он меньше времени обработки?
+? Что такое DLQ и maxReceiveCount?
+
+--- AWS SQS: producer, consumer, message, batch  [devops/sky/aws/sqs/producer, devops/sky/aws/sqs/consumer, devops/sky/aws/sqs/message, devops/sky/aws/sqs/batch]
+? Почему consumer должен быть идемпотентным и как это сделать?
+
+--- API Gateway vs custom gateway  [devops/sky/aws/vs/api_gateway_vs_custom_gateway]
+? Зачем вообще API gateway?
+? Когда API Gateway, а когда свой (nginx/Envoy/Kong)?
+
+--- AWS CloudWatch  [devops/sky/aws/cloudwatch]
+? Почему алерт на Average latency плох?
+
+--- CloudWatch vs Prometheus + Grafana + ELK  [devops/sky/aws/vs/cloudwatch_vs_prometheus_grafana_elk]
+? Какие роли у Prometheus, Grafana и ELK?
+? Push vs pull модель метрик?
+? Что такое cardinality и почему она опасна?
+
+========== РЕДКО СПРАШИВАЮТ ==========
+
+--- Контейнер vs VM  [devops/docker/vs/docker_vs_VM]
+? Type-1 vs Type-2 гипервизор?
+
+--- Kubernetes: архитектура  [devops/k8s/arch]
+? Почему Docker «убрали» из Kubernetes и сломались ли Docker-образы?
+
+--- etcd  [devops/k8s/etcd]
+? Что будет, если etcd потерял кворум? Как защититься от потери данных?
+
+--- Pod  [devops/k8s/pod]
+? Какие фазы у Pod и что такое restartPolicy?
+
+--- Probes  [devops/k8s/probes]
+? Какие типы проб и параметры есть?
+
+--- ReplicaSet, Deployment  [devops/k8s/replica_set, devops/k8s/deployment]
+? Что значат minReadySeconds и progressDeadlineSeconds?
+
+--- Ingress, Ingress Controller  [devops/k8s/ingress, devops/k8s/ingress_controller]
+? Что такое IngressClass и pathType?
+? Что такое Gateway API?
+
+--- StatefulSet  [devops/k8s/stateful_set]
+? Как организовать master-slave БД на StatefulSet?
+? Какие стратегии обновления и podManagementPolicy?
+
+--- DaemonSet  [devops/k8s/daemon_set]
+? Как запустить DaemonSet и на control-plane нодах / только на части нод?
+
+--- Job, CronJob  [devops/k8s/job, devops/k8s/cron_job]
+? Что значат backoffLimit, activeDeadlineSeconds, ttlSecondsAfterFinished, completions, parallelism?
+? Почему у Job restartPolicy только Never или OnFailure? В чём разница?
+? Что делает concurrencyPolicy у CronJob?
+
+--- HPA  [devops/k8s/HPA]
+? Как избежать «дёрганья» (flapping) реплик?
+
+--- PV, PVC, StorageClass  [devops/k8s/pv_pvc_storage_class]
+? Static vs dynamic provisioning?
+? Что такое access modes и reclaim policy?
+
+--- Network Policy  [devops/k8s/network_policy]
+? Почему NetworkPolicy может «не работать»?
+
+--- ResourceQuota, LimitRange  [devops/k8s/resource_quotas, devops/k8s/limit_ranges]
+? В чём разница ResourceQuota и LimitRange?
+? Что будет, если в namespace есть quota на CPU, а pod без requests?
+
+--- Taints, tolerations, affinity, nodeSelector  [devops/k8s/taint]
+? Какие эффекты taint бывают?
+
+--- Operator  [devops/k8s/operator]
+? Чем CRD отличается от CR?
+? Как устроен цикл Reconcile и почему он должен быть идемпотентным?
+? Зачем finalizers и ownerReferences?
+? Чем писать операторы?
+
+--- Terraform: основы  [devops/terraform/general]
+? count vs for_each — в чём проблема count?
+? Что делают lifecycle create_before_destroy / prevent_destroy / ignore_changes?
+
+--- Terraform: команды  [devops/terraform/main_commands]
+? Зачем plan -out=tfplan и потом apply tfplan?
+? Что делают import, refresh / apply -refresh-only, show, state rm/mv?
+? Что такое workspace и в чём его ограничение?
+? Как принудительно пересоздать ресурс?
+
+--- Terraform: state  [devops/terraform/state_file]
 ? Что такое drift и как его обнаружить?
 ? state потерян — что делать?
 
@@ -159,65 +267,32 @@
 ? Чем local-exec отличается от remote-exec?
 ? Почему provisioners считают last resort и что использовать вместо?
 
---- Nginx  [devops/nginx/general]
-? Почему nginx держит десятки тысяч соединений на малой памяти? Что такое master и workers?
-? Что такое worker_processes и worker_connections? Сколько клиентов выдержит nginx?
-? Что такое server и location блоки?
-? Как nginx выбирает location?
-? Какие заголовки передать на backend и зачем?
-? rewrite vs return? Флаги last / break / redirect / permanent?
-? Что такое TLS termination?
-? 502 vs 504 — в чём разница и что проверять?
-? Что пишут access и error логи?
-
---- Nginx: upstream и балансировка  [devops/nginx/upstream]
-? Какие методы балансировки есть в nginx?
-? Что делают weight и backup?
-? ip_hash vs consistent hash — зачем и в чём минусы?
-? Как nginx понимает, что backend мёртв?
-? Чем балансировка в http отличается от stream?
-
 --- Serverless  [devops/sky/serverless]
-? Что такое serverless и когда он выгоден/невыгоден?
-? Что такое cold start и как его уменьшить?
 ? Что такое vendor lock-in в serverless и как его смягчить?
 
 --- AWS Lambda  [devops/sky/aws/lamda]
 ? Какие основные лимиты Lambda?
-? Какие способы вызова есть и кто делает retry?
-? Что такое cold/warm start и provisioned concurrency?
 ? Из чего складывается стоимость?
 ? Как правильно деплоить Lambda в prod? Почему не $LATEST?
 
 --- AWS RDS  [devops/sky/aws/RDS]
-? Что даёт RDS по сравнению с БД на EC2?
-? Read replica vs Multi-AZ — в чём разница?
-? Пользователь обновил профиль и сразу не видит изменений — почему?
 ? Что происходит при failover Multi-AZ и что должно уметь приложение?
 ? Чем Aurora отличается от обычного RDS?
 
 --- AWS ElastiCache  [devops/sky/aws/elastic_cache]
 ? Что такое ElastiCache и зачем он нужен?
-? Redis vs Memcached — что выбрать?
-? Cache-aside vs write-through? Что такое cache stampede?
-? Можно ли хранить в кэше единственную копию данных?
 
 --- AWS Route 53  [devops/sky/aws/route53]
 ? Что такое hosted zone и как делегировать домен в Route 53?
-? A / AAAA / CNAME / Alias — разница?
 ? Какие routing policies есть и примеры использования?
 ? Почему DNS failover медленнее, чем у load balancer?
 
 --- AWS SQS  [devops/sky/aws/sqs/general, devops/sky/aws/sqs/queue]
-? Standard vs FIFO очередь?
-? Что такое visibility timeout? Что будет, если он меньше времени обработки?
-? Что такое DLQ и maxReceiveCount?
 ? Какие ограничения у SQS?
 ? Почему у SQS «нет consumer groups» и как сделать fan-out?
 
 --- AWS SQS: producer, consumer, message, batch  [devops/sky/aws/sqs/producer, devops/sky/aws/sqs/consumer, devops/sky/aws/sqs/message, devops/sky/aws/sqs/batch]
 ? Опиши правильный цикл consumer'а.
-? Почему consumer должен быть идемпотентным и как это сделать?
 ? Удалили сообщение сразу после получения, до обработки — что не так?
 ? Как работает дедупликация у FIFO на стороне producer?
 ? MessageId vs ReceiptHandle? Message attributes?
@@ -235,19 +310,13 @@
 ? Какие риски у каждого варианта?
 
 --- API Gateway vs custom gateway  [devops/sky/aws/vs/api_gateway_vs_custom_gateway]
-? Зачем вообще API gateway?
 ? REST API vs HTTP API vs WebSocket API в AWS API Gateway?
 ? Какие ограничения API Gateway важны?
-? Когда API Gateway, а когда свой (nginx/Envoy/Kong)?
 
 --- AWS CloudWatch  [devops/sky/aws/cloudwatch]
 ? Из чего состоит CloudWatch?
 ? CloudWatch vs CloudTrail?
-? Почему алерт на Average latency плох?
 ? Откуда обычно берётся большой счёт за CloudWatch?
 
 --- CloudWatch vs Prometheus + Grafana + ELK  [devops/sky/aws/vs/cloudwatch_vs_prometheus_grafana_elk]
-? Какие роли у Prometheus, Grafana и ELK?
 ? Когда CloudWatch, а когда self-hosted стек?
-? Push vs pull модель метрик?
-? Что такое cardinality и почему она опасна?

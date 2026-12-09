@@ -1,30 +1,37 @@
 --- Exam topics (testing)
 - each question = what you can really be asked in an interview
 - notes on the topic — path in [brackets] next to the block header; if the answer is in another file, the path is next to the question
+- questions are split into three sections by interview frequency: often / sometimes / rarely
+
+========== OFTEN ASKED ==========
 
 --- TDD  [test/tdd]
 ? What is TDD and how does the red → green → refactor cycle work?
-? How does test-first differ from test-after?
-? What is BDD and how does it differ from TDD?
-? What are characterization tests and when are they used?
-? When is TDD appropriate and when is it overkill?
-? Pros and cons of TDD?
-? Name test anti-patterns and why they are bad.
-? How does testing behavior differ from testing implementation?
-? Can you check performance with unit tests?
 
 --- Unit tests and test doubles  [test/unit]
 ? What is a unit test and what should NOT be in it?
-? What do FIRST / AAA mean?
 ? What's the difference between stub, fake, spy and mock?
-? State-based vs interaction-based testing? Why is overusing mocks dangerous?
 ? How do you substitute a dependency in a Go test?
 ? What are table-driven tests in Go and why t.Run?
-? What does coverage show and why is 100% a bad goal?
 
 --- Pyramid and test types  [test/unit, test/integration, test/e2e]
 ? What is the test pyramid?
 ? What's the difference between unit, integration and e2e tests?
+
+========== SOMETIMES ASKED ==========
+
+--- TDD  [test/tdd]
+? What is BDD and how does it differ from TDD?
+? When is TDD appropriate and when is it overkill?
+? Pros and cons of TDD?
+? How does testing behavior differ from testing implementation?
+
+--- Unit tests and test doubles  [test/unit]
+? What do FIRST / AAA mean?
+? State-based vs interaction-based testing? Why is overusing mocks dangerous?
+? What does coverage show and why is 100% a bad goal?
+
+--- Pyramid and test types  [test/unit, test/integration, test/e2e]
 ? What do integration tests catch that unit tests don't?
 ? How do you isolate data in integration tests?
 ? What are contract tests and why use them in microservices?
@@ -32,5 +39,15 @@
 
 --- Unit / Integration / E2E in CI  [test/integration, test/e2e]
 ? Where in CI/CD do unit, integration and e2e tests run?
-? Why isn't e2e used as the only gate on every PR?
 ? How do you separate integration tests from unit tests in Go?
+
+========== RARELY ASKED ==========
+
+--- TDD  [test/tdd]
+? How does test-first differ from test-after?
+? What are characterization tests and when are they used?
+? Name test anti-patterns and why they are bad.
+? Can you check performance with unit tests?
+
+--- Unit / Integration / E2E in CI  [test/integration, test/e2e]
+? Why isn't e2e used as the only gate on every PR?

@@ -1,34 +1,51 @@
 --- Exam topics (principles)
 - each question = what you can really be asked in an interview
 - notes on the topic — path in [brackets] next to the block header; if the answer is in another file, the path is next to the question
+- questions are split into three sections by interview frequency: often / sometimes / rarely
+
+========== OFTEN ASKED ==========
 
 --- DI / IoC / IoC container  [principals/di_ioc_iocc]
 ? What is Inversion of Control? Give examples.
-? How does a framework differ from a library in terms of IoC?
 ? What is Dependency Injection and what are the injection types?
-? Why use DI in practice?
-? What's the difference between IoC, DI and DIP?
-? What is an IoC container and what lifetimes exist? Is it needed in Go?
-? What is a composition root?
-? Why is Service Locator worse than DI?
-
---- Imperative vs Declarative  [principals/imperative_vs_declarative]
-? What's the difference between the imperative and declarative approaches?
-? Give examples of declarative languages/tools.
-? Pros and cons of each approach?
-? Why are Kubernetes and Terraform called declarative? What is desired state?
 
 --- SOLID  [principals/solid]
 ? Spell out SOLID and explain each principle in one sentence.
 ? Give an example of an SRP violation and how to fix it.
-? How do you implement Open/Closed in Go?
 ? What is LSP? Give the classic violation example.
-? How does ISP show up in Go?
 ? What is DIP and what exactly is "inverted"?
-? Can following SOLID hurt?
 
 --- DRY / KISS / YAGNI / Composition  [principals/dry_kiss_yagni]
 ? What is DRY and when is duplication better than abstraction?
-? What are KISS and YAGNI? Give an example of a YAGNI violation.
 ? Why composition over inheritance? What does it look like in Go?
+
+========== SOMETIMES ASKED ==========
+
+--- DI / IoC / IoC container  [principals/di_ioc_iocc]
+? How does a framework differ from a library in terms of IoC?
+? Why use DI in practice?
+? What's the difference between IoC, DI and DIP?
+? What is an IoC container and what lifetimes exist? Is it needed in Go?
+
+--- Imperative vs Declarative  [principals/imperative_vs_declarative]
+? What's the difference between the imperative and declarative approaches?
+? Why are Kubernetes and Terraform called declarative? What is desired state?
+
+--- SOLID  [principals/solid]
+? How do you implement Open/Closed in Go?
+? How does ISP show up in Go?
+? Can following SOLID hurt?
+
+--- DRY / KISS / YAGNI / Composition  [principals/dry_kiss_yagni]
+? What are KISS and YAGNI? Give an example of a YAGNI violation.
 ? What are low coupling / high cohesion?
+
+========== RARELY ASKED ==========
+
+--- DI / IoC / IoC container  [principals/di_ioc_iocc]
+? What is a composition root?
+? Why is Service Locator worse than DI?
+
+--- Imperative vs Declarative  [principals/imperative_vs_declarative]
+? Give examples of declarative languages/tools.
+? Pros and cons of each approach?
